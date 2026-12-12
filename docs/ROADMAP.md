@@ -1,0 +1,34 @@
+# BabelOS Yol Haritası
+
+> Durum: **v0.9.2 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
+
+## ✅ v0.9.x — Temel (şu an buradayız)
+- [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
+- [x] Kalıcı sanal dosya sistemi (aether→**babel-vfs**)
+- [x] Sandbox yürütücü (izole iframe, watchdog)
+- [x] Çok sağlayıcılı zeka: Ollama → Puter.js → OpenAI-uyumlu → Nucleus
+- [x] Uygulama Fabrikası: tek cümle → kurulan çalışan uygulama
+- [x] ISO derleme kiti: archiso profili, `babeld`, `babel-install`, CI
+- [x] **babel-core**: 11 yerleşik dil + ~70 dili AI ile öğrenme ve önbellekleme
+- [x] Açılış/kapanış animasyonlu amblem stinger'ları
+- [x] Test Merkezi (gerçek doğrulama)
+- [x] GitHub Pages + ISO CI iş akışları
+
+## 🔜 v0.10 — Dünya turu
+- [ ] Tüm uygulama içi metinlerin i18n'e taşınması (şu an sistem kabuğu çevrili)
+- [ ] Yerleşik dil paketlerinin 25+'a çıkarılması (katkılara açık — `docs/LANGUAGES.md`)
+- [ ] babel-core çeviri doğrulama testi (Test Merkezi'ne eklenecek)
+- [ ] Klavye düzeni otomatik eşleme (dil → kb_layout)
+- [ ] Mobil/ dokunmatik düzen
+
+## 🌍 v1.0 — Nebula GA
+- [ ] ISO GA: canlı ortam + `babel-install` uçtan uca test matrisi
+- [ ] babeld v1: WebSocket akış, araç çağrısı (tool calling), dosya bağlamı
+- [ ] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri
+- [ ] Ses modu: tam konuşarak kullanım (STT → komut → TTS)
+- [ ] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran
+- [ ] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri
+
+## Katkı vermek
+En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).
+Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tartışalım.

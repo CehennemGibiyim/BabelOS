@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+@theme {
+  --color-void: #05060a;
+  --color-panel: #0b0d16;
+  --color-edge: #1b1f2e;
+  --color-accent: #7c5cff;
+  --color-cyan: #00e5c0;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #05060a;
+  color: #e6e9f5;
+  overflow: hidden;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+
+/* ---------- Arka plan / aurora ---------- */
+.aurora {
+  position: absolute;
+  inset: -20%;
+  filter: blur(90px);
+  opacity: 0.55;
+  background:
+    radial-gradient(38% 45% at 20% 25%, #7c5cff 0%, transparent 60%),
+    radial-gradient(30% 40% at 78% 30%, #00e5c0 0%, transparent 60%),
+    radial-gradient(45% 45% at 55% 85%, #ff5ca8 0%, transparent 60%),
+    radial-gradient(30% 30% at 12% 80%, #2f7bff 0%, transparent 60%);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-3%, 2%, 0) scale(1.08) rotate(4deg); }
+  100% { transform: translate3d(2%, -3%, 0) scale(1.05) rotate(-3deg); }
+}
+.grid-overlay {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
+}
+
+/* ---------- Cam paneller ---------- */
+.glass {
+  background: rgba(12, 14, 24, 0.72);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.glass-soft {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ring-glow {
+  box-shadow: 0 0 0 1px rgba(124, 92, 255, 0.35), 0 18px 60px -18px rgba(124, 92, 255, 0.55);
+}
+.win-shadow {
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+/* ---------- Kaydırma çubuğu ---------- */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(124, 92, 255, 0.6); background-clip: padding-box; }
+
+/* ---------- Animasyonlar ---------- */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.anim-in { animation: fadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes winIn { from { opacity: 0; transform: scale(0.97) translateY(8px); } to { opacity: 1; transform: none; } }
+.anim-win { animation: winIn 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes pulseDot { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.dot-pulse { animation: pulseDot 1.4s ease-in-out infinite; }
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+.spin-slow { animation: spinSlow 2.4s linear infinite; }
+@keyframes power-up {
+  from { opacity: 0; transform: scale(.4) rotate(-90deg); }
+  to { opacity: 1; transform: scale(1) rotate(0); }
+}
+.power-logo { animation: power-up 1.6s cubic-bezier(.18,.73,.19,1) both; }
+.powering-off { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) {
+  .power-logo, .spin-slow, .aurora { animation: none; }
+}
+@keyframes caret { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.caret { animation: caret 1s steps(1) infinite; }
+@keyframes scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(1200%); } }
+.scanline { animation: scan 3.4s linear infinite; }
+@keyframes barGrow { from { width: 0; } }
+.bar-grow { animation: barGrow 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgba(124, 92, 255, 0.25), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* ---------- Markdown ---------- */
+.md h1, .md h2, .md h3 { font-weight: 650; color: #f2f4ff; margin: 1.1em 0 0.5em; line-height: 1.25; }
+.md h1 { font-size: 1.5rem; }
+.md h2 { font-size: 1.2rem; }
+.md h3 { font-size: 1.02rem; }
+.md p, .md li { color: #b8bfd8; line-height: 1.7; font-size: 0.92rem; }
+.md p { margin: 0.6em 0; }
+.md ul, .md ol { margin: 0.5em 0 0.5em 1.2em; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li { margin: 0.28em 0; }
+.md strong { color: #fff; font-weight: 600; }
+.md code {
+  font-family: var(--font-mono);
+  font-size: 0.83rem;
+  background: rgba(124, 92, 255, 0.14);
+  border: 1px solid rgba(124, 92, 255, 0.22);
+  padding: 0.08em 0.36em;
+  border-radius: 5px;
+  color: #cdbdff;
+}
+.md pre {
+  background: #06070d;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 0.7em 0;
+}
+.md pre code { background: none; border: none; padding: 0; color: #9cf3dd; font-size: 0.8rem; line-height: 1.55; }
+.md a { color: #8ea2ff; text-decoration: underline; text-underline-offset: 3px; }
+.md blockquote { border-left: 3px solid rgba(124, 92, 255, 0.6); padding-left: 12px; color: #9aa2bd; margin: 0.7em 0; }
+.md table { width: 100%; border-collapse: collapse; margin: 0.8em 0; font-size: 0.85rem; }
+.md th, .md td { border: 1px solid rgba(255, 255, 255, 0.1); padding: 7px 10px; text-align: left; color: #c3cade; }
+.md th { background: rgba(255, 255, 255, 0.04); color: #fff; }
+
+/* ---------- Girdi ---------- */
+button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid #82d9ff; outline-offset: 2px; }
+input:focus, textarea:focus, select:focus { outline: none; }
+.no-drag { -webkit-app-region: no-drag; }
+.select-none-all { user-select: none; }
+textarea { resize: none; }
+
+/* ---------- Pencere boyutlandırma tutamaçları ---------- */
+.handle { position: absolute; z-index: 40; }
+.handle-n { top: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.handle-s { bottom: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.handle-w { left: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.handle-e { right: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.handle-nw { left: -4px; top: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+.handle-ne { right: -4px; top: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.handle-sw { left: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.handle-se { right: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nwse-resize; }

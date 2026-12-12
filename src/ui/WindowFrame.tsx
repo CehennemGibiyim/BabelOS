@@ -1,0 +1,131 @@
+import { useCallback, useRef, type ReactNode } from "react";
+import { Copy, Minus, Square, X } from "lucide-react";
+import { useT } from "../os/i18n";
+import { useOS } from "../os/store";
+import type { WindowState } from "../os/types";
+import { AppIcon } from "./AppIcon";
+
+type Dir = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
+
+export function WindowFrame({ win, children, active }: { win: WindowState; children: ReactNode; active: boolean }) {
+  const { focusWindow, closeWindow, minimizeWindow, toggleMaximize, setBounds } = useOS();
+  const t = useT();
+  const title = win.appId.startsWith("custom:") ? win.title : t(`app.${win.appId}`);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const resize = useRef<{ dir: Dir; x: number; y: number; w: number; h: number; ox: number; oy: number } | null>(null);
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (win.maximized || e.button !== 0 || (e.target as Element).closest("button")) return;
+      drag.current = { dx: e.clientX - win.x, dy: e.clientY - win.y };
+      const move = (ev: PointerEvent) => {
+        if (!drag.current) return;
+        setBounds(win.id, {
+          x: Math.max(-20, Math.min(window.innerWidth - 120, ev.clientX - drag.current.dx)),
+          y: Math.max(48, Math.min(window.innerHeight - 112, ev.clientY - drag.current.dy)),
+        });
+      };
+      const up = () => {
+        drag.current = null;
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    },
+    [win, setBounds],
+  );
+
+  const onResizeDown = (dir: Dir) => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    focusWindow(win.id);
+    resize.current = { dir, x: e.clientX, y: e.clientY, w: win.w, h: win.h, ox: win.x, oy: win.y };
+    const move = (ev: PointerEvent) => {
+      const r = resize.current;
+      if (!r) return;
+      const dx = ev.clientX - r.x;
+      const dy = ev.clientY - r.y;
+      const min = 380;
+      let w = r.w;
+      let h = r.h;
+      let x = r.ox;
+      let y = r.oy;
+      if (r.dir.includes("e")) w = Math.max(min, r.w + dx);
+      if (r.dir.includes("s")) h = Math.max(260, r.h + dy);
+      if (r.dir.includes("w")) {
+        w = Math.max(min, r.w - dx);
+        x = r.ox + (r.w - w);
+      }
+      if (r.dir.includes("n")) {
+        h = Math.max(260, r.h - dy);
+        y = r.oy + (r.h - h);
+      }
+      setBounds(win.id, { w, h, x: Math.max(-20, x), y: Math.max(48, y) });
+    };
+    const up = () => {
+      resize.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const style = win.maximized
+    ? { left: 10, top: "calc(var(--bar-h) + 8px)", width: "calc(100% - 20px)", height: "calc(100% - var(--bar-h) - var(--dock-space) - 14px)", zIndex: win.z }
+    : {
+        left: `min(${win.x}px, max(6px, 100% - ${win.w + 6}px))`,
+        top: `min(${win.y}px, max(var(--bar-h) + 4px, 100% - var(--dock-space) - ${win.h + 4}px))`,
+        width: win.w,
+        height: win.h,
+        zIndex: win.z,
+      };
+
+  return (
+    <div
+      className={`os-window anim-win absolute flex flex-col overflow-hidden rounded-2xl ${active ? "win-shadow ring-1 ring-white/12" : "shadow-2xl shadow-black/60 ring-1 ring-white/10"} ${win.minimized ? "pointer-events-none scale-95 opacity-0" : "pointer-events-auto"} transition-[opacity,scale] duration-150`}
+      inert={win.minimized} role="dialog" aria-label={title}
+      style={{ ...style, backdropFilter: "blur(28px)", background: "rgba(10,13,25,.92)" }}
+      onPointerDown={() => { if (!active) focusWindow(win.id); }}
+    >
+      {/* başlık çubuğu */}
+      <div
+        className="flex h-11 shrink-0 cursor-grab items-center gap-2 border-b border-white/[0.07] px-3 active:cursor-grabbing"
+        style={{ background: "linear-gradient(180deg,rgba(255,255,255,.055),transparent)" }}
+        onPointerDown={onPointerDown}
+        onDoubleClick={e => { if (!(e.target as Element).closest("button")) toggleMaximize(win.id); }}
+      >
+        <AppIcon id={win.appId} className="size-6" />
+        <div className={`truncate text-[13px] font-medium ${active ? "text-white/90" : "text-white/60"}`}>{title}</div>
+        <div className="window-buttons ms-auto flex items-center gap-1.5">
+          <button onClick={() => minimizeWindow(win.id)} title={t("menu.minimize")}>
+            <Minus />
+          </button>
+          <button onClick={() => toggleMaximize(win.id)} title={t(win.maximized ? "menu.restore" : "menu.maximize")}>
+            {win.maximized ? <Copy /> : <Square />}
+          </button>
+          <button onClick={() => closeWindow(win.id)} title={t("menu.close")}>
+            <X />
+          </button>
+        </div>
+      </div>
+
+      {/* içerik */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>
+
+      {/* boyutlandırma tutamaçları */}
+      {!win.maximized && (
+        <>
+          <div className="handle handle-n" onPointerDown={onResizeDown("n")} />
+          <div className="handle handle-s" onPointerDown={onResizeDown("s")} />
+          <div className="handle handle-w" onPointerDown={onResizeDown("w")} />
+          <div className="handle handle-e" onPointerDown={onResizeDown("e")} />
+          <div className="handle handle-nw" onPointerDown={onResizeDown("nw")} />
+          <div className="handle handle-ne" onPointerDown={onResizeDown("ne")} />
+          <div className="handle handle-sw" onPointerDown={onResizeDown("sw")} />
+          <div className="handle handle-se" onPointerDown={onResizeDown("se")} />
+        </>
+      )}
+    </div>
+  );
+}

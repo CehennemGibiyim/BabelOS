@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import { chatOnce, getPuter, ollamaAlive, providerLabel } from "../os/ai";
+import { APPS } from "../os/appmeta";
+import { Appearance } from "../ui/Appearance";
+import { CURATED, isLearned, LOCALES } from "../os/i18n";
+import { diskUsage, formatBytes } from "../os/fs";
+import { useOS } from "../os/store";
+import type { WindowState } from "../os/types";
+import { Btn, Field, Panel, Segmented } from "../ui/kit";
+
+type Tab = "gorunum" | "ai" | "kullanici" | "depo" | "hakkinda";
+
+export function Settings({ win }: { win: WindowState }) {
+  const { settings, patchAI, patchSettings, hardReset, notify } = useOS();
+  const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
+  const [test, setTest] = useState<string>("");
+  const [testing, setTesting] = useState(false);
+  const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
+  const fs = useOS((s) => s.fs);
+  const usage = diskUsage(fs);
+
+  useEffect(() => {
+    if (tab === "ai") void ollamaAlive(settings.ai).then(setOllamaOk);
+  }, [settings.ai, tab]);
+
+  const runTest = async () => {
+    setTesting(true);
+    setTest("");
+    const res = await chatOnce(settings.ai, [{ role: "user", content: "Tek cümle: BabelOS çalışıyor mu? Türkçe yanıtla." }]);
+    setTest(`✓ ${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms\n\n${res.text}`);
+    notify("Zeka bağlantısı", `${providerLabel(res.provider)} yanıt verdi`, "🜁", "ok");
+    setTesting(false);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 overflow-x-auto whitespace-nowrap border-b border-white/[0.07] px-4 py-2.5">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "ai", label: "yapay zeka" },
+            { value: "gorunum", label: "görünüm" },
+            { value: "kullanici", label: "kullanıcı" },
+            { value: "depo", label: "depolama" },
+            { value: "hakkinda", label: "hakkında" },
+          ] as { value: Tab; label: string }[]}
+        />
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        {tab === "ai" && (
+          <>
+            <Panel title="Sağlayıcı seçimi">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  { id: "auto", title: "Otomatik (yerel)", desc: "Önce Ollama denenir. Bağlantı yoksa tarayıcıdaki Nucleus kullanılır." },
+                  { id: "ollama", title: "Ollama (yerel)", desc: "Tamamen ücretsiz ve çevrimdışı. `ollama pull llama3.2` ile model indir, daemon 11434'te dinler." },
+                  { id: "local", title: "Nucleus (çevrimdışı)", desc: "Gömülü deterministik motor. Ağ hiç yoksa bile sistem çalışmaya devam eder." },
+                  { id: "puter", title: "Puter Cloud", desc: "İsteğe bağlı. Kullanım Puter hesabına ücret olarak yansıyabilir." },
+                  { id: "openai", title: "Uyumlu uç nokta", desc: "İsteğe bağlı. Kota ve ücretler seçilen sağlayıcıya göre değişir." },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => patchAI({ provider: p.id as typeof settings.ai.provider })}
+                    className={`rounded-xl border p-3 text-left transition ${settings.ai.provider === p.id ? "border-violet-400/60 bg-violet-500/15" : "border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"}`}
+                  >
+                    <div className="text-[13px] font-semibold text-white/90">{p.title}</div>
+                    <div className="mt-1 text-[11.5px] leading-snug text-white/45">{p.desc}</div>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Btn variant="primary" onClick={() => void runTest()} disabled={testing}>
+                  {testing ? "◌ test ediliyor" : "⚡ Bağlantıyı test et"}
+                </Btn>
+                <span className={`rounded-full px-2.5 py-1 text-[11px] ${ollamaOk ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.06] text-white/40"}`}>
+                  Ollama: {ollamaOk ? "erişilebilir" : "kapalı"}
+                </span>
+                <span className={`rounded-full px-2.5 py-1 text-[11px] ${getPuter()?.ai ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
+                  Puter.js: {getPuter()?.ai ? "yüklü" : "isteğe bağlı"}
+                </span>
+              </div>
+              {test && <pre className="mt-3 whitespace-pre-wrap rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3 font-mono text-[11.5px] text-emerald-100/80">{test}</pre>}
+            </Panel>
+
+            <Panel title="Model ve uç noktalar">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {settings.ai.provider === "puter" && <Field label="Puter model kimliği" value={settings.ai.puterModel} onChange={(v) => patchAI({ puterModel: v })} mono />}
+                {settings.ai.provider === "ollama" && (
+                  <>
+                    <Field label="Ollama adresi" value={settings.ai.ollamaUrl} onChange={(v) => patchAI({ ollamaUrl: v })} mono />
+                    <Field label="Ollama model" value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono />
+                  </>
+                )}
+                {settings.ai.provider === "openai" && (
+                  <>
+                    <Field label="Uç nokta (/chat/completions)" value={settings.ai.baseUrl} onChange={(v) => patchAI({ baseUrl: v })} mono placeholder="https://api.groq.com/openai/v1" />
+                    <Field label="Model" value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono placeholder="llama-3.3-70b-versatile" />
+                    <Field label="Anahtar (isteğe bağlı)" value={settings.ai.apiKey} onChange={(v) => patchAI({ apiKey: v })} type="password" mono />
+                  </>
+                )}
+                <Field label="Sıcaklık" value={String(settings.ai.temperature)} onChange={(v) => patchAI({ temperature: Number(v) || 0.7 })} />
+                <label className="flex items-center gap-2 self-end rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[12.5px] text-white/70">
+                  <input type="checkbox" checked={settings.ai.tts} onChange={(e) => patchAI({ tts: e.target.checked })} />
+                  Yanıtları seslendir (tarayıcı TTS · ücretsiz)
+                </label>
+              </div>
+              <p className="mt-3 text-[11.5px] leading-relaxed text-white/35">
+                Yerel seçenekler bulut hesabı gerektirmez. Bulut hizmetlerini seçersen isteklerin ilgili sağlayıcıya gönderilir.
+              </p>
+            </Panel>
+          </>
+        )}
+
+        {tab === "gorunum" && (
+          <div className="grid items-start gap-7 p-1 md:grid-cols-[1.3fr_1fr]">
+            <Appearance />
+            <label className="block">
+              <span className="mb-3 block text-[15px] font-semibold">Arayüz dili</span>
+              <select
+                value={settings.locale}
+                onChange={(e) => patchSettings({ locale: e.target.value })}
+                className="w-full max-w-sm rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-sm text-slate-100"
+              >
+                {LOCALES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name} ({l.code}) {CURATED.includes(l.code) ? "· yerleşik" : isLearned(l.code) ? "· AI ile öğrenildi" : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-2.5 block text-xs leading-relaxed text-white/60">
+                Dil paketini yapay zeka ile çevirmek için üst çubuktaki dil menüsünü kullanabilirsin.
+              </span>
+            </label>
+          </div>
+        )}
+
+        {tab === "kullanici" && (
+          <Panel title="Kullanıcı">
+            <Field label="Kullanıcı adı" value={settings.user} onChange={(v) => patchSettings({ user: v })} />
+            <div className="mt-3 text-[12px] text-white/45">Kabuk istemi, dosya yolları ve karşılama ekranında kullanılır.</div>
+          </Panel>
+        )}
+
+        {tab === "depo" && (
+          <>
+            <Panel title="Sanal disk (babel-vfs)">
+              <div className="space-y-1.5 text-[12.5px] text-white/60">
+                <div>{usage.files ?? 0} dosya · {usage.dirs ?? 0} klasör · {formatBytes(usage.bytes ?? 0)}</div>
+                <div>localStorage kullanımı: {formatBytes((localStorage.getItem("babelos.fs.v1") ?? "").length)}</div>
+                <div>Kurulu fabrika uygulamaları: ayrı localStorage kaydında tutulur.</div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <Btn
+                  onClick={() => {
+                    const dump = JSON.stringify(JSON.parse(localStorage.getItem("babelos.fs.v1") ?? "{}"), null, 2);
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(new Blob([dump], { type: "application/json" }));
+                    a.download = "babel-disk.json";
+                    a.click();
+                  }}
+                >
+                  ⤓ Diski yedekle
+                </Btn>
+                <Btn
+                  variant="danger"
+                  onClick={() => {
+                    if (confirm("Tüm dosyalar ve ayarlar sıfırlanacak. Emin misin?")) hardReset();
+                  }}
+                >
+                  Sistemi sıfırla
+                </Btn>
+              </div>
+            </Panel>
+          </>
+        )}
+
+        {tab === "hakkinda" && (
+          <Panel title="BabelOS 0.9.2 — Nebula">
+            <div className="space-y-2 text-[12.5px] text-white/55">
+              <div>Tamamen tarayıcıda çalışan, yapay zeka çekirdekli işletim sistemi deneyimi.</div>
+              <div>{APPS.length} sistem uygulaması · sandbox yürütücü · kalıcı sanal disk · çok sağlayıcılı zeka katmanı.</div>
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50">
+                babel-kernel 0.9.2-lts
+                <br />
+                babeld 0.9.2 (ollama · puter · openai · nucleus)
+                <br />
+                babel-shell 0.9.2 (wayland uyumlu profil)
+              </div>
+            </div>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}

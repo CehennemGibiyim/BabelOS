@@ -1,0 +1,132 @@
+import { useState } from "react";
+import { ArrowUpRight, Search, X } from "lucide-react";
+import { APPS } from "../os/appmeta";
+import { useCustom } from "../os/custom";
+import { removeApp } from "../os/forge";
+import { useT } from "../os/i18n";
+import { useOS } from "../os/store";
+import { AppIcon } from "./AppIcon";
+
+const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "iso"];
+const pinned = ["assistant", "files", "browser", "terminal", "code", "forge", "writer", "image"];
+const utilities = ["monitor", "settings"];
+
+export function DesktopIcons() {
+  const t = useT();
+  const open = useOS(s => s.openApp);
+  const custom = useCustom(s => s.apps);
+  const apps = shortcuts.map(id => ({ id, name: t(`app.${id}`) })).concat(
+    custom.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
+  );
+  return (
+    <nav className="desktop-icons">
+      {apps.map(app => (
+        <button key={app.id} className="desktop-shortcut" title={app.name}
+          onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
+          <AppIcon id={app.id} />
+          <span className="shortcut-text">{app.name}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Dock({ active }: { active?: string }) {
+  const t = useT();
+  const windows = useOS(s => s.windows);
+  const custom = useCustom(s => s.apps);
+  const installed = custom.map(a => `custom:${a.id}`);
+  const running = [...new Set(windows.map(w => w.appId))];
+  const extra = running.filter(id => !pinned.includes(id) && !utilities.includes(id));
+  for (const id of installed.slice(-3)) {
+    if (!extra.includes(id)) extra.push(id);
+  }
+
+  function icon(id: string) {
+    const name = id.startsWith("custom:") ? custom.find(a => `custom:${a.id}` === id)?.name : t(`app.${id}`);
+    const win = windows.filter(w => w.appId === id).sort((a, b) => b.z - a.z)[0];
+    const activate = () => {
+      const os = useOS.getState();
+      if (!win) os.openApp(id);
+      else if (win.id === active) os.minimizeWindow(win.id);
+      else os.focusWindow(win.id);
+    };
+    return (
+      <button key={id} className="dock-button" data-app={id} data-running={!!win}
+        data-active={win && win.id === active} aria-label={name} onClick={activate}>
+        <AppIcon id={id} />
+        <span className="dock-tip">{name}</span>
+      </button>
+    );
+  }
+
+  return (
+    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} aria-label="Dock">
+      <button className="dock-button launcher-button" aria-label={t("menu.apps")}
+        onClick={() => useOS.getState().setLauncher(true)}>
+        <span className="launcher-glyph" aria-hidden="true">
+          {Array.from({ length: 9 }, (_, i) => <span key={i} />)}
+        </span>
+        <span className="dock-tip">{t("menu.apps")}</span>
+      </button>
+      <span className="dock-divider" />
+      {pinned.map(icon)}
+      {extra.map(icon)}
+      <span className="dock-divider dock-utilities" />
+      {utilities.map(icon)}
+    </nav>
+  );
+}
+
+export function Launcher({ quick }: { quick: boolean }) {
+  const t = useT();
+  const [query, setQuery] = useState("");
+  const custom = useCustom(s => s.apps);
+  const text = query.trim();
+  const term = text.replace(/^[>!]\s*/, "").toLocaleLowerCase();
+  const all = [
+    ...APPS.map(a => ({ id: a.id, name: t(`app.${a.id}`), desc: a.desc })),
+    ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name, desc: a.desc })),
+  ];
+  const results = all.filter(a => `${a.name} ${a.id}`.toLocaleLowerCase().includes(term));
+  const close = () => useOS.setState({ launcher: false, spotlight: false });
+  const open = (id: string, seed?: string) => {
+    close();
+    useOS.getState().openApp(id, seed ? { seed } : undefined);
+  };
+  const submit = () => {
+    if (results.length) open(results[0].id);
+    else if (text) open("assistant", text);
+  };
+
+  return (
+    <div className="launch-backdrop" onClick={close}>
+      <section role="dialog" aria-label={t(quick ? "menu.search" : "menu.apps")} aria-modal="true"
+        className={`app-launcher ${quick ? "is-quick" : ""}`} onClick={e => e.stopPropagation()}>
+        <div className="launcher-search">
+          <Search size={20} />
+          <input autoFocus value={query} onChange={e => setQuery(e.target.value)}
+            placeholder={t(quick ? "spot.ph" : "launcher.ph")}
+            onKeyDown={e => { if (e.key === "Enter") submit(); }} />
+          <button onClick={close} aria-label={t("menu.close")}><X size={18} /></button>
+        </div>
+        <div className="launcher-results">
+          {(quick ? results.slice(0, 6) : results).map(app => (
+            <div key={app.id} className="launcher-entry">
+              <button className="launcher-app" onClick={() => open(app.id)} title={app.desc}>
+                <AppIcon id={app.id} /><span>{app.name}</span>
+              </button>
+              {!quick && app.id.startsWith("custom:") && (
+                <button className="uninstall" aria-label={`${app.name} - ${t("menu.close")}`}
+                  onClick={() => void removeApp(app.id.slice(7))}><X size={14} /></button>
+              )}
+            </div>
+          ))}
+        </div>
+        {text && <button className="ask-result" onClick={() => open("assistant", text)}>
+          <AppIcon id="assistant" /> <span className="truncate">{t("app.assistant")}: {text}</span><ArrowUpRight size={17} />
+        </button>}
+      </section>
+    </div>
+  );
+}

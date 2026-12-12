@@ -1,0 +1,50 @@
+import type { CSSProperties } from "react";
+import type { AppDefinition } from "./types";
+import machine from "../assets/machine.jpg";
+import hypercore from "../assets/hypercore.jpg";
+import wallNight from "../assets/wallpaper-night.jpg";
+import wallEmber from "../assets/wallpaper-ember.jpg";
+
+export const APPS: AppDefinition[] = [
+  { id: "assistant", name: "Babel Zeka", icon: "🜁", color: "from-violet-500 to-indigo-600", category: "ai", desc: "Sistemin beyni: sor, yazdır, kodla, planla.", w: 900, h: 620, desktop: true, dock: true },
+  { id: "terminal", name: "Terminal", icon: "❯_", color: "from-slate-700 to-slate-900", category: "system", desc: "Gerçek kabuk: dosya sistemi, süreçler, zeka.", w: 860, h: 520, desktop: true, dock: true },
+  { id: "files", name: "Dosyalar", icon: "🗂", color: "from-amber-400 to-orange-500", category: "tools", desc: "Sanal disk: klasörler, dosyalar, düzenleme.", w: 900, h: 560, desktop: true, dock: true },
+  { id: "code", name: "Kod Stüdyosu", icon: "⌨", color: "from-emerald-500 to-teal-600", category: "dev", desc: "Yaz, çalıştır, önizle — JS ve HTML sandbox.", w: 940, h: 600, dock: true },
+  { id: "forge", name: "Uygulama Fabrikası", icon: "⚗", color: "from-fuchsia-500 to-pink-600", category: "ai", desc: "Tek cümle ile uygulama üret ve kur.", w: 820, h: 600, desktop: true, dock: true },
+  { id: "image", name: "Görüntü Stüdyosu", icon: "✦", color: "from-sky-500 to-blue-600", category: "media", desc: "Prompt'tan görsel üret, galeriye kaydet.", w: 860, h: 600, dock: true },
+  { id: "browser", name: "Babel Web", icon: "◍", color: "from-cyan-500 to-sky-600", category: "net", desc: "Gömülü tarayıcı + okuma modu.", w: 960, h: 620, dock: true },
+  { id: "writer", name: "Yazar", icon: "✎", color: "from-rose-400 to-red-500", category: "ai", desc: "Zeka destekli doküman ve metin editörü.", w: 880, h: 600, dock: true },
+  { id: "weather", name: "Hava Durumu", icon: "⛅", color: "from-lime-400 to-emerald-500", category: "net", desc: "Open-Meteo ücretsiz API, anahtar yok.", w: 720, h: 540, dock: true },
+  { id: "monitor", name: "Görev Yöneticisi", icon: "▤", color: "from-slate-500 to-zinc-700", category: "system", desc: "Süreçler, kaynaklar, çekirdek günlüğü.", w: 880, h: 580 },
+  { id: "iso", name: "ISO Stüdyosu", icon: "⌸", color: "from-indigo-500 to-purple-700", category: "system", desc: "Gerçek ISO derleme kiti + CI + kurulum paketi.", w: 940, h: 620, desktop: true, dock: true },
+  { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },
+  { id: "docs", name: "El Kitabı", icon: "📘", color: "from-blue-500 to-indigo-600", category: "system", desc: "Mimari, kurulum, GitHub Pages, diller, ücretsiz API'ler.", w: 920, h: 640 },
+  { id: "settings", name: "Ayarlar", icon: "⚙", color: "from-zinc-400 to-slate-600", category: "system", desc: "Dil, sağlayıcı, tema, kullanıcı, sıfırlama.", w: 840, h: 600 },
+];
+
+export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === id) ?? { id, name: id, icon: "▣", color: "from-slate-500 to-slate-700", category: "system", desc: "" };
+
+/** Değer "url(" ile başlıyorsa görsel, değilse CSS gradyanıdır. */
+export const ENGINES = { machine, hypercore };
+export type EngineId = keyof typeof ENGINES;
+
+export function isEngine(key: string): key is EngineId {
+  return key === "machine" || key === "hypercore";
+}
+
+export const WALLPAPERS: Record<string, string> = {
+  machine: `url(${machine})`,
+  hypercore: `url(${hypercore})`,
+  babel: `url(${wallNight})`,
+  ember: `url(${wallEmber})`,
+  nebula: "linear-gradient(140deg,#0a0620 0%,#150a3a 35%,#06203a 70%,#03111a 100%)",
+  forest: "linear-gradient(140deg,#04140f 0%,#0b2e24 40%,#0a1a2e 75%,#050a10 100%)",
+  mono: "linear-gradient(140deg,#0a0a0c 0%,#15161a 50%,#08090b 100%)",
+};
+
+export function wallpaperStyle(value: string): CSSProperties {
+  if (value.startsWith("url(")) {
+    return { backgroundImage: value, backgroundSize: "cover", backgroundPosition: "center" };
+  }
+  return { background: value };
+}

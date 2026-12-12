@@ -1,0 +1,105 @@
+/** BabelOS · Sandbox yürütücü — kullanıcı kodu izole iframe içinde gerçekten koşar. */
+
+export interface RunOutput {
+  level: "log" | "warn" | "error" | "info";
+  text: string;
+}
+export interface RunResult {
+  output: RunOutput[];
+  ok: boolean;
+  error?: string;
+  ms: number;
+}
+
+function stringify(v: unknown, depth = 0): string {
+  if (v === null) return "null";
+  if (v === undefined) return "undefined";
+  if (typeof v === "string") return depth ? JSON.stringify(v) : v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (typeof v === "function") return `[Function: ${(v as Function).name || "anonim"}]`;
+  try {
+    return JSON.stringify(v, null, depth ? 0 : 2) ?? String(v);
+  } catch {
+    return String(v);
+  }
+}
+
+export function runJS(code: string, timeoutMs = 5000): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const output: RunOutput[] = [];
+    let done = false;
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;left:-9999px;width:0;height:0;border:0";
+    frame.setAttribute("sandbox", "allow-scripts");
+
+    const finish = (res: RunResult) => {
+      if (done) return;
+      done = true;
+      clearTimeout(watchdog);
+      window.removeEventListener("message", onMsg);
+      frame.remove();
+      resolve(res);
+    };
+
+    const onMsg = (ev: MessageEvent) => {
+      const d = ev.data as { __babel?: boolean; level?: RunOutput["level"]; text?: string; type?: string; err?: string };
+      if (!d || d.__babel !== true) return;
+      if (d.type === "done") {
+        finish({ output, ok: !output.some((o) => o.level === "error"), ms: Math.round(performance.now() - t0), error: d.err });
+        return;
+      }
+      output.push({ level: d.level ?? "log", text: String(d.text) });
+    };
+    window.addEventListener("message", onMsg);
+
+    const doc = `<!doctype html><html><body><script>
+const post=(m)=>parent.postMessage(Object.assign({__babel:true},m),'*');
+['log','warn','error','info'].forEach(k=>{
+  const orig=console[k].bind(console);
+  console[k]=(...a)=>{ orig(...a); post({level:k,text:a.map(x=>(${stringify})(x)).join(' ')}); };
+});
+window.onerror=(m)=>{ post({level:'error',text:String(m)}); post({type:'done'}); return true; };
+try{
+  const R=(0,eval)(decodeURIComponent("SUM"));
+  if(R!==undefined) console.log(R);
+  post({type:'done'});
+}catch(e){ post({level:'error',text:e && e.message ? e.name+': '+e.message : String(e)}); post({type:'done'}); }
+<\/script></body></html>`;
+
+    frame.srcdoc = doc.replace("SUM", encodeURIComponent(code));
+    document.body.appendChild(frame);
+
+    const watchdog = setTimeout(() => {
+      finish({ output: [...output, { level: "warn", text: `⏱ ${timeoutMs} ms içinde bitmedi — yürütme durduruldu.` }], ok: false, ms: timeoutMs, error: "timeout" });
+    }, timeoutMs);
+  });
+}
+
+/** HTML önizlemesi: console köprüsü + örnek stil eklenmiş tam sayfa döndürür. */
+export function previewHTML(html: string): string {
+  const bridge = `<script>
+const post=(m)=>parent.postMessage(Object.assign({__babel:true},m),'*');
+['log','warn','error'].forEach(k=>{const o=console[k].bind(console);console[k]=(...a)=>{o(...a);post({level:k,text:a.map(x=>String(x)).join(' ')})}});
+window.onerror=(m)=>{post({level:'error',text:String(m)});return true};
+<\/script>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${bridge}`);
+  return `<style>body{font-family:ui-sans-serif,system-ui;margin:0;padding:18px;background:#0b0d16;color:#e6e9f5}</style>${bridge}${html}`;
+}
+
+/** AI çıktısından kod bloğu ayıklar. */
+export function extractCode(md: string): string {
+  const fence = md.match(/```(?:[a-zA-Z]*)\n([\s\S]*?)```/);
+  if (fence) return fence[1].trim();
+  return md.trim();
+}
+
+export function languageOf(path: string): "js" | "html" | "css" | "json" | "md" | "text" {
+  const p = path.toLowerCase();
+  if (p.endsWith(".js") || p.endsWith(".ts") || p.endsWith(".jsx")) return "js";
+  if (p.endsWith(".html") || p.endsWith(".htm")) return "html";
+  if (p.endsWith(".css")) return "css";
+  if (p.endsWith(".json")) return "json";
+  if (p.endsWith(".md")) return "md";
+  return "text";
+}

@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useState } from "react";
+import { chatOnce } from "../os/ai";
+import { getNode } from "../os/fs";
+import { languageOf, previewHTML, runJS, type RunOutput } from "../os/sandbox";
+import { useOS } from "../os/store";
+import type { WindowState } from "../os/types";
+import { Btn, Segmented } from "../ui/kit";
+
+export function CodeStudio({ win }: { win: WindowState }) {
+  const { fs, writePath, settings, notify, openApp } = useOS();
+  const initialPath = (win.props?.path as string) ?? "/home/babel/Projeler/merhaba.js";
+  const node = getNode(fs, initialPath);
+  const [code, setCode] = useState(node?.type === "file" ? node.content ?? "" : "// yeni dosya\nconsole.log('BabelOS sandbox hazır');\n");
+  const [path, setPath] = useState(initialPath);
+  const [out, setOut] = useState<RunOutput[]>([]);
+  const [running, setRunning] = useState(false);
+  const [ms, setMs] = useState(0);
+  const [tab, setTab] = useState<string>(win.props?.mode === "preview" ? "önizleme" : "kod");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMsg, setAiMsg] = useState("");
+  const lang = useMemo(() => languageOf(path), [path]);
+  const isHTML = lang === "html";
+
+  useEffect(() => {
+    const n = getNode(useOS.getState().fs, path);
+    if (n?.type === "file") setCode(n.content ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+
+  const run = async () => {
+    setRunning(true);
+    setOut([]);
+    setTab(isHTML ? "önizleme" : "çıktı");
+    if (!isHTML) {
+      const res = await runJS(code);
+      setOut(res.output);
+      setMs(res.ms);
+      if (!res.ok) notify("Yürütme hatası", res.error ?? "hata", "⚠", "err");
+    } else {
+      setMs(0);
+    }
+    setRunning(false);
+  };
+
+  const askAI = async (mode: "explain" | "fix" | "gen") => {
+    setAiBusy(true);
+    setAiMsg("");
+    try {
+      const sys = {
+        explain: "Kodu Türkçe olarak kısa ve net açıkla: ne yapar, önemli satırlar, olası hatalar.",
+        fix: "Kodda hata/eksik bul ve DÜZELTİLMİŞ TAM kodu tek bir ```js bloğunda ver. Öncesinde tek cümlelik açıklama yaz.",
+        gen: "Kullanıcının isteğine göre çalışan JavaScript kodu üret. Sadece bir ```js kod bloğu ver.",
+      }[mode];
+      const q =
+        mode === "gen"
+          ? code || "rastgele sayı üreten ve toplayan bir fonksiyon"
+          : `Dosya: ${path}\n\n${code}`;
+      const res = await chatOnce(settings.ai, [{ role: "system", content: sys }, { role: "user", content: q }]);
+      const text = res.text.replace(/```[a-z]*\n/g, "").replace(/```/g, "");
+      if (mode === "fix") {
+        const fence = res.text.match(/```(?:js|javascript)?\n([\s\S]*?)```/);
+        if (fence) setCode(fence[1].trim());
+        writePath(path, fence ? fence[1].trim() : code);
+        notify("AI düzeltmesi uygulandı", path, "⌨", "ok");
+      }
+      setAiMsg(`${res.provider} · ${res.ms} ms\n\n${text}`);
+      setTab("kod");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const lines = code.split("\n").length;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
+        <input
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          className="w-56 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-[11.5px] text-white/75"
+        />
+        <span className="rounded-md bg-white/[0.07] px-2 py-1 text-[10.5px] uppercase text-white/45">{lang}</span>
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={(isHTML ? [{ value: "kod", label: "kod" }, { value: "önizleme", label: "önizleme" }] : [{ value: "kod", label: "kod" }, { value: "çıktı", label: "çıktı" }]) as { value: string; label: string }[]}
+        />
+        <div className="ml-auto flex items-center gap-1.5">
+          <Btn size="sm" onClick={() => askAI("gen")} disabled={aiBusy}>
+            ✨ AI'dan üret
+          </Btn>
+          <Btn size="sm" onClick={() => askAI("fix")} disabled={aiBusy}>
+            🔧 AI düzeltsin
+          </Btn>
+          <Btn size="sm" onClick={() => askAI("explain")} disabled={aiBusy}>
+            💡 açıkla
+          </Btn>
+          <Btn size="sm" variant="ghost" onClick={() => { writePath(path, code); notify("Kaydedildi", path, "💾", "ok"); }}>
+            Kaydet
+          </Btn>
+          <Btn size="sm" variant="primary" onClick={() => void run()} disabled={running}>
+            {running ? "◌ çalışıyor" : "▶ Çalıştır"}
+          </Btn>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1">
+        {tab === "kod" && (
+          <div className="flex h-full">
+            <div className="w-11 shrink-0 select-none border-r border-white/[0.07] bg-black/30 py-2.5 text-right font-mono text-[11.5px] leading-[1.6] text-white/20">
+              {Array.from({ length: Math.max(lines, 1) }, (_, i) => (
+                <div key={i} className="pr-2">
+                  {i + 1}
+                </div>
+              ))}
+            </div>
+            <textarea
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+                  e.preventDefault();
+                  writePath(path, code);
+                  notify("Kaydedildi", path, "💾", "ok");
+                }
+                if (e.key === "Tab") {
+                  e.preventDefault();
+                  const t = e.currentTarget;
+                  const s = t.selectionStart;
+                  setCode(code.slice(0, s) + "  " + code.slice(t.selectionEnd));
+                  requestAnimationFrame(() => t.setSelectionRange(s + 2, s + 2));
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void run();
+              }}
+              spellCheck={false}
+              className="min-h-0 flex-1 resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-[1.6] text-emerald-100/90 caret-violet-400 outline-none"
+            />
+          </div>
+        )}
+
+        {tab === "önizleme" && (
+          <iframe
+            key={code}
+            title="önizleme"
+            sandbox="allow-scripts allow-modals"
+            className="h-full w-full bg-white/[0.02]"
+            srcDoc={isHTML ? previewHTML(code) : undefined}
+            ref={(el) => {
+              if (!isHTML && el) el.srcdoc = previewHTML(`<pre id="x">${code}</pre>`);
+            }}
+          />
+        )}
+
+        {tab === "çıktı" && (
+          <div className="h-full overflow-y-auto bg-black/45 p-3 font-mono text-[12px]">
+            <div className="mb-2 flex items-center gap-3 text-[10.5px] text-white/35">
+              <span>sandbox · allow-scripts</span>
+              <span>· {ms} ms</span>
+              <span>· {out.length} satır</span>
+            </div>
+            {!out.length && <div className="text-white/30">Çıktı yok. ▶ Çalıştır'a bas (Ctrl+Enter).</div>}
+            {out.map((o, i) => (
+              <pre key={i} className={`whitespace-pre-wrap leading-relaxed ${o.level === "error" ? "text-red-300" : o.level === "warn" ? "text-amber-300" : "text-slate-300"}`}>
+                {o.level === "error" ? "✖ " : o.level === "warn" ? "! " : "› "}
+                {o.text}
+              </pre>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {aiMsg && (
+        <div className="max-h-44 shrink-0 overflow-y-auto border-t border-violet-400/20 bg-violet-500/[0.06] px-3 py-2 font-mono text-[11.5px] whitespace-pre-wrap text-teal-100/85">
+          {aiMsg}
+          <div className="mt-2 flex gap-2">
+            <Btn size="sm" onClick={() => openApp("assistant", { seed: aiMsg })}>
+              Zeka'da devam et
+            </Btn>
+            <Btn size="sm" onClick={() => setAiMsg("")}>
+              kapat
+            </Btn>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

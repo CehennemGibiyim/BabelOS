@@ -1,0 +1,94 @@
+export type Phase = "bios" | "lang" | "boot" | "login" | "desktop" | "off";
+
+export type PowerMode = "restart" | "shutdown";
+
+export interface FSNode {
+  name: string;
+  type: "dir" | "file";
+  children?: Record<string, FSNode>;
+  content?: string;
+  modified: number;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  appId: string;
+  title: string;
+  icon: string;
+  startedAt: number;
+  cpu: number;
+  mem: number;
+  kind: "system" | "user" | "ai";
+}
+
+export interface WindowState {
+  id: string;
+  pid: number;
+  appId: string;
+  title: string;
+  icon: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  minimized: boolean;
+  maximized: boolean;
+  props?: Record<string, unknown>;
+}
+
+export type ProviderId = "auto" | "puter" | "ollama" | "openai" | "local";
+
+export interface AISettings {
+  provider: ProviderId;
+  puterModel: string;
+  ollamaUrl: string;
+  ollamaModel: string;
+  baseUrl: string;
+  apiKey: string;
+  temperature: number;
+  tts: boolean;
+}
+
+export interface Settings {
+  user: string;
+  wallpaper: string;
+  accent: string;
+  effects: boolean;
+  motionSpeed: number;
+  showIcons: boolean;
+  showClock: boolean;
+  locale: string;
+  ai: AISettings;
+}
+
+export interface Notification {
+  id: string;
+  title: string;
+  body: string;
+  icon: string;
+  tone: "info" | "ok" | "warn" | "err";
+  at: number;
+}
+
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+  at?: number;
+  model?: string;
+  provider?: string;
+  ms?: number;
+}
+
+export interface AppDefinition {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  category: "ai" | "dev" | "system" | "media" | "net" | "tools";
+  desc: string;
+  w?: number;
+  h?: number;
+  desktop?: boolean;
+  dock?: boolean;
+}

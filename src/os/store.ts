@@ -1,0 +1,320 @@
+import { create } from "zustand";
+import { APPS, appMeta } from "./appmeta";
+import { useCustom } from "./custom";
+
+const customApps = () => {
+  try {
+    return useCustom.getState().apps;
+  } catch {
+    return [];
+  }
+};
+import { loadDisk, saveDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, resetDisk, getNode } from "./fs";
+import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
+
+interface LogEntry {
+  at: number;
+  level: "info" | "ok" | "warn" | "err" | "ai";
+  msg: string;
+}
+
+interface OSState {
+  phase: Phase;
+  powerMode: PowerMode;
+  bootLines: string[];
+  windows: WindowState[];
+  processes: ProcessInfo[];
+  notifications: Notification[];
+  log: LogEntry[];
+  fs: FSNode;
+  settings: Settings;
+  nextPid: number;
+  topZ: number;
+  spotlight: boolean;
+  launcher: boolean;
+  aiHistory: ChatMessage[];
+
+  setPhase: (p: Phase) => void;
+  setPower: (m: PowerMode) => void;
+  pushBoot: (l: string) => void;
+  openApp: (appId: string, props?: Record<string, unknown>) => string;
+  closeWindow: (id: string) => void;
+  focusWindow: (id: string) => void;
+  minimizeWindow: (id: string) => void;
+  toggleMaximize: (id: string) => void;
+  setBounds: (id: string, b: Partial<Pick<WindowState, "x" | "y" | "w" | "h">>) => void;
+  setWindowTitle: (id: string, title: string) => void;
+  kill: (pid: number) => void;
+  notify: (title: string, body?: string, icon?: string, tone?: Notification["tone"]) => void;
+  dismissNotice: (id: string) => void;
+  addLog: (level: LogEntry["level"], msg: string) => void;
+  writePath: (path: string, content: string) => boolean;
+  makeDir: (path: string) => boolean;
+  deletePath: (path: string) => boolean;
+  renamePath: (path: string, name: string) => boolean;
+  setFs: (root: FSNode) => void;
+  patchSettings: (p: Partial<Settings>) => void;
+  patchAI: (p: Partial<AISettings>) => void;
+  setSpotlight: (v: boolean) => void;
+  setLauncher: (v: boolean) => void;
+  pushAI: (m: ChatMessage) => void;
+  clearAI: () => void;
+  hardReset: () => void;
+  runFile: (path: string) => void;
+}
+
+const pidOfSystem: ProcessInfo[] = [
+  { pid: 1, appId: "kernel", title: "babel-kernel", icon: "⚙", startedAt: Date.now(), cpu: 1.2, mem: 42, kind: "system" },
+  { pid: 2, appId: "babeld", title: "babeld · ai-daemon", icon: "🜁", startedAt: Date.now(), cpu: 3.4, mem: 188, kind: "ai" },
+  { pid: 3, appId: "nucleus", title: "nucleus · local-mind", icon: "◈", startedAt: Date.now(), cpu: 0.6, mem: 96, kind: "ai" },
+  { pid: 4, appId: "shell", title: "babel-shell", icon: "▣", startedAt: Date.now(), cpu: 2.1, mem: 154, kind: "system" },
+  { pid: 5, appId: "vfs", title: "vfsd · sanal disk", icon: "🗂", startedAt: Date.now(), cpu: 0.3, mem: 64, kind: "system" },
+];
+
+const SETTINGS_KEY = "babelos.settings.v1";
+
+function saveSettings(settings: Settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Embedded or private sessions can still change the desktop in memory.
+  }
+}
+
+function loadSettings(): Settings {
+  const base: Settings = {
+    user: "babel",
+    wallpaper: "machine",
+    accent: "#7c5cff",
+    effects: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    motionSpeed: 1,
+    showIcons: true,
+    showClock: true,
+    locale: "tr",
+    ai: {
+      provider: "auto",
+      puterModel: "gpt-5.4-nano",
+      ollamaUrl: "http://localhost:11434",
+      ollamaModel: "llama3.2",
+      baseUrl: "",
+      apiKey: "",
+      temperature: 0.7,
+      tts: false,
+    },
+  };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as Settings;
+      // Upgrade the old default once, without changing other wallpaper choices.
+      if (s.motionSpeed == null && s.wallpaper === "babel") s.wallpaper = base.wallpaper;
+      if (!base.effects) s.effects = false;
+      if (!Number.isFinite(s.motionSpeed) || s.motionSpeed < .5 || s.motionSpeed > 2) s.motionSpeed = 1;
+      return { ...base, ...s, ai: { ...base.ai, ...(s.ai || {}) } };
+    }
+  } catch {
+    /* yoksay */
+  }
+  return base;
+}
+
+let cascade = 0;
+
+export const useOS = create<OSState>((set, get) => ({
+  phase: location.hash === "#boot" ? "bios" : "desktop",
+  powerMode: "shutdown",
+  bootLines: [],
+  windows: [],
+  processes: pidOfSystem,
+  notifications: [],
+  log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
+  fs: loadDisk(),
+  settings: loadSettings(),
+  nextPid: 100,
+  topZ: 10,
+  spotlight: false,
+  launcher: false,
+  aiHistory: [],
+
+  setPhase: (p) => set({ phase: p }),
+  setPower: (m) => set({ powerMode: m }),
+  pushBoot: (l) => set((s) => ({ bootLines: [...s.bootLines, l] })),
+
+  openApp: (appId, props) => {
+    let meta = appMeta(appId);
+    if (appId.startsWith("custom:")) {
+      const c = customApps().find((a) => a.id === appId.replace("custom:", ""));
+      if (c) meta = { ...meta, name: c.name, icon: c.icon };
+    }
+    const state = get();
+    const existing = state.windows.find((w) => w.appId === appId && !props);
+    if (existing) {
+      set({ windows: state.windows.map((w) => (w.id === existing.id ? { ...w, minimized: false, z: state.topZ + 1 } : w)), topZ: state.topZ + 1 });
+      return existing.id;
+    }
+    const pid = state.nextPid;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.min(meta.w ?? 860, vw - 40);
+    const h = Math.min(meta.h ?? 560, vh - 164);
+    const id = `${appId}-${pid}`;
+    cascade = (cascade + 1) % 6;
+    const win: WindowState = {
+      id,
+      pid,
+      appId,
+      title: meta.name,
+      icon: meta.icon,
+      x: Math.max(12, Math.min(vw - w - 12, (vw - w) / 2 + (cascade - 1) * 25)),
+      y: Math.max(54, Math.min(vh - 108 - h, (vh - h) / 2 + (cascade - 1) * 20 - 20)),
+      w,
+      h,
+      z: state.topZ + 1,
+      minimized: false,
+      maximized: false,
+      props,
+    };
+    const proc: ProcessInfo = {
+      pid,
+      appId,
+      title: meta.name,
+      icon: meta.icon,
+      startedAt: Date.now(),
+      cpu: 0.4 + Math.random() * 2.4,
+      mem: 60 + Math.round(Math.random() * 180),
+      kind: appId === "forge" || appId === "assistant" || appId === "image" ? "ai" : "user",
+    };
+    set({
+      windows: [...state.windows, win],
+      processes: [...state.processes, proc],
+      nextPid: pid + 1,
+      topZ: state.topZ + 1,
+    });
+    get().addLog("info", `${meta.name} başlatıldı (pid ${pid})`);
+    return id;
+  },
+
+  closeWindow: (id) => {
+    const w = get().windows.find((x) => x.id === id);
+    set((s) => ({
+      windows: s.windows.filter((x) => x.id !== id),
+      processes: s.processes.filter((p) => !w || p.pid !== w.pid),
+    }));
+    get().addLog("warn", `süreç sonlandırıldı: ${id}`);
+  },
+
+  focusWindow: (id) =>
+    set((s) => ({ topZ: s.topZ + 1, windows: s.windows.map((w) => (w.id === id ? { ...w, z: s.topZ + 1, minimized: false } : w)) })),
+
+  minimizeWindow: (id) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, minimized: !w.minimized } : w)) })),
+
+  toggleMaximize: (id) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
+
+  setBounds: (id, b) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...b } : w)) })),
+
+  setWindowTitle: (id, title) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, title } : w)) })),
+
+  kill: (pid) =>
+    set((s) => ({
+      windows: s.windows.filter((w) => w.pid !== pid),
+      processes: s.processes.filter((p) => p.pid !== pid),
+    })),
+
+  notify: (title, body = "", icon = "🜁", tone = "info") => {
+    const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now() };
+    set((s) => ({ notifications: [n, ...s.notifications].slice(0, 5) }));
+    get().addLog(tone === "err" ? "err" : tone === "warn" ? "warn" : "ok", `${title}${body ? " — " + body : ""}`);
+    setTimeout(() => get().dismissNotice(n.id), 5200);
+  },
+  dismissNotice: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
+
+  addLog: (level, msg) => set((s) => ({ log: [...s.log, { at: Date.now(), level, msg }].slice(-260) })),
+
+  writePath: (path, content) => {
+    const res = writeFile(get().fs, path, content);
+    if (res.ok) {
+      set({ fs: res.root });
+      saveDisk(res.root);
+      get().addLog("ok", `yazıldı: ${path}`);
+      return true;
+    }
+    get().addLog("err", `yazılamadı: ${path} (${res.error})`);
+    return false;
+  },
+
+  makeDir: (path) => {
+    const res = mkdir(get().fs, path);
+    if (res.ok) {
+      set({ fs: res.root });
+      saveDisk(res.root);
+      get().addLog("ok", `dizin oluşturuldu: ${path}`);
+      return true;
+    }
+    get().addLog("err", `dizin oluşturulamadı: ${path}`);
+    return false;
+  },
+
+  deletePath: (path) => {
+    const res = fsRemove(get().fs, path);
+    if (res.ok) {
+      set({ fs: res.root });
+      saveDisk(res.root);
+      get().addLog("warn", `silindi: ${path}`);
+      return true;
+    }
+    return false;
+  },
+
+  renamePath: (path, name) => {
+    const res = fsRename(get().fs, path, name);
+    if (res.ok) {
+      set({ fs: res.root });
+      saveDisk(res.root);
+      return true;
+    }
+    return false;
+  },
+
+  setFs: (root) => {
+    set({ fs: root });
+    saveDisk(root);
+  },
+
+  patchSettings: (p) =>
+    set((s) => {
+      const next = { ...s.settings, ...p };
+      saveSettings(next);
+      return { settings: next };
+    }),
+
+  patchAI: (p) =>
+    set((s) => {
+      const next = { ...s.settings, ai: { ...s.settings.ai, ...p } };
+      saveSettings(next);
+      return { settings: next };
+    }),
+
+  setSpotlight: (v) => set({ spotlight: v }),
+  setLauncher: (v) => set({ launcher: v }),
+
+  pushAI: (m) => set((s) => ({ aiHistory: [...s.aiHistory, m].slice(-80) })),
+  clearAI: () => set({ aiHistory: [] }),
+
+  hardReset: () => {
+    const root = resetDisk();
+    localStorage.removeItem(SETTINGS_KEY);
+    set({ fs: root, settings: loadSettings(), windows: [], processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
+  },
+
+  runFile: (path) => {
+    const node = getNode(get().fs, path);
+    if (!node) {
+      get().notify("Dosya bulunamadı", path, "⚠", "err");
+      return;
+    }
+    if (path.endsWith(".html")) get().openApp("code", { path, mode: "preview" });
+    else get().openApp("code", { path, mode: "run" });
+  },
+}));
+
+export const SYSTEM_APPS = APPS;

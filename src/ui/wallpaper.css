@@ -1,0 +1,73 @@
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #04050a;
+  isolation: isolate;
+}
+
+.wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #02040c78, transparent 23%, transparent 77%, #04031263),
+              linear-gradient(0deg, #02040eb8, transparent 18%, transparent 78%, #01031269);
+  pointer-events: none;
+  transition: opacity .45s;
+}
+
+.engine {
+  position: absolute;
+  width: min(210vh, 195vw);
+  width: min(210dvh, 195vw);
+  aspect-ratio: 8/5;
+  left: 50%;
+  top: calc(50% - 18px);
+  translate: -50% -50%;
+  transition: width .6s ease, top .6s ease;
+}
+
+.engine > img, .engine > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.engine .core-trigger {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 13.2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#d2f4ff4d, #499cfe22 34%, transparent 73%);
+  opacity: 0;
+  transition: opacity .32s;
+}
+
+.engine-hypercore .core-trigger { width: 18.6%; }
+.core-trigger:hover, .core-trigger:focus-visible { opacity: 1; }
+.wallpaper .aurora { opacity: .3; }
+.wallpaper[data-motion="off"] .aurora { animation-play-state: paused; }
+.immersive .engine { width: min(247dvh, 280vw); top: 50%; }
+.immersive .wallpaper::after { opacity: 0; }
+
+@media (max-aspect-ratio: 1/1) {
+  .engine { width: min(215vw, 176dvh); top: 50%; }
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .engine { width: min(266vw, 133dvh); top: 48%; }
+  .wallpaper::after { background: linear-gradient(0deg, #02030c8c, transparent 30%, transparent 74%, #01031266); }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .engine { width: min(180dvh, 185vw); top: 48%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .engine, .core-trigger, .wallpaper::after { transition: none; }
+}

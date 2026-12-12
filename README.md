@@ -1,0 +1,113 @@
+<p align="center">
+  <img src="src/assets/apps/babel.webp" width="90" alt="BabelOS" />
+</p>
+
+<h1 align="center">BabelOS</h1>
+
+<p align="center">
+  <b>Tarayıcıda çalışan, çok dilli ve açık kaynaklı yapay zeka masaüstü.</b>
+</p>
+
+<p align="center">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-00e5c0?style=flat-square" />
+  <img alt="Languages" src="https://img.shields.io/badge/languages-70%2B-ffb454?style=flat-square" />
+  <img alt="AI providers" src="https://img.shields.io/badge/AI-ollama%20%C2%B7%20puter%20%C2%B7%20groq%20%C2%B7%20nucleus-7c5cff?style=flat-square" />
+  <img alt="Build" src="https://img.shields.io/badge/build-single--file%20HTML-success?style=flat-square" />
+</p>
+
+![BabelOS canlı masaüstü: dönen işlemci halkaları ve plazma çekirdeği](docs/babelos-desktop.webp)
+
+## Canlı masaüstü
+
+Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** sahnesini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
+
+- Sağ alttaki düğmeler hareketi duraklatır, canlı sahneyi değiştirir ve tam ekran görünümünü açar. Tam ekrandan çıkmak için `Esc` kullan.
+- Üst çubuktaki hoparlör, tarayıcıda üretilen makine sesini açar. Ses başlangıçta kapalıdır.
+- Hareketi azaltma tercihi açıkken başlangıç karesi sabit kalır. Oynat düğmesiyle animasyonu başlatabilirsin.
+- `src/ui/machine.ts` ve `src/ui/Wallpaper.tsx` hareketi tarayıcının Canvas 2D yüzeyinde üretir. Görsel bir bilimkurgu tasarımıdır; gerçek kuantum hesaplama yapmaz. Masaüstü için API anahtarı, bulut hizmeti veya video akışı gerekmez.
+
+## Babel Core
+
+Üst çubuktaki **TR** menüsünde 70'ten fazla dil listelenir. Tam açılış ve dil seçim ekranı için **Güç > Yeniden başlat** seçeneğini kullan veya sayfa adresinin sonuna `#boot` ekleyip sayfayı yenile.
+
+- **11 yerleşik paket** (çevrimdışı çalışır): Türkçe, English, Deutsch, Français, Español, Português, Italiano, Русский, العربية, 中文, 日本語
+- Diğer dillerde uygun bir modelle arayüz sözlüğünü çevirmeyi dener ve başarılı çevirileri yerel olarak saklar. Eksik anahtarlar için İngilizce kullanılır.
+- RTL dillerde (Arapça, Farsça, İbranice…) arayüz yönü otomatik döner
+- Kendi dilini eklemek 10 dakika: **[docs/LANGUAGES.md](docs/LANGUAGES.md)**
+
+## ⚡ 60 saniyede çalıştır
+
+```bash
+git clone https://github.com/<kullanıcı>/babelos && cd babelos
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Üretim çıktısı **tek bir dosyadır**. Yerel olarak açabilir veya GitHub Pages'e koyabilirsin:
+
+```bash
+npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve simgeler dahil)
+```
+
+## 🖥 İçinde gerçekten çalışanlar
+
+| Bileşen | Ne kanıtlar |
+| --- | --- |
+| **Pencere yöneticisi** | sürükle, 8 tutamaçla boyutlandır, z-sıralama, güç menüsü |
+| **Süreç tablosu** | pid ataması, pencere↔süreç bağı, sonlandırma |
+| **babel-vfs** | kalıcı sanal disk: yaz/oku/sil, JSON yedekleme |
+| **Sandbox** | kullanıcı kodu izole iframe'de *gerçekten* koşar, `console` akar |
+| **Terminal** | 40+ komut + doğal dil yönlendirme (`mkdir`, `run x.js`, `forge`, `ps`…) |
+| **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama |
+| **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
+| **Test Merkezi** | 10 kontrol; canlı masaüstü testi iki sahnenin karelerini piksel düzeyinde karşılaştırır |
+| **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
+
+## Yerel yapay zeka
+
+Varsayılan **Otomatik (yerel)** mod, yapay zeka isteği geldiğinde önce Ollama'yı dener. Ollama yoksa sınırlı, kural tabanlı Nucleus çalışır. Yalnızca tarayıcıyı kullanmak için **Ayarlar > Yapay zeka > Nucleus** seçilebilir.
+
+Puter ve OpenAI uyumlu servisler isteğe bağlıdır. Kullanıcı hesabına ücret yansıyabilir. Ücretsiz ve çevrimdışı kullanım için yerel seçeneklerde kal. Hava durumu ve web uygulamaları ayrıca internet bağlantısı kullanır.
+
+## ISO taslağı
+
+**ISO Stüdyosu** deneysel derleme ve kurulum betiklerini ZIP olarak sunar. Web demosu bu betikleri çalıştırmaz. Disk kurulum betiği veri silebilir; doğrulanmış bir kurulum paketi değildir. Gerçek diskte kullanma.
+
+## 🚀 GitHub Pages'e yayınlama
+
+1. Depoyu push'la — `.github/workflows/pages.yml` otomatik çalışır
+2. **Settings → Pages → Source: GitHub Actions**
+3. `https://<kullanıcı>.github.io/<repo>/` hazır
+
+Alt dizin base yolu CI değişkeniyle otomatik yamalanır: `gh variable set PAGES_BASE --body "/<repo>"`
+
+## 🗺 Yol haritası
+
+**[docs/ROADMAP.md](docs/ROADMAP.md)** — v0.10 (dünya turu: tam i18n, 25+ yerleşik dil, mobil) → v1.0 Nebula GA (ISO GA, mağaza, ses modu).
+
+## 🤝 Katkı
+
+En hızlı katkı: **kendi dilini yerleşik paket yap** (10 dakika, `docs/LANGUAGES.md`).
+Hata ve fikir için Issue; büyük değişiklik için önce tartışma.
+
+## Mimari
+
+```
+┌────────────────────────────────────────────────────────┐
+│  Uygulamalar: Zeka · Terminal · Kod · Fabrika · Stüdyo  │
+├────────────────────────────────────────────────────────┤
+│  babel-core: dil motoru (yerleşik + AI ile öğrenme)     │
+├────────────────────────────────────────────────────────┤
+│  babel-shell: pencere yöneticisi · dock · spotlight     │
+├────────────────────────────────────────────────────────┤
+│  babeld: sağlayıcı yönlendirme · otomatik fallback      │
+├────────────────────────────────────────────────────────┤
+│  nucleus: çevrimdışı deterministik zeka                │
+├────────────────────────────────────────────────────────┤
+│  çekirdek: süreç tablosu · vfs · sandbox · zamanlayıcı  │
+└────────────────────────────────────────────────────────┘
+```
+
+## Lisans
+
+[MIT](LICENSE) — kopyala, değiştir, dağıt. Ücretli hiçbir servise bağımlılık yoktur.

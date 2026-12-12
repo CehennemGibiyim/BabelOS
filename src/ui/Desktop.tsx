@@ -1,0 +1,203 @@
+import { useEffect, useState } from "react";
+import { ArrowRight, FolderPlus, Maximize, Minimize, Pause, Play, SkipForward, Wallpaper as Picture, X } from "lucide-react";
+import { renderApp } from "../apps";
+import { isRtl, useT } from "../os/i18n";
+import { useOS } from "../os/store";
+import { AppIcon } from "./AppIcon";
+import { DesktopIcons, Dock, Launcher } from "./DesktopApps";
+import { MenuBar } from "./MenuBar";
+import { Wallpaper } from "./Wallpaper";
+import { WindowFrame } from "./WindowFrame";
+import "./desktop.css";
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  const locale = useOS(s => s.settings.locale);
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = window.setTimeout(update, 60000 - Date.now() % 60000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [now]);
+
+  return (
+    <time className="desktop-clock" dateTime={now.toISOString()}>
+      <span dir="ltr">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
+      {now.toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long" })}
+    </time>
+  );
+}
+
+function toggleMotion() {
+  const os = useOS.getState();
+  os.patchSettings({ effects: !os.settings.effects });
+}
+
+function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleView: () => void }) {
+  const playing = useOS(s => s.settings.effects);
+  const t = useT();
+  const playLabel = t(playing ? "wall.pause" : "wall.play");
+  const screenLabel = t(immersive ? "wall.exit" : "wall.expand");
+  const next = () => {
+    const os = useOS.getState();
+    os.patchSettings({ wallpaper: os.settings.wallpaper === "machine" ? "hypercore" : "machine" });
+  };
+  return (
+    <div className="scene-controls" role="group" aria-label={t("wall.title")} dir="ltr">
+      <button title={playLabel} aria-label={playLabel} onClick={toggleMotion}>
+        {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+      </button>
+      <button title={t("wall.next")} aria-label={t("wall.next")} onClick={next}>
+        <SkipForward fill="currentColor" />
+      </button>
+      <button title={screenLabel} aria-label={screenLabel} onClick={toggleView}>
+        {immersive ? <Minimize /> : <Maximize />}
+      </button>
+    </div>
+  );
+}
+
+function ContextMenu({ x, y, close }: { x: number; y: number; close: () => void }) {
+  const t = useT();
+  const [folder, setFolder] = useState(false);
+  const playing = useOS(s => s.settings.effects);
+  function launch(id: string, props?: Record<string, string>) {
+    close();
+    useOS.getState().openApp(id, props);
+  }
+
+  return (
+    <div className="menu-dismiss" onClick={close} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); close(); }}>
+      <div className="tray-popup context-popup" style={{ left: x, top: y }} onClick={e => e.stopPropagation()}>
+        {([['assistant', 'm.ask'], ['terminal', 'm.term'], ['forge', 'm.forge'], ['image', 'm.img'], ['verify', 'm.verify']] as const).map(([id, label]) => (
+          <button className="menu-option" key={id} onClick={() => launch(id)}><AppIcon id={id} />{t(label)}</button>
+        ))}
+        <hr />
+        {folder ? (
+          <form className="popup-search" onSubmit={e => {
+            e.preventDefault();
+            const name = String(new FormData(e.currentTarget).get("name")).trim();
+            const path = "/home/babel";
+            if (name && name !== "." && name !== ".." && !name.includes("/") && useOS.getState().makeDir(`${path}/${name}`)) {
+              launch("files", { path });
+            }
+          }}>
+            <input name="name" required autoFocus placeholder={t("m.folder")} pattern="[^/]+" />
+            <button aria-label={t("m.folder")}><ArrowRight size={17} /></button>
+          </form>
+        ) : (
+          <button className="menu-option" onClick={() => setFolder(true)}><FolderPlus />{t("m.folder")}</button>
+        )}
+        <button className="menu-option" onClick={() => { toggleMotion(); close(); }}>
+          {playing ? <Pause /> : <Play />}{t(playing ? "wall.pause" : "wall.play")}
+        </button>
+        <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}>
+          <Picture />{t("m.wall")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Notices() {
+  const notifications = useOS(s => s.notifications);
+  return (
+    <div className="notice-stack" aria-live="polite">
+      {notifications.map(n => (
+        <button key={n.id} onClick={() => useOS.getState().dismissNotice(n.id)} className="desktop-notice" data-tone={n.tone}>
+          <AppIcon id="babel" />
+          <span className="min-w-0 flex-1 break-words">
+            <b className="font-semibold">{n.title}</b>
+            {n.body && <span className="mt-1 line-clamp-2 text-xs text-white/70">{n.body}</span>}
+          </span>
+          <X size={15} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Desktop() {
+  const windows = useOS(s => s.windows);
+  const settings = useOS(s => s.settings);
+  const launcher = useOS(s => s.launcher);
+  const spotlight = useOS(s => s.spotlight);
+  const [immersive, setImmersive] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const active = windows.filter(w => !w.minimized).sort((a, b) => b.z - a.z)[0];
+
+  const toggleView = () => {
+    if (immersive) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      setImmersive(false);
+    } else {
+      // Embedded previews may not grant fullscreen. Still show just the scene.
+      setImmersive(true);
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const exit = () => { if (!document.fullscreenElement) setImmersive(false); };
+    const onKey = (e: KeyboardEvent) => {
+      const os = useOS.getState();
+      if (e.key === "Escape") {
+        if (immersive && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        setImmersive(false);
+        setMenu(null);
+        useOS.setState({ launcher: false, spotlight: false });
+      }
+      if (e.code === "Space" && e.target === document.body && !os.launcher && !os.spotlight) {
+        e.preventDefault();
+        if (!e.repeat) toggleMotion();
+      }
+      if (immersive) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setMenu(null);
+        useOS.setState({ spotlight: !os.spotlight, launcher: false });
+      }
+      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setMenu(null);
+        useOS.setState({ spotlight: false, launcher: false });
+        os.openApp("terminal");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", exit);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", exit);
+    };
+  }, [immersive]);
+
+  return (
+    <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
+      onContextMenu={e => {
+        if (immersive || launcher || spotlight || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
+        e.preventDefault();
+        setMenu({ x: Math.min(e.clientX, window.innerWidth - 278), y: Math.min(e.clientY, window.innerHeight - 354) });
+      }}>
+      <Wallpaper />
+      <div className="desktop-ui" inert={immersive}>
+        <MenuBar />
+        {settings.showClock && <Clock />}
+        {settings.showIcons && <DesktopIcons />}
+        <div className="desktop-windows">
+          {windows.map(w => (
+            <WindowFrame key={w.id} win={w} active={active?.id === w.id}>{renderApp(w)}</WindowFrame>
+          ))}
+        </div>
+        <Dock active={active?.id} />
+        {menu && <ContextMenu {...menu} close={() => setMenu(null)} />}
+        {(launcher || spotlight) && <Launcher quick={spotlight} />}
+        <Notices />
+      </div>
+      <SceneControls immersive={immersive} toggleView={toggleView} />
+    </main>
+  );
+}
