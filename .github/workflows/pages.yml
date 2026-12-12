@@ -1,0 +1,58 @@
+name: Deploy BabelOS Web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci || npm install
+      # Repo alt dizinine (/babelos) yayınlanıyorsa base yolunu yamala.
+      # gh variable set PAGES_BASE --body "/babelos"
+      - name: Patch vite base path (optional)
+        run: |
+          if [ -n "${{ vars.PAGES_BASE }}" ]; then
+            node -e "
+              const fs=require('fs');
+              const f='vite.config.ts';
+              let s=fs.readFileSync(f,'utf8');
+              if(!/base:/.test(s)) s=s.replace('defineConfig({', 'defineConfig({ base: \"${{ vars.PAGES_BASE }}\",');
+              fs.writeFileSync(f,s);
+            "
+          fi
+      - run: npm run build
+      - name: Verify single-file output
+        run: |
+          test -f dist/index.html || { echo "dist/index.html yok"; exit 1; }
+          cp dist/index.html dist/404.html
+          echo "Tek dosya çıktısı hazır: $(du -h dist/index.html | cut -f1)"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
