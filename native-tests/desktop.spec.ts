@@ -51,7 +51,16 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       guest.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
       guest.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
     }, url);
-    await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    try {
+      await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    } catch (error) {
+      const diagnostics = await app.evaluate(async ({ webContents }) => Promise.all(webContents.getAllWebContents().filter(w => w.getType() === 'webview').map(async guest => ({
+        url: guest.getURL(), focused: guest.isFocused(), loading: guest.isLoading(),
+        page: await guest.executeJavaScript('({active: document.activeElement?.outerHTML, focus: document.hasFocus(), visibility: document.visibilityState})').catch(() => null),
+      }))));
+      console.log('Guest navigation diagnostics:', JSON.stringify(diagnostics));
+      throw error;
+    }
     await expect.poll(async () => app.evaluate(({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected);
       return guest?.navigationHistory.canGoBack() ?? false;
