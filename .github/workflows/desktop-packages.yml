@@ -45,6 +45,28 @@ jobs:
         run: xvfb-run -a npm run test:desktop
         env:
           BABEL_PACKAGED_EXECUTABLE: ${{ github.workspace }}/release/linux-unpacked/babelos-desktop
+      - name: Install and smoke-test Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          $installDir = Join-Path $env:RUNNER_TEMP 'BabelOS-install'
+          $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed: $($result.ExitCode)" }
+          $exe = Join-Path $installDir 'BabelOS.exe'
+          if (-not (Test-Path $exe)) { throw "Installed executable missing: $exe" }
+          $env:BABEL_PACKAGED_EXECUTABLE = $exe
+          try {
+            npm run test:desktop
+            if ($LASTEXITCODE -ne 0) { throw "Installed app smoke test failed: $LASTEXITCODE" }
+          } finally {
+            $uninstaller = Join-Path $installDir 'Uninstall BabelOS.exe'
+            if (Test-Path $uninstaller) {
+              $removed = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+              if ($removed.ExitCode -ne 0) { throw "Uninstaller failed: $($removed.ExitCode)" }
+            } else { throw 'Uninstaller missing' }
+          }
+          if (Test-Path $exe) { throw 'Executable remains after uninstall' }
       - uses: actions/upload-artifact@v7
         with:
           name: babelos-experimental-${{ runner.os }}

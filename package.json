@@ -80,5 +80,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     }
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "^8.1.8"
+    },
+    "node-gyp": {
+      "tar": "^8.1.8"
+    }
   }
 }
