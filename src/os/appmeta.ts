@@ -2,7 +2,9 @@ import type { CSSProperties } from "react";
 import type { AppDefinition } from "./types";
 import machine from "../assets/machine.jpg";
 import hypercore from "../assets/hypercore.jpg";
-import emblem from "../assets/emblem.png";
+import horizon2027 from "../assets/scene-horizon.jpg";
+import constellation2027 from "../assets/scene-constellation.jpg";
+import gateway2027 from "../assets/scene-gateway.jpg";
 import wallNight from "../assets/wallpaper-night.jpg";
 import wallEmber from "../assets/wallpaper-ember.jpg";
 
@@ -28,7 +30,7 @@ export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === 
 /** Değer "url(" ile başlıyorsa görsel, değilse CSS gradyanıdır. */
 export const ENGINES = { machine, hypercore };
 export type EngineId = keyof typeof ENGINES;
-export const BRAND_SCENES = { horizon2027: emblem, constellation2027: emblem, gateway2027: emblem };
+export const BRAND_SCENES = { horizon2027, constellation2027, gateway2027 };
 export type BrandSceneId = keyof typeof BRAND_SCENES;
 export const LIVE_SCENES = { ...ENGINES, ...BRAND_SCENES };
 export type LiveSceneId = keyof typeof LIVE_SCENES;
@@ -39,9 +41,9 @@ export function isEngine(key: string): key is LiveSceneId {
 }
 
 export const WALLPAPERS: Record<string, string> = {
-  horizon2027: `url(${emblem})`,
-  constellation2027: `url(${emblem})`,
-  gateway2027: `url(${emblem})`,
+  horizon2027: `url(${horizon2027})`,
+  constellation2027: `url(${constellation2027})`,
+  gateway2027: `url(${gateway2027})`,
   machine: `url(${machine})`,
   hypercore: `url(${hypercore})`,
   babel: `url(${wallNight})`,
