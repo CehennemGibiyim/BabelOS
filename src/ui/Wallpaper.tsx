@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from "react";
+import babelLogo from "../assets/apps/babel.webp";
 import { LIVE_SCENES, isBrandScene, isEngine, WALLPAPERS, wallpaperStyle, type LiveSceneId } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -87,6 +88,7 @@ function Engine({ id }: { id: LiveSceneId }) {
     <div className={`engine engine-${id}`}>
       <img ref={plate} src={LIVE_SCENES[id]} alt="" draggable={false} fetchPriority="high" />
       <canvas ref={canvas} aria-hidden="true" />
+      {isBrandScene(id) && <span className="brand-core" aria-hidden="true"><img src={babelLogo} alt="" draggable={false} /></span>}
       {playing && (
         <button type="button" className="core-trigger" aria-label={t("wall.pulse")}
           onClick={() => { pulse.current = 0; }} />

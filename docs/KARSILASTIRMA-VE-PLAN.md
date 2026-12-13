@@ -31,4 +31,4 @@ BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüst�
 
 ## Canlı sahneler
 
-İki mevcut makine sahnesine ek olarak Babel amblemiyle çizilen Horizon, Constellation ve Gateway 2027 sahneleri Canvas üzerinde yerel olarak üretilir. Görünüm menüsünden seçilir; mevcut duraklatma, hız, sekme gizliyken durdurma ve hareket azaltma davranışlarını paylaşırlar. 2027 özel bir koleksiyondur, cihazın saatine göre otomatik değişmez. Test Merkezi bütün sahnelerde iki karenin piksel değişimini kontrol eder; bu görsel kalite veya performans testi yerine geçmez.
+İki mevcut makine sahnesine ek olarak BabelOS logosunu kullanan Horizon reaktörü, Constellation gözlemevi ve Gateway geçidi; detaylı sahne görselleri ve Canvas üzerinde yerel olarak çizilen hareketli katmanlardan oluşur. Görünüm menüsünden seçilir; mevcut duraklatma, hız, sekme gizliyken durdurma ve hareket azaltma davranışlarını paylaşırlar. 2027 özel bir koleksiyondur, cihazın saatine göre otomatik değişmez. Test Merkezi bütün sahnelerde iki karenin piksel değişimini kontrol eder; bu görsel kalite veya performans testi yerine geçmez.

@@ -19,12 +19,12 @@
 
 ## Canlı masaüstü
 
-Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve Babel amblemli **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
+Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
 
 - Sağ alttaki düğmeler hareketi duraklatır, canlı sahneyi değiştirir ve tam ekran görünümünü açar. Tam ekrandan çıkmak için `Esc` kullan.
 - Üst çubuktaki hoparlör, tarayıcıda üretilen makine sesini açar. Ses başlangıçta kapalıdır.
 - Hareketi azaltma tercihi açıkken başlangıç karesi sabit kalır. Oynat düğmesiyle animasyonu başlatabilirsin.
-- `src/ui/machine.ts` ve `src/ui/Wallpaper.tsx` hareketi tarayıcının Canvas 2D yüzeyinde üretir. Görsel bir bilimkurgu tasarımıdır; gerçek kuantum hesaplama yapmaz. Masaüstü için API anahtarı, bulut hizmeti veya video akışı gerekmez.
+- `src/ui/machine.ts`, `src/ui/brandScenes.ts` ve `src/ui/Wallpaper.tsx` hareketi tarayıcının Canvas 2D yüzeyinde üretir. Görsel bir bilimkurgu tasarımıdır; gerçek kuantum hesaplama yapmaz. Masaüstü için API anahtarı, bulut hizmeti veya video akışı gerekmez.
 
 ## Babel Core
 

@@ -70,3 +70,25 @@ test("quota failure on restore leaves the old disk intact", async ({ page }) => 
   await expect(page.getByText("Disk kaydedilemedi")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(before);
 });
+
+test("three detailed Babel scenes animate, pause and use the real logo", async ({ page }) => {
+  await page.goto("./");
+  const next = page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" });
+  await next.click(); // hypercore
+  const ids = ["horizon2027", "constellation2027", "gateway2027"];
+  for (const id of ids) {
+    await next.click();
+    const scene = page.locator(`.engine-${id}`);
+    await expect(scene.locator(".brand-core img")).toBeVisible();
+    await expect(scene.locator(":scope > img")).toHaveJSProperty("complete", true);
+    await expect.poll(() => scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBeGreaterThan(0);
+    const before = await scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    await expect.poll(() => scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()), { timeout: 5000 }).not.toBe(before);
+  }
+  await page.getByRole("button", { name: "Hareketi duraklat" }).click();
+  await expect(page.locator(".wallpaper")).toHaveAttribute("data-motion", "off");
+  const canvas = page.locator(".engine-gateway2027 canvas");
+  const paused = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  await page.waitForTimeout(250);
+  expect(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).toBe(paused);
+});
