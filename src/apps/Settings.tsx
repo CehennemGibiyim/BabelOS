@@ -3,7 +3,7 @@ import { chatOnce, getPuter, ollamaAlive, providerLabel } from "../os/ai";
 import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
 import { CURATED, isLearned, LOCALES } from "../os/i18n";
-import { diskUsage, formatBytes } from "../os/fs";
+import { diskUsage, formatBytes, parseDiskBackup } from "../os/fs";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Panel, Segmented } from "../ui/kit";
@@ -11,13 +11,15 @@ import { Btn, Field, Panel, Segmented } from "../ui/kit";
 type Tab = "gorunum" | "ai" | "kullanici" | "depo" | "hakkinda";
 
 export function Settings({ win }: { win: WindowState }) {
-  const { settings, patchAI, patchSettings, hardReset, notify } = useOS();
+  const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
   const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
   const [test, setTest] = useState<string>("");
   const [testing, setTesting] = useState(false);
   const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
   const fs = useOS((s) => s.fs);
   const usage = diskUsage(fs);
+  let storedSize = 0;
+  try { storedSize = (localStorage.getItem("babelos.fs.v1") ?? "").length; } catch { /* depolama erişimi engellenmiş */ }
 
   useEffect(() => {
     if (tab === "ai") void ollamaAlive(settings.ai).then(setOllamaOk);
@@ -148,21 +150,39 @@ export function Settings({ win }: { win: WindowState }) {
             <Panel title="Sanal disk (babel-vfs)">
               <div className="space-y-1.5 text-[12.5px] text-white/60">
                 <div>{usage.files ?? 0} dosya · {usage.dirs ?? 0} klasör · {formatBytes(usage.bytes ?? 0)}</div>
-                <div>localStorage kullanımı: {formatBytes((localStorage.getItem("babelos.fs.v1") ?? "").length)}</div>
-                <div>Kurulu fabrika uygulamaları: ayrı localStorage kaydında tutulur.</div>
+                <div>Kaydedilmiş JSON: {storedSize.toLocaleString()} karakter</div>
+                <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır.</div>
               </div>
               <div className="mt-3 flex gap-2">
                 <Btn
                   onClick={() => {
-                    const dump = JSON.stringify(JSON.parse(localStorage.getItem("babelos.fs.v1") ?? "{}"), null, 2);
+                    const dump = JSON.stringify(fs, null, 2);
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(new Blob([dump], { type: "application/json" }));
                     a.download = "babel-disk.json";
                     a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
                   }}
                 >
                   ⤓ Diski yedekle
                 </Btn>
+                <label className="inline-flex cursor-pointer items-center rounded-xl border border-white/10 bg-white/[0.07] px-3 py-2 text-xs text-white/80 hover:bg-white/10">
+                  ⤒ Yedeği geri yükle
+                  <input type="file" accept=".json,application/json" className="sr-only" aria-label="Yedeği geri yükle" onChange={async e => {
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
+                    input.value = "";
+                    if (!file) return;
+                    try {
+                      if (file.size > 5 * 1024 * 1024) throw new Error("Yedek 5 MB sınırını aşıyor.");
+                      const root = parseDiskBackup(await file.text());
+                      if (!confirm("Mevcut sanal disk yedekle değiştirilecek. Önce mevcut diski yedeklediniz mi?")) return;
+                      if (setFs(root)) notify("Yedek geri yüklendi", "Sanal disk değiştirildi.", "💾", "ok");
+                    } catch (error) {
+                      notify("Yedek yüklenemedi", error instanceof Error ? error.message : "Geçersiz yedek", "⚠", "err");
+                    }
+                  }} />
+                </label>
                 <Btn
                   variant="danger"
                   onClick={() => {
