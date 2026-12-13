@@ -81,10 +81,10 @@ export function Verify() {
       fn: async () => {
         const p = `/home/babel/.verify-${Date.now().toString().slice(-6)}.txt`;
         const payload = `babel-vfs test ${new Date().toISOString()}`;
-        os.writePath(p, payload);
+        if (!os.writePath(p, payload)) throw new Error("test dosyası kaydedilemedi");
         const node = getNode(useOS.getState().fs, p);
         if (node?.content !== payload) throw new Error("okunan içerik farklı");
-        os.deletePath(p);
+        if (!os.deletePath(p)) throw new Error(`test dosyası silinemedi: ${p}`);
         return `${p} · ${payload.length} bayt yazıldı, okundu, silindi`;
       },
     },
@@ -166,6 +166,7 @@ export function Verify() {
       fn: async () => {
         const { forgeApp } = await import("../os/forge");
         const res = await forgeApp("basit sayaç uygulaması", os.settings.ai);
+        if (!res.diskSaved) throw new Error("uygulama listesine eklendi, fakat kaynak sanal diske kaydedilemedi");
         return `"${res.name}" kuruldu · ${res.provider} · ${Math.round(res.html.length / 1024)} KB`;
       },
     },

@@ -15,6 +15,7 @@ export interface ForgeResult {
   icon: string;
   html: string;
   provider: string;
+  diskSaved: boolean;
   ms: number;
 }
 
@@ -202,9 +203,9 @@ export async function forgeApp(prompt: string, cfg: AISettings): Promise<ForgeRe
   const id = slugify(name);
   const app = { id, name, icon, html, desc, createdAt: Date.now(), provider: String(provider) };
   useCustom.getState().install(app);
-  os.writePath(`/apps/${id}.html`, html);
+  const diskSaved = os.writePath(`/apps/${id}.html`, html);
   os.addLog("ai", `fabrika: "${name}" üretildi (${provider})`);
-  return { id, name, icon, html, provider: String(provider), ms: Math.round(performance.now() - t0) };
+  return { id, name, icon, html, provider: String(provider), diskSaved, ms: Math.round(performance.now() - t0) };
 }
 
 export async function removeApp(id: string) {

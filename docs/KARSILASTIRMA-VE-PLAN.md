@@ -62,3 +62,7 @@ Uygulamalar ve hızlı arama pencereleri açıkken arka plan etkileşimsizdir; T
 ## Disk yapısı sınırları
 
 Disk kaydedilmeden önce açılışta kullanılan aynı ağaç doğrulamasından geçirilir: kök dahil en çok 10.000 düğüm ve en çok 64 seviye derinlik. Sınırı aşan işlem reddedilir ve önceki disk korunur. Geri yükleme dosyası ayrıca 5 MiB ile sınırlıdır; indirilen yedek bu boyutu aşıyorsa uygulama uyarır ve bu dosya mevcut geri yükleme ekranıyla alınamaz. Tarayıcı kotası farklı olabilir.
+
+## Kayıt sonuçlarının doğruluğu
+
+Yazar ve terminal başarısız disk yazmasını başarı olarak bildirmez; Yazar metni kopyalanabilmesi için açık tutar. Test Merkezi dosya yazma/silme hatasını başarısızlık sayar. Fabrika uygulamaları ayrı uygulama listesine kurulup sanal diskteki kaynak dosyasına yazılamadığında bu kısmi durum açıkça belirtilir. Görüntü Stüdyosu yalnızca önizleme sunar; sanal diske otomatik kayıt yaptığı iddia edilmez. Bu alanların tümü için bağımsız güvenlik ve gerçek cihaz incelemesi yapılmış değildir.

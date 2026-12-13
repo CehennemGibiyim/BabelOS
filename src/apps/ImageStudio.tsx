@@ -31,7 +31,7 @@ export function ImageStudio({ win }: { win: WindowState }) {
       setUrl(res.url);
       setProvider(res.provider);
       setMs(Math.round(performance.now() - t0));
-      notify("Görsel üretildi", `${res.provider} · /home/babel/Gorseller`, "✦", "ok");
+      notify("Görsel üretildi", `${res.provider} · henüz diske kaydedilmedi`, "✦", "info");
     } finally {
       setBusy(false);
     }
@@ -73,29 +73,24 @@ export function ImageStudio({ win }: { win: WindowState }) {
                 onClick={() => {
                   const a = document.createElement("a");
                   a.href = url;
-                  a.download = "babel-art.svg";
+                  a.download = url.startsWith("data:image/svg+xml") ? "babel-art.svg" : "babel-art";
                   a.click();
                 }}
               >
                 ⤓ indir
               </Btn>
             )}
-            {url && (
-              <Btn onClick={() => setUrl(url)} title="Galeride saklandı">
-                💾 diske yazıldı
-              </Btn>
-            )}
           </div>
           {provider && (
             <div className="text-[11px] text-white/40">
-              {provider} · {ms} ms · kayıt: /home/babel/Gorseller
+              {provider} · {ms} ms · yalnızca önizleme; sanal diske kaydedilmedi
             </div>
           )}
           <Panel title="Nasıl çalışır">
             <ul className="space-y-1.5 text-[12px] text-white/50">
               <li>• **Puter Cloud** bağlıysa gerçek üretken görsel modeli kullanılır (anahtar gerekmez).</li>
               <li>• Ağ yoksa **Nucleus** prompt'tan türetilen deterministik SVG üretir — sistem her koşulda çalışır.</li>
-              <li>• Üretilen görsel sanal diske yazılır; Dosyalar uygulamasından ulaşılır.</li>
+              <li>• Görsel bu pencerede önizlenir; sanal diske otomatik kaydedilmez. İndirme davranışı sağlayıcıya ve tarayıcıya bağlıdır.</li>
             </ul>
           </Panel>
         </div>
