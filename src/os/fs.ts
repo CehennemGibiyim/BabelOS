@@ -1,6 +1,7 @@
 import type { FSNode } from "./types";
 
 export const DISK_KEY = "babelos.fs.v1";
+export const MAX_DISK_BACKUP_BYTES = 32 * 1024 * 1024;
 const KEY = DISK_KEY;
 
 export function dir(name: string, children: Record<string, FSNode> = {}): FSNode {
@@ -171,8 +172,11 @@ function validPath(path: string): boolean {
 const owns = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
 
 /** Validate untrusted JSON before replacing the current disk. */
-export function parseDiskBackup(raw: string, maxLength = 5 * 1024 * 1024): FSNode {
-  if (raw.length > maxLength) throw new Error("Yedek 5 MB sınırını aşıyor.");
+export function parseDiskBackup(raw: string, maxBytes = MAX_DISK_BACKUP_BYTES): FSNode {
+  // File.size and exports use UTF-8 bytes, not JavaScript UTF-16 code units.
+  if (Number.isFinite(maxBytes) && (raw.length > maxBytes || new TextEncoder().encode(raw).byteLength > maxBytes)) {
+    throw new Error("Yedek izin verilen boyut sınırını aşıyor.");
+  }
   let root: unknown;
   try { root = JSON.parse(raw); } catch { throw new Error("Yedek geçerli JSON değil."); }
   const stack: Array<{ node: unknown; name: string; depth: number }> = [{ node: root, name: "/", depth: 0 }];
