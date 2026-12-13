@@ -33,7 +33,8 @@ export function Extensions({ win }: { win: WindowState }) {
   const native = canLoadScriptExtensions();
 
   const matched = useMemo(() => rulesForAddress(installed.filter((e) => e.enabled), testAddress), [installed, testAddress]);
-  const totalRules = installed.reduce((sum, e) => sum + activeRules(e).length, 0);
+  // Disabled extensions must not inflate the active rule count.
+  const totalRules = installed.reduce((sum, e) => sum + (e.enabled ? activeRules(e).length : 0), 0);
   const scriptCount = installed.filter((e) => e.kind === "script").length;
 
   const importFile = () => {
