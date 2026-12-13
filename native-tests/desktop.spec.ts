@@ -40,6 +40,10 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       await guest.executeJavaScript('document.querySelector("a").click()');
     }, url);
     await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    await expect.poll(async () => app.evaluate(({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected);
+      return guest?.navigationHistory.canGoBack() ?? false;
+    }, `${url}second`)).toBe(true);
     await expect(page.getByRole('button', { name: '← Geri' })).toBeEnabled();
     await page.getByRole('button', { name: '← Geri' }).click();
     await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(url);
