@@ -176,8 +176,8 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
       const path = normalize(args[0] ?? "", ctx.cwd);
       if (!path || path === "/") return ctx.print("write: dosya yolu gerekli", "err");
       const text = rest.slice((args[0] ?? "").length).trim().replace(/^["']|["']$/g, "");
-      os.writePath(path, text);
-      ctx.print(`✓ yazıldı: ${path} (${text.length} bayt)`, "ok");
+      if (os.writePath(path, text)) ctx.print(`✓ yazıldı: ${path} (${text.length} karakter)`, "ok");
+      else ctx.print(`write: kaydedilemedi: ${path}`, "err");
       return;
     }
 
@@ -201,7 +201,7 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
       const path = normalize(args[0] ?? "", ctx.cwd);
       if (!path || path === "/") return ctx.print("rm: geçersiz yol", "err");
       if (os.deletePath(path)) ctx.print(`✓ silindi: ${path}`, "ok");
-      else ctx.print("rm: yol bulunamadı", "err");
+      else ctx.print("rm: silinemedi", "err");
       return;
     }
 
@@ -217,7 +217,7 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
     case "edit": {
       if (!args[0]) return ctx.print("edit: dosya yolu gerekli", "err");
       const path = normalize(args[0], ctx.cwd);
-      if (!getNode(os.fs, path)) os.writePath(path, "");
+      if (!getNode(os.fs, path) && !os.writePath(path, "")) return ctx.print(`edit: dosya oluşturulamadı: ${path}`, "err");
       os.openApp("code", { path });
       ctx.print(`◆ Kod Stüdyosu açıldı: ${path}`, "ok");
       return;
@@ -267,7 +267,7 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
       try {
         const res = await forgeApp(rest, os.settings.ai);
         ctx.print(`✓ "${res.name}" üretildi ve kuruldu · ${res.provider} · ${res.ms} ms`, "ok");
-        ctx.print(`  dosya: /apps/${res.id}.html · boyut: ${formatBytes(res.html.length)}`, "dim");
+        ctx.print(res.diskSaved ? `  dosya: /apps/${res.id}.html · boyut: ${formatBytes(res.html.length)}` : "  ⚠ Uygulama kuruldu ancak sanal diske kaynak kaydedilemedi.", res.diskSaved ? "dim" : "err");
         os.openApp(`custom:${res.id}`);
       } catch (e) {
         ctx.print(`✖ fabrika hatası: ${e instanceof Error ? e.message : String(e)}`, "err");
@@ -294,8 +294,10 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
       try {
         const res = await forgeApp(`${name} adlı araç/sahne uygulaması`, os.settings.ai);
         ctx.print(`✓ ${name} kuruldu → "${res.name}" (${res.provider})`, "ok");
-        os.notify(`${name} kuruldu`, "Uygulama Fabrikası ile derlendi", "⌸", "ok");
+        os.notify(`${name} kuruldu`, res.diskSaved ? "Uygulama Fabrikası ile derlendi" : "Uygulama kuruldu ancak kaynak sanal diske kaydedilemedi.", "⌸", res.diskSaved ? "ok" : "warn");
         os.openApp(`custom:${res.id}`);
+      } catch (e) {
+        ctx.print(`✖ paket hatası: ${e instanceof Error ? e.message : String(e)}`, "err");
       } finally {
         ctx.setBusy(false);
       }

@@ -46,8 +46,8 @@ export function Writer({ win }: { win: WindowState }) {
             size="sm"
             variant="primary"
             onClick={() => {
-              writePath(path, text);
-              notify("Kaydedildi", path, "✎", "ok");
+              if (writePath(path, text)) notify("Kaydedildi", path, "✎", "ok");
+              else notify("Kaydedilemedi", "Metin açık kalacak; başka yere kopyalayın ve yolu veya depolamayı kontrol edin.", "⚠", "err");
             }}
           >
             Kaydet

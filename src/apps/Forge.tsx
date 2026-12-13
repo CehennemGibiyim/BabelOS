@@ -23,7 +23,7 @@ export function Forge({ win }: { win: WindowState }) {
   const [prompt, setPrompt] = useState((win.props?.seed as string) ?? "");
   const [busy, setBusy] = useState(false);
   const [steps, setSteps] = useState<string[]>([]);
-  const [result, setResult] = useState<{ id: string; name: string; html: string; provider: string; ms: number } | null>(null);
+  const [result, setResult] = useState<{ id: string; name: string; html: string; provider: string; diskSaved: boolean; ms: number } | null>(null);
 
   const stepTexts = ["istek analiz ediliyor", "arayüz planı çıkarılıyor", "kod yazılıyor", "sandbox'ta derleniyor", "sisteme kuruluyor"];
 
@@ -47,7 +47,7 @@ export function Forge({ win }: { win: WindowState }) {
       clearInterval(t);
       setSteps(stepTexts);
       setResult(res);
-      notify("Uygulama kuruldu", `${res.name} · dock'a eklendi`, "⚗", "ok");
+      notify(res.diskSaved ? "Uygulama kuruldu" : "Uygulama kısmen kuruldu", res.diskSaved ? `${res.name} · dock’a eklendi` : `${res.name} uygulama listesinde, ancak kaynak sanal diske kaydedilemedi.`, "⚗", res.diskSaved ? "ok" : "warn");
       addLog("ai", `fabrika: ${res.name} (${res.provider}, ${res.ms} ms)`);
     } catch (e) {
       clearInterval(t);
@@ -110,11 +110,12 @@ export function Forge({ win }: { win: WindowState }) {
                 <Btn size="sm" variant="primary" onClick={() => openApp(`custom:${result.id}`)}>
                   Başlat
                 </Btn>
-                <Btn size="sm" onClick={() => openApp("code", { path: `/apps/${result.id}.html`, mode: "preview" })}>
+                <Btn size="sm" disabled={!result.diskSaved} onClick={() => openApp("code", { path: `/apps/${result.id}.html`, mode: "preview" })}>
                   Kaynağı aç
                 </Btn>
               </div>
             </div>
+            {!result.diskSaved && <p role="status" className="mb-2 text-xs text-amber-200">Kaynak dosyası sanal diske kaydedilemedi; uygulama ayrı uygulama listesinde bulunuyor.</p>}
             <iframe title="önizleme" sandbox="allow-scripts allow-modals" srcDoc={result.html} className="h-64 w-full rounded-xl border border-white/10 bg-black/40" />
           </Panel>
         )}

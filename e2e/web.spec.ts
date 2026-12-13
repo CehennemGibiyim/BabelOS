@@ -305,3 +305,56 @@ test("excessive folder depth cannot make a saved disk unreadable", async ({ page
   await page.reload();
   await expect(page.getByRole("alert").filter({ hasText: "Disk verisi okunamadı" })).toHaveCount(0);
 });
+
+test("writer and terminal do not claim success when disk writes fail", async ({ page }) => {
+  await page.goto("./");
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "babelos.fs.v1") throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  const before = await page.evaluate(() => localStorage.getItem("babelos.fs.v1"));
+  await page.locator('.dock-button[data-app="writer"]').click();
+  const writer = page.getByRole("dialog", { name: "Yazar" });
+  await writer.locator("textarea").fill("Kaybolmaması gereken metin");
+  await writer.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByText("Kaydedilemedi", { exact: true })).toBeVisible();
+  await expect(page.getByText("Kaydedildi", { exact: true })).toHaveCount(0);
+  await expect(writer.locator("textarea")).toHaveValue("Kaybolmaması gereken metin");
+  await page.locator('.dock-button[data-app="terminal"]').click();
+  const terminal = page.getByRole("textbox", { name: "Terminal komutu" });
+  await terminal.fill("write /home/babel/Belgeler/deneme.txt test");
+  await terminal.press("Enter");
+  await expect(page.getByText("write: kaydedilemedi: /home/babel/Belgeler/deneme.txt", { exact: true })).toBeVisible();
+  await expect(page.getByText(/✓ yazıldı: \/home\/babel\/Belgeler\/deneme.txt/)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(before);
+});
+
+test("image preview does not claim an unsaved image was written to disk", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="image"]').click();
+  await page.getByRole("button", { name: "✦ Üret" }).click();
+  await expect(page.getByText("yalnızca önizleme; sanal diske kaydedilmedi", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /diske yazıldı/ })).toHaveCount(0);
+});
+
+test("forge reports partial installation if app source cannot be saved", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: /Nucleus \(çevrimdışı\)/ }).click();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "babelos.fs.v1") throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.locator('.dock-button[data-app="forge"]').click();
+  await page.getByPlaceholder(/Örn: kategorili yapılacaklar/).fill("basit sayaç uygulaması");
+  await page.getByRole("button", { name: /Üret ve kur/ }).click();
+  await expect(page.getByText("Uygulama kısmen kuruldu", { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("status").filter({ hasText: "Kaynak dosyası sanal diske kaydedilemedi" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kaynağı aç" })).toBeDisabled();
+});
