@@ -625,3 +625,57 @@ test("an invalid package is rejected with a readable reason and installs nothing
   await expect(page.getByText("Paket kurulamadı")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("babelos.customapps.v1"))).toBe(null);
 });
+
+test("a rule extension installs, applies CSS to the embedded page and can be disabled", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator(".desktop")).toBeVisible();
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const dialog = page.getByRole("dialog", { name: "Eklentiler" });
+  await expect(dialog.getByText("Tarayıcı eklentileri")).toBeVisible();
+
+  const ext = {
+    format: "babelos.extension", version: 1, id: "e2e-temiz-oku", name: "E2E Temiz Oku", icon: "📖",
+    desc: "test", kind: "rules", provider: "test",
+    rules: [{
+      id: "ana", label: "Ana kural",
+      urls: [{ type: "domain", value: "example.com" }],
+      hide: ["aside"], css: "h1 { color: rgb(255, 0, 0) !important; }",
+    }],
+  };
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "e2e-temiz-oku.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(ext)) });
+  await expect(dialog.getByText(/1 etkin kural/)).toBeVisible();
+
+  // The rule test panel matches without any network request.
+  await dialog.getByLabel("Test adresi").fill("https://news.example.com/a");
+  await expect(dialog.getByText("E2E Temiz Oku").first()).toBeVisible();
+  await expect(dialog.getByText(/aside gizlenir/)).toBeVisible();
+
+  // Persisted after reload and switchable off.
+  await page.reload();
+  const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]"));
+  expect(persisted.map((e: { id: string }) => e.id)).toContain("e2e-temiz-oku");
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const reloaded = page.getByRole("dialog", { name: "Eklentiler" });
+  await expect(reloaded.getByText("E2E Temiz Oku").first()).toBeVisible();
+  await reloaded.getByRole("checkbox", { name: "etkin" }).uncheck();
+  await expect(reloaded.getByText(/0 etkin kural/)).toBeVisible();
+});
+
+test("a script extension is refused in the web demo with a readable reason", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const dialog = page.getByRole("dialog", { name: "Eklentiler" });
+  const ext = {
+    format: "babelos.extension", version: 1, id: "e2e-betik", name: "E2E Betik", kind: "script",
+    script: "document.title = 'x'", matches: ["example.com"],
+    permissionNote: "yalnızca test başlığını değiştirir",
+  };
+  page.once("dialog", (d) => d.accept());
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "e2e-betik.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(ext)) });
+  await expect(page.getByText("Eklenti kurulamadı")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("babelos.extensions.v1"))).toBe(null);
+});

@@ -70,6 +70,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Terminal** | 40+ komut + doğal dil yönlendirme (`mkdir`, `run x.js`, `forge`, `ps`…) |
 | **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama; sonucu `.bapp` olarak indirme |
 | **Uygulama kurma** | Ayarlar → uygulamalar: `.bapp` paketi seç, kur, masaüstü kısayolu edin |
+| **Eklentiler** | `.bext` tarayıcı eklentisi kur: CSS kural eklentileri her yerde, betik eklentileri yerel kabukta |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
@@ -105,11 +106,33 @@ Paket biçimi (JSON):
 
 Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>` ve harici stil reddedilir. Bu, gerçek Windows `.exe` dosyalarını çalıştırmak değildir; paketler BabelOS'un kendi sandbox biçimidir. İmza/doğrulama zinciri ve mağaza yoktur; güvenilmeyen paketleri kurmayın. Paketler tarayıcıda kurulduğu için yalnızca bu tarayıcı profilinde geçerlidir.
 
+### Tarayıcı eklentileri (`.bext`)
+
+**Eklentiler** uygulaması Windows/Chrome eklenti mağazası akışını taklit eder: bir `.bext` dosyası seç, kur, aç/kapat, kaldır. İki tür vardır:
+
+| Tür | Ne yapar | Nerede çalışır | Risk |
+| --- | --- | --- | --- |
+| `rules` | Eşleşen sitelerde CSS enjekte eder, öğe gizler. Ağ erişimi yoktur. | Web demosu ve masaüstü | Düşük: yalnızca `<style>` ekler |
+| `script` | Sayfada kullanıcı betiği çalıştırır. | Yalnızca deneysel masaüstü kabuğu, **açık izinle** | Yüksek: sayfanın tamamına erişir |
+
+```json
+{ "format": "babelos.extension", "version": 1, "id": "temiz-oku", "name": "Temiz Oku",
+  "icon": "📖", "desc": "reklam ve çerez afişlerini gizler", "kind": "rules",
+  "rules": [{ "id": "ana", "label": "Ana kural",
+    "urls": [{ "type": "domain", "value": "example.com" }],
+    "hide": ["aside", ".cookie-banner"], "css": "article { max-width: 72ch; }" }] }
+```
+
+- Adres filtreleri: `domain` (alt alan adlarıyla), `host` (tam eşleşme), `contains` (adres içinde geçen metin). Yalnızca `http`/`https` eşleşir.
+- Kural CSS'i `@import`, `expression(`, `</style` içeremez; gizleme seçicileri `{ } < >` içeremez. Paket başına en fazla 12 kural, 128 KB.
+- Masaüstü kabuğunda her kural eklentisi ayrı bir preload betiği olarak yalnızca `http/https` konuk sayfalarına bağlanır; BabelOS kabuğuna veya `file://` içeriğine girmez. Betik eklentileri `userData/babelos-extensions` altında saklanır ve eklenti yöneticisinden kaldırılınca silinir.
+- Eklentiler imzasız, mağazasız ve bu tarayıcı profilinde geçerlidir. Web demosunda `script` eklentileri güvenlik gerekçesiyle **reddedilir** — kurulum başarısız olur, yanlış güven verilmez.
+
 ### Deneysel kurulum paketi oluşturma
 
 Node.js 26 ile bağımlılıkları yukarıdaki gibi yükledikten sonra Windows üzerinde `npm run package:windows`, Debian/Ubuntu üzerinde `npm run package:linux` çalıştırın. Çıktılar `release/` klasöründedir. Windows kurucusu kullanıcı hesabına kurulum ve Windows masaüstü/Başlat menüsü kısayolu için yapılandırılmıştır; bu, BabelOS içindeki uygulama kısayolları değildir. Linux paketi `.deb` biçimindedir. macOS paketi henüz hazırlanmamıştır.
 
-GitHub Actions deneysel paketleri geçici iş çıktısı (artifact) olarak oluşturur; bunlar resmi sürüm değildir, imzalı değildir ve otomatik güncelleme içermez. İşletim sistemi güvenlik uyarısı gösterebilir. Gerçek cihazda kurulum/kaldırma doğrulaması yapılmadan güvenilir üretim paketi olarak kullanılmamalıdır. Paketleme araçları yalnızca geliştirme bağımlılığıdır; güvenlik taramasında bildirilen bağımlılık uyarılarını takip edin. Windows `.exe`/program kurma ve tarayıcı eklentisi yükleme bu işlemle eklenmez; BabelOS içi uygulama kurulumu `.bapp` paketleriyle yapılır.
+GitHub Actions deneysel paketleri geçici iş çıktısı (artifact) olarak oluşturur; bunlar resmi sürüm değildir, imzalı değildir ve otomatik güncelleme içermez. İşletim sistemi güvenlik uyarısı gösterebilir. Gerçek cihazda kurulum/kaldırma doğrulaması yapılmadan güvenilir üretim paketi olarak kullanılmamalıdır. Paketleme araçları yalnızca geliştirme bağımlılığıdır; güvenlik taramasında bildirilen bağımlılık uyarılarını takip edin. Windows `.exe`/program kurma bu işlemle eklenmez; BabelOS içi uygulama kurulumu `.bapp`, tarayıcı eklentileri `.bext` paketleriyle yapılır. Chrome Web Store'dan doğrudan eklenti kurulumu desteklenmez.
 
 ## Babel Web ile adres açma
 

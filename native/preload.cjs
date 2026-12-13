@@ -1,3 +1,23 @@
-const { contextBridge } = require('electron');
-// A capability marker only: no file, shell, network or IPC primitives are exposed.
-contextBridge.exposeInMainWorld('babelNative', Object.freeze({ webview: true }));
+const { contextBridge, ipcRenderer } = require('electron');
+
+/**
+ * BabelOS yerel köprüsü.
+ * Yalnızca sabit kanallarla, dar bir yüzey sunar. Konuk (webview) sayfaları
+ * bu köprüyü ALMAZ; yalnızca BabelOS kabuğu kullanabilir.
+ */
+const handlers = ['load', 'remove', 'setEnabled', 'list', 'digest'];
+
+function call(channel, ...args) {
+  if (!handlers.includes(channel)) throw new Error('bilinmeyen köprü kanalı');
+  return ipcRenderer.invoke(`babelos-ext:${channel}`, ...args);
+}
+
+contextBridge.exposeInMainWorld('babelNative', Object.freeze({
+  webview: true,
+  extensions: Object.freeze({
+    load: (manifest) => call('load', manifest),
+    remove: (id) => call('remove', id),
+    setEnabled: (id, enabled) => call('setEnabled', id, enabled),
+    list: () => call('list'),
+  }),
+}));

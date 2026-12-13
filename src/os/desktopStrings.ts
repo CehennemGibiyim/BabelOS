@@ -19,6 +19,7 @@ const rows = {
   "app.code": ["Kod Stüdyosu", "Code Studio", "Code-Studio", "Studio de code", "Estudio de código", "Студия кода", "محرر الكود", "代码工作室", "コードスタジオ", "Estúdio de código", "Studio di codice"],
   "app.forge": ["Uygulama Fabrikası", "App Forge", "App-Werkstatt", "Créateur d’applis", "Fábrica de apps", "Фабрика приложений", "مصنع التطبيقات", "应用工厂", "アプリ工房", "Fábrica de apps", "Crea app"],
   "app.browser": ["Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web", "Babel Web"],
+  "app.extensions": ["Eklentiler", "Extensions", "Erweiterungen", "Extensions", "Extensiones", "Extensões", "Estensioni", "Расширения", "الإضافات", "扩展", "拡張機能"],
   "app.image": ["Görüntü Stüdyosu", "Image Studio", "Bildstudio", "Studio d’image", "Estudio de imagen", "Изображения", "استوديو الصور", "图像工作室", "画像スタジオ", "Estúdio de imagem", "Studio immagini"],
   "app.writer": ["Yazar", "Writer", "Editor", "Éditeur", "Editor", "Редактор", "الكاتب", "写作", "エディタ", "Editor", "Scrittore"],
   "app.weather": ["Hava Durumu", "Weather", "Wetter", "Météo", "Tiempo", "Погода", "الطقس", "天气", "天気", "Clima", "Meteo"],
