@@ -645,7 +645,7 @@ test("a rule extension installs, applies CSS to the embedded page and can be dis
   const chooser = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({ name: "e2e-temiz-oku.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(ext)) });
-  await expect(dialog.getByText("1 etkin kural")).toBeVisible();
+  await expect(dialog.getByText(/1 etkin kural/)).toBeVisible();
 
   // The rule test panel matches without any network request.
   await dialog.getByLabel("Test adresi").fill("https://news.example.com/a");
@@ -654,11 +654,13 @@ test("a rule extension installs, applies CSS to the embedded page and can be dis
 
   // Persisted after reload and switchable off.
   await page.reload();
+  const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]"));
+  expect(persisted.map((e: { id: string }) => e.id)).toContain("e2e-temiz-oku");
   await page.locator('.dock-button[data-app="extensions"]').click();
   const reloaded = page.getByRole("dialog", { name: "Eklentiler" });
-  await expect(reloaded.getByText("E2E Temiz Oku")).toBeVisible();
+  await expect(reloaded.getByText("E2E Temiz Oku").first()).toBeVisible();
   await reloaded.getByRole("checkbox", { name: "etkin" }).uncheck();
-  await expect(reloaded.getByText("0 etkin kural")).toBeVisible();
+  await expect(reloaded.getByText(/0 etkin kural/)).toBeVisible();
 });
 
 test("a script extension is refused in the web demo with a readable reason", async ({ page }) => {
