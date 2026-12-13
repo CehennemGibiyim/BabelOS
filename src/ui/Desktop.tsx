@@ -126,6 +126,8 @@ export function Desktop() {
   const windows = useOS(s => s.windows);
   const settings = useOS(s => s.settings);
   const diskConflict = useOS(s => s.diskConflict);
+  const diskStatus = useOS(s => s.diskStatus);
+  const damagedDiskRaw = useOS(s => s.damagedDiskRaw);
   const launcher = useOS(s => s.launcher);
   const spotlight = useOS(s => s.spotlight);
   const [immersive, setImmersive] = useState(false);
@@ -188,6 +190,14 @@ export function Desktop() {
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
         <MenuBar />
+        {!diskConflict && diskStatus !== "ready" && <div className="disk-conflict" role="alert">
+          <span><strong>{diskStatus === "damaged" ? "Disk verisi okunamadı veya desteklenmiyor." : "Tarayıcı depolaması okunamıyor."}</strong> {diskStatus === "damaged" ? "Özgün veri korunuyor; geçici disk kaydedilemez. Ham veriyi indirin, ardından Ayarlar → depolama bölümünden bir yedek geri yükleyebilirsiniz." : "Geçici disk kaydedilemez. Tarayıcı izinlerini kontrol edip sayfayı yenileyin."}</span>
+          {damagedDiskRaw !== null && <button type="button" onClick={() => {
+            const url = URL.createObjectURL(new Blob([damagedDiskRaw], { type: "application/json" }));
+            const a = document.createElement("a"); a.href = url; a.download = "babel-disk-ham-veri.json"; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+          }}>Ham veriyi indir</button>}
+        </div>}
         {diskConflict && <div className="disk-conflict" role="alert">
           <span><strong>Disk başka bir sekmede değişti.</strong> Bu sekmeden kaydetmeden önce açık düzenlemelerinizi başka yere kopyalayın ve sayfayı yenileyin.</span>
           <button type="button" onClick={() => {

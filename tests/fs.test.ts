@@ -54,3 +54,39 @@ test("unavailable storage cannot be mistaken for an empty disk", async () => {
   assert.equal(session.save(seedDisk()), "unavailable");
   assert.equal(wrote, false);
 });
+
+test("damaged or unsupported stored disk stays untouched until a validated explicit restore", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  for (const broken of ["{", "", "{}", '{"name":"/","type":"dir"}']) {
+    let raw: string | null = broken;
+    const disk = createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+    assert.equal(disk.initial.state, "damaged");
+    assert.equal(disk.initial.raw, broken);
+    assert.equal(disk.save(seedDisk()), "damaged");
+    assert.equal(disk.restore({} as never), "damaged");
+    assert.equal(raw, broken);
+    const restored = dir("/", { ok: file("ok", "recovered") });
+    assert.equal(disk.restore(restored), "ok");
+    assert.equal(raw, JSON.stringify(restored));
+    assert.equal(disk.save(seedDisk()), "ok");
+  }
+});
+
+test("recovery detects another tab changing the original invalid data", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  let raw = "bad";
+  const disk = createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+  raw = "newer data";
+  assert.equal(disk.restore(seedDisk()), "conflict");
+  assert.equal(raw, "newer data");
+});
+
+test("initial disk is validated and loaded from the same snapshot", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  const original = dir("/", { original: file("original", "yes") });
+  let raw = JSON.stringify(original);
+  const disk = createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+  assert.equal(disk.initial.state, "ready");
+  assert.deepEqual(disk.initial.root, original);
+  assert.equal(createDiskSession({ getItem: () => { throw new Error(); }, setItem: () => {} }).initial.state, "unavailable");
+});

@@ -50,3 +50,7 @@ CI, masaüstü motorlarına ek olarak Playwright ile Pixel 7 benzetiminde Chromi
 ## Tarayıcı depolama izni
 
 Depolama ayarları StorageManager destekleniyorsa kalıcılık durumunu ve kaynağın yaklaşık kullanım/kota bilgisini gösterir; izin yalnızca kullanıcı düğmeye bastığında istenir. Tarayıcı talebi reddedebilir veya API'yi sunmayabilir. Kota tahmini localStorage'a özel değildir ve bazı veri türlerini kapsamıyor olabilir; localStorage yazma sınırını belirlemez. Kalıcı depolama dahi kullanıcı tarafından silinmeye, cihaz kaybına veya her tarayıcının kendi davranışlarına karşı garanti değildir. Tarayıcı dışına düzenli yedek gerekir; dışa aktarma yalnızca sanal diski içerir.
+
+## Okunamayan disk kurtarma
+
+Kayıtlı disk açılışta doğrulanır. Veri geçersizse veya desteklenen ağaç sınırlarını aşıyorsa özgün kayıt silinmez; ekrandaki geçici örnek diskin yazılması, sıfırlama ve normal disk yedekleme engellenir. Kullanıcı özgün ham veriyi indirebilir ve isterse doğrulanan bir JSON yedeğini onaylayarak geri yükleyebilir. Bu geri yükleme önceki kaydın yerini alır; ham indirme otomatik onarım veya geçerli yedek değildir. Disk hiç okunamıyorsa ham veri indirilemez ve yazma engellenir. Başka sekmede değişiklik kontrolü atomik değildir; tek sekme ve dış yedek önemlidir.

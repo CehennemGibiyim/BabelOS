@@ -21,6 +21,7 @@ export function Settings({ win }: { win: WindowState }) {
   const [requestingStorage, setRequestingStorage] = useState(false);
   const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null);
   const fs = useOS((s) => s.fs);
+  const diskStatus = useOS((s) => s.diskStatus);
   const usage = diskUsage(fs);
   let storedSize = 0;
   try { storedSize = (localStorage.getItem("babelos.fs.v1") ?? "").length; } catch { /* depolama erişimi engellenmiş */ }
@@ -168,6 +169,7 @@ export function Settings({ win }: { win: WindowState }) {
           <>
             <Panel title="Sanal disk (babel-vfs)">
               <div className="space-y-1.5 text-[12.5px] text-white/60">
+                {diskStatus !== "ready" && <div role="note">Gösterilen disk geçicidir ve kayıtlı verileriniz değildir. Normal yedekleme ve sıfırlama kapalıdır.</div>}
                 <div>{usage.files ?? 0} dosya · {usage.dirs ?? 0} klasör · {formatBytes(usage.bytes ?? 0)}</div>
                 <div>Kaydedilmiş JSON: {storedSize.toLocaleString()} karakter</div>
                 <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır.</div>
@@ -182,6 +184,7 @@ export function Settings({ win }: { win: WindowState }) {
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Btn
+                  disabled={diskStatus !== "ready"}
                   onClick={() => {
                     const dump = JSON.stringify(fs, null, 2);
                     const a = document.createElement("a");
@@ -212,6 +215,7 @@ export function Settings({ win }: { win: WindowState }) {
                 </label>
                 <Btn
                   variant="danger"
+                  disabled={diskStatus !== "ready"}
                   onClick={() => {
                     if (confirm("Tüm dosyalar ve ayarlar sıfırlanacak. Emin misin?")) hardReset();
                   }}

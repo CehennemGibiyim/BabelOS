@@ -102,16 +102,6 @@ for (let i = 1; i <= 3; i++) {
   });
 }
 
-export function loadDisk(): FSNode {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as FSNode;
-  } catch {
-    /* bozuk disk → yeniden oluştur */
-  }
-  return seedDisk();
-}
-
 export function saveDisk(root: FSNode): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(root));
@@ -125,22 +115,42 @@ export function saveDisk(root: FSNode): boolean {
  * simultaneous writes from different processes can still race. */
 export function createDiskSession(storage: Pick<Storage, "getItem" | "setItem">) {
   let snapshot: string | null | undefined;
+  let state: "ready" | "damaged" | "unavailable" = "ready";
+  let root: FSNode;
   try { snapshot = storage.getItem(KEY); } catch { snapshot = undefined; }
+  if (snapshot === undefined) {
+    state = "unavailable";
+    root = seedDisk();
+  } else if (snapshot === null) {
+    root = seedDisk();
+  } else {
+    try { root = parseDiskBackup(snapshot, Infinity); }
+    catch { state = "damaged"; root = seedDisk(); }
+  }
+  function save(nextRoot: FSNode, recover: boolean): "ok" | "conflict" | "unavailable" | "damaged" {
+    if (snapshot === undefined) return "unavailable";
+    try {
+      if (storage.getItem(KEY) !== snapshot) return "conflict";
+      if (state === "damaged" && !recover) return "damaged";
+      const next = JSON.stringify(nextRoot);
+      // Recovery must always be a validated backup, never the temporary seed disk.
+      if (state === "damaged") {
+        try { parseDiskBackup(next); } catch { return "damaged"; }
+      }
+      storage.setItem(KEY, next);
+      snapshot = next;
+      state = "ready";
+      return "ok";
+    } catch { return "unavailable"; }
+  }
   return {
+    initial: { root, state, raw: state === "damaged" ? snapshot as string : null },
     changed(): boolean {
       if (snapshot === undefined) return false;
       try { return storage.getItem(KEY) !== snapshot; } catch { return false; }
     },
-    save(root: FSNode): "ok" | "conflict" | "unavailable" {
-      if (snapshot === undefined) return "unavailable";
-      try {
-        if (storage.getItem(KEY) !== snapshot) return "conflict";
-        const next = JSON.stringify(root);
-        storage.setItem(KEY, next);
-        snapshot = next;
-        return "ok";
-      } catch { return "unavailable"; }
-    },
+    save: (root: FSNode) => save(root, false),
+    restore: (root: FSNode) => save(root, true),
   };
 }
 
@@ -159,8 +169,8 @@ function validPath(path: string): boolean {
 const owns = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
 
 /** Validate untrusted JSON before replacing the current disk. */
-export function parseDiskBackup(raw: string): FSNode {
-  if (raw.length > 5 * 1024 * 1024) throw new Error("Yedek 5 MB sınırını aşıyor.");
+export function parseDiskBackup(raw: string, maxLength = 5 * 1024 * 1024): FSNode {
+  if (raw.length > maxLength) throw new Error("Yedek 5 MB sınırını aşıyor.");
   let root: unknown;
   try { root = JSON.parse(raw); } catch { throw new Error("Yedek geçerli JSON değil."); }
   const stack: Array<{ node: unknown; name: string; depth: number }> = [{ node: root, name: "/", depth: 0 }];
