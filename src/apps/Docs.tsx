@@ -54,7 +54,7 @@ BabelOS, tarayıcında çalışan çok dilli bir masaüstü demosudur.
 ## Web kabuğu (bu sayfa)
 - **Tek dosya** çıktısı: \`dist/index.html\` — GitHub Pages'e olduğu gibi atılır, asset yolu sorunu olmaz.
 - **Sanal disk** \`localStorage\`'ta kalıcıdır; sıfırlanabilir veya JSON olarak yedeklenebilir.
-- **Sandbox**: kullanıcı kodu \`allow-scripts\` iframe'inde koşar, çıktı \`postMessage\` ile akar. 5 sn watchdog var.
+- **Sandbox**: kullanıcı kodu \`allow-scripts\` iframe'inde koşar, çıktı \`postMessage\` ile akar. 5 sn zaman aşımı denenir; ana iş parçacığını kilitleyen kodda garanti değildir.
 
 ## Gerçek sistem (ISO)
 - **babeld** — yalnızca Python stdlib, 127.0.0.1:1777. Sağlayıcı sırası: ollama → openai → nucleus.
@@ -201,7 +201,7 @@ Tarayıcı sürümünde \`localStorage\` (kendi makinen). Gerçek sistemde diskt
 zeka çağrıları dışında ağ trafiği yoktur.
 
 **Kod çalıştırmak güvenli mi?**
-Kod \`allow-scripts\` iframe'inde izole koşar; DOM'a erişemez, 5 saniye watchdog'u vardır.
+Kod \`allow-scripts\` iframe'inde izole koşar; üst sayfanın DOM'una erişemez. 5 saniyelik zaman aşımı, ana iş parçacığını kilitleyen kodda garanti değildir.
 
 **Kendi uygulamamı ekleyebilir miyim?**
 \`forge "<istek>"\` → uygulama \`/apps\` dizinine kurulur ve dock'a düşer. Kaynağı Kod Stüdyosu'nda düzenleyip

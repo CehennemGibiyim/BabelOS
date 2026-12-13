@@ -5,7 +5,7 @@
 ## ✅ v0.9.x — Temel (şu an buradayız)
 - [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
 - [x] Kalıcı sanal dosya sistemi (aether→**babel-vfs**)
-- [x] Sandbox yürütücü (izole iframe, watchdog)
+- [x] Sandbox yürütücü (izole iframe, en iyi çabayla zaman aşımı; tam güvenlik garantisi değil)
 - [x] Çok sağlayıcılı zeka: Ollama → Puter.js → OpenAI-uyumlu → Nucleus
 - [x] Uygulama Fabrikası: tek cümle → kurulan çalışan uygulama
 - [x] ISO derleme kiti: archiso profili, `babeld`, `babel-install`, CI

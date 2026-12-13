@@ -43,13 +43,21 @@ export function runJS(code: string, timeoutMs = 5000): Promise<RunResult> {
     };
 
     const onMsg = (ev: MessageEvent) => {
+      // Sandboxed frames have an opaque origin; authenticate by their WindowProxy.
+      if (!frame.contentWindow || ev.source !== frame.contentWindow) return;
       const d = ev.data as { __babel?: boolean; level?: RunOutput["level"]; text?: string; type?: string; err?: string };
       if (!d || d.__babel !== true) return;
       if (d.type === "done") {
         finish({ output, ok: !output.some((o) => o.level === "error"), ms: Math.round(performance.now() - t0), error: d.err });
         return;
       }
-      output.push({ level: d.level ?? "log", text: String(d.text) });
+      if (!["log", "warn", "error", "info"].includes(d.level ?? "")) return;
+      if (typeof d.text !== "string") return;
+      if (output.length >= 500) {
+        finish({ output: [...output, { level: "warn", text: "Çıktı sınırına ulaşıldı (500 satır)." }], ok: false, ms: Math.round(performance.now() - t0), error: "output limit" });
+        return;
+      }
+      output.push({ level: d.level!, text: d.text.slice(0, 10000) });
     };
     window.addEventListener("message", onMsg);
 
