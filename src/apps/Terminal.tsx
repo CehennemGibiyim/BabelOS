@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../os/i18n";
-import { exec, HELP, type LineKind } from "../os/shell";
+import { exec, type LineKind } from "../os/shell";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 
@@ -17,6 +17,9 @@ const COLORS: Record<LineKind, string> = {
   ai: "text-teal-200",
   dim: "text-white/40",
 };
+
+// Explicit shell commands: help text contains multiple commands per line and is not a parser.
+const COMMANDS = ["help", "clear", "pwd", "ls", "cd", "cat", "echo", "write", "touch", "mkdir", "rm", "mv", "edit", "run", "node", "js", "ai", "ask", "forge", "img", "pkg", "installed", "open", "apps", "ps", "kill", "top", "df", "free", "uptime", "uname", "whoami", "date", "theme", "notify", "curl", "history", "neofetch", "sudo", "reboot", "verify", "iso", "docs"];
 
 const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js", 'forge "yapılacaklar uygulaması"', "ai BabelOS nedir", "ps", "df", "pkg install hava durumu", "verify"];
 
@@ -58,8 +61,8 @@ export function Terminal({ win }: { win: WindowState }) {
   };
 
   const complete = () => {
-    const commands = HELP.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter(Boolean);
-    const match = commands.find((command) => command.startsWith(input.trim()));
+    const prefix = input.trim();
+    const match = prefix && !/\s/.test(prefix) ? COMMANDS.find((command) => command.startsWith(prefix)) : undefined;
     if (match) setInput(match);
     inp.current?.focus();
   };
