@@ -47,8 +47,12 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       // Focus the link and activate it with keyboard input. This exercises a real
       // navigation without depending on compositor timing or pointer coordinates.
       guest.focus();
-      await guest.executeJavaScript('document.querySelector("a").focus()');
+      await guest.executeJavaScript(`window.__babelTestEvents = [];
+        for (const name of ['keydown', 'keypress', 'keyup', 'click'])
+          document.addEventListener(name, event => window.__babelTestEvents.push({ type: event.type, key: event.key, trusted: event.isTrusted, target: event.target?.tagName }));
+        document.querySelector("a").focus();`);
       guest.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+      guest.sendInputEvent({ type: 'char', keyCode: 'Enter' });
       guest.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
     }, url);
     try {
@@ -56,7 +60,7 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     } catch (error) {
       const diagnostics = await app.evaluate(async ({ webContents }) => Promise.all(webContents.getAllWebContents().filter(w => w.getType() === 'webview').map(async guest => ({
         url: guest.getURL(), focused: guest.isFocused(), loading: guest.isLoading(),
-        page: await guest.executeJavaScript('({active: document.activeElement?.outerHTML, focus: document.hasFocus(), visibility: document.visibilityState})').catch(() => null),
+        page: await guest.executeJavaScript('({active: document.activeElement?.outerHTML, focus: document.hasFocus(), visibility: document.visibilityState, events: window.__babelTestEvents})').catch(() => null),
       }))));
       console.log('Guest navigation diagnostics:', JSON.stringify(diagnostics));
       throw error;
