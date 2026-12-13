@@ -17,6 +17,9 @@ test("sandbox accepts messages only from its own frame and limits output", async
   const send = (origin: object, data: object) => handler?.({ source: origin, data });
   try {
     const result = runJS("console.log('ok')", 1000);
+    assert.match(frame.srcdoc, /Content-Security-Policy/);
+    assert.match(frame.srcdoc, /connect-src 'none'/);
+    assert.match(frame.srcdoc, /default-src 'none'/);
     send(other, { __babel: true, type: "done" });
     send(other, { __babel: true, level: "error", text: "forged" });
     send(source, { __babel: true, level: "invalid", text: "bad" });
