@@ -140,6 +140,10 @@ export function createDiskSession(storage: Pick<Storage, "getItem" | "setItem">)
         // Backup file size is a separate limit; localStorage quotas vary by browser.
         parseDiskBackup(next, Infinity);
       } catch { return "invalid"; }
+      // Serialization and validation can take time for a large tree. Another
+      // tab may have written since the first check; recheck just before commit.
+      // This is still not atomic with setItem and cannot eliminate all races.
+      if (storage.getItem(KEY) !== snapshot) return "conflict";
       storage.setItem(KEY, next);
       snapshot = next;
       state = "ready";

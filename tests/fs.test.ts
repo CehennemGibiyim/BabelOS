@@ -130,3 +130,21 @@ test("failed large restore leaves previous disk intact", async () => {
   assert.equal(disk.restore(restored), "unavailable");
   assert.equal(raw, previous);
 });
+
+
+test("another tab writing during serialization is not overwritten by save or restore", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  for (const operation of ["save", "restore"] as const) {
+    let raw: string | null = JSON.stringify(seedDisk());
+    const disk = createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+    const newer = JSON.stringify(dir("/", { other: file("other", "newer tab") }));
+    const candidate = dir("/", { mine: file("mine", "stale tab") });
+    Object.defineProperty(candidate, "toJSON", { value: () => {
+      raw = newer; // Simulate another session committing while serialization runs.
+      return { ...candidate };
+    } });
+    assert.equal(disk[operation](candidate), "conflict");
+    assert.equal(raw, newer);
+    assert.equal(disk.changed(), true);
+  }
+});

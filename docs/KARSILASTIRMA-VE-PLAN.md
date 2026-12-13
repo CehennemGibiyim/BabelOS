@@ -79,3 +79,8 @@ Seçilen SVG, komut çalıştırma izni olmayan sandbox iframe içindeki resim �
 ## HTML önizleme sınırları
 
 Kod Stüdyosu HTML önizlemesi, kullanıcı HTML içeriğinden önce bir CSP ekler ve opak kökenli sandbox iframe kullanır. Dış betik, stil, görsel ve fetch gibi alt kaynaklar engellenir; inline betikler ve stiller ile data/blob görselleri desteklenir. Bu önlem, iframe'in kendini başka bir adrese yönlendirmesini veya tarayıcıyı kilitleyen sonsuz döngüleri güvenilir biçimde engellemez ve kötü niyetli kod için tam izolasyon değildir. Hassas verilerle güvenilmeyen kod çalıştırmayın. Ana uygulama CSP kapsamında değildir; bağımsız güvenlik denetimi yapılmamıştır.
+
+
+## Disk yazma yarışı: ek kontrol
+
+Bir diskin serileştirilmesi ve doğrulanması uzun sürebilir. Kayıt ve yedek geri yükleme, bu işlemlerden sonra ve depolamaya yazmadan hemen önce kayıtlı veriyi yeniden karşılaştırır; bu arada başka sekme kaydetmişse işlem çakışma olarak reddedilir. Kontrol ile yazma birlikte atomik değildir; gerçek eşzamanlılıkta hâlâ yarış mümkündür ve başka yazılımlar denetime katılmayabilir. Bu nedenle tek sekme kullanın ve harici yedek alın. Test, hazırlık sırasında başka bir yazmayı taklit eder; bütün tarayıcılarda atomiklik kanıtı değildir.
