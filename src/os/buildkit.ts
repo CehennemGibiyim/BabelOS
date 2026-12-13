@@ -13,8 +13,8 @@ export interface KitFile {
 
 const README = `# BabelOS
 
-> Yapay zekanın *işletim sistemi* olduğu, tek dosyalık web demosu ve gerçek
-> Linux tabanlı kurulum medyası olan açık kaynak proje.
+> Tek dosyalık web demosu ve deneysel, doğrulanmamış Linux derleme kiti.
+> Disk kurulumunu gerçek donanımda kullanmayın.
 
 Bu depoda iki ayrı ürün vardır:
 
@@ -22,7 +22,7 @@ Bu depoda iki ayrı ürün vardır:
    sistemi, terminal ve yapay zeka daemon'u içeren BabelOS arayüzü.
    \`npm run build\` çıktısı **tek bir index.html** dosyasıdır; GitHub Pages'e
    olduğu gibi koyulabilir.
-2. **Gerçek Sistem (\`babelos-profile/\`, \`babeld/\`)** — archiso profili ile
+2. **Deneysel kit (\`babelos-profile/\`, \`babeld/\`)** — archiso profili ile
    derlenen önyüklenebilir \`.iso\`. İçinde \`babeld\` daemon'u (yerel Ollama +
    Nucleus fallback), Wayland kabuk ve disk kurulum betiği vardır.
 
@@ -39,8 +39,7 @@ sudo ./build.sh                   # out/babelos-0.9.2-x86_64.iso
 # 3) Sanal makinede dene
 make qemu
 
-# 4) Gerçek makineye kur
-sudo babel-install /dev/nvme0n1
+# Gerçek disk kurulumu devre dışıdır; yalnızca izole VM araştırması yapın.
 \`\`\`
 
 ## Ücretsiz zeka katmanı
@@ -121,7 +120,7 @@ mkarchiso -v -w work -o "\$OUT" "\$PROFILE"
 
 ISO="\$OUT/babelos-\${VERSION}-x86_64.iso"
 echo "[✓] hazır: \$ISO"
-echo "    yazdırma: sudo dd if=\$ISO of=/dev/sdX bs=4M status=progress oflag=sync"
+echo "    UYARI: ISO doğrulanmadı; gerçek diske yazmayın."
 echo "    test:     make qemu"
 `;
 
@@ -230,9 +229,10 @@ echo
 `;
 
 const INSTALL_SH = `#!/usr/bin/env bash
-# BabelOS disk kurulumu — tek komutla tam sistem
-# Kullanım: sudo babel-install /dev/nvme0n1
+# BabelOS disk kurulumu — doğrulanmadı; güvenlik için devre dışı.
 set -euo pipefail
+echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
+exit 1
 
 DISK="\${1:-}"
 [ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX"; exit 1; }
@@ -346,7 +346,7 @@ def nucleus(messages):
     low = last.lower()
     if any(k in low for k in ("iso", "kurulum", "derle")):
         return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.9.2-x86_64.iso\\n"
-                "Kurulum: sudo babel-install /dev/nvme0n1")
+                "Kurulum devre dışı: gerçek disklerde kullanmayın.")
     if any(k in low for k in ("kod", "fonksiyon", "python", "javascript")):
         return "def grupla(liste, anahtar):\\n    from collections import defaultdict\\n    d = defaultdict(list)\\n    [d[x[anahtar]].append(x) for x in liste]\\n    return dict(d)"
     return ("Yerel Nucleus motoru çalışıyor (bulut sağlayıcı kapalı). "
@@ -585,17 +585,11 @@ npm install && npm run build
 # dist/index.html → GitHub Pages / Netlify / Cloudflare Pages (hepsi ücretsiz)
 \`\`\`
 
-## 2) ISO ile gerçek kurulum
-\`\`\`bash
-sudo ./build.sh                       # out/babelos-0.9.2-x86_64.iso
-sudo dd if=out/babelos-*.iso of=/dev/sdX bs=4M status=progress oflag=sync
-# makineyi ISO'dan başlat → kabukta:
-sudo babel-install /dev/nvme0n1      # 8 adımda tam kurulum
-\`\`\`
+## 2) Deneysel ISO ve kurulum
+Bu kitin ISO derlemesi ve önyüklemesi doğrulanmadı. Disk kurulum betiği güvenlik için devre dışıdır. Gerçek donanım veya disk üzerinde kullanmayın; yalnızca izole sanal makinede araştırın.
 
-## 3) CI ile derle (kendi bilgisayarını yormadan)
-GitHub → Actions → **Build BabelOS ISO** → Run workflow.
-Halka açık depolarda dakika sınırsız ve ücretsizdir; ISO artifact olarak düşer.
+## 3) CI ile derleme
+Kitteki iş akışları deneysel şablonlardır; başarı veya ücretsiz kota garanti edilmez.
 
 ## Donanım gereksinimleri
 - ISO denemesi: 4 GB RAM, UEFI/BIOS önyükleme

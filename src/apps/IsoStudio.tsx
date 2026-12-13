@@ -4,37 +4,20 @@ import { Copy, Panel } from "../ui/kit";
 
 const STEPS = [
   {
-    t: "1 · Depoyu hazırla",
-    c: `git init babelos && cd babelos
-# ZIP içindeki klasörleri deponun köküne kopyala
-npm install && npm run build`,
+    t: "1 · Kiti incele",
+    c: `# Deneysel kaynaklar: ISO veya kurulum doğrulanmış değildir.
+# İndirdiğin ZIP içeriğini sanal makinede incele.`,
   },
   {
-    t: "2 · Web demosunu GitHub Pages'e koy",
-    c: `# Actions sekmesi → "Deploy BabelOS Web" otomatik çalışır.
-# Settings → Pages → Source: GitHub Actions seç.
-# Repo alt dizinine yayınlanıyorsa değişken ekle:
-gh variable set PAGES_BASE --body "/babelos"`,
+    t: "2 · Web sürümü",
+    c: `# Depo Settings → Pages → Source: GitHub Actions
+# Web sürümü ISO'dan bağımsızdır.`,
   },
   {
-    t: "3 · ISO'yu CI ile derle (bedava)",
-    c: `# Actions → "Build BabelOS ISO" → Run workflow
-# ~15-25 dk içinde artifact olarak .iso düşer.
-# Halka açık depolarda dakikalar ücretsizdir.`,
-  },
-  {
-    t: "4 · Kendi makinede derle",
-    c: `sudo ./build.sh            # archiso profili → out/*.iso
-make qemu                  # sanal makinede dene
-sudo babel-install /dev/nvme0n1   # gerçek kurulum`,
-  },
-  {
-    t: "5 · Zekayı ücretsiz besle",
-    c: `# Yerel (en ucuz, anahtar yok):
-curl -fsSL https://ollama.com/install.sh | sh
-ollama pull llama3.2
-
-# Masaüstü animasyonu ve Nucleus için kurulum gerekmez.`,
+    t: "3 · Yalnızca izole test ortamı",
+    c: `# archiso, paketler ve önyükleme henüz uçtan uca doğrulanmadı.
+# Sadece yedekli ve izole bir sanal makinede araştır.
+# Gerçek diskte babel-install çalıştırma: veri kaybına yol açabilir.`,
   },
 ];
 
@@ -49,7 +32,7 @@ export function IsoStudio() {
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <h2 className="text-[15px] font-semibold text-white/90">⌸ ISO &amp; Paket Stüdyosu</h2>
-            <p className="text-[12px] text-white/45">Gerçek Linux tabanlı kurulum medyası: archiso profili, babeld daemon, disk kurulum betiği ve CI iş akışları.</p>
+            <p className="text-[12px] text-white/45">Deneysel Linux derleme kiti; ISO, önyükleme ve kurulum doğrulanmış değildir. Gerçek diskte kullanmayın.</p>
           </div>
           <div className="ml-auto flex gap-2">
             <button onClick={() => void downloadKitZip()} className="rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 px-4 py-2 text-[12.5px] font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110">
@@ -78,7 +61,7 @@ export function IsoStudio() {
             <ul className="space-y-1.5 text-[11.5px] leading-snug text-white/45">
               <li>• <b className="text-white/70">babelos-profile/</b> — archiso profili, paket listesi, systemd servisi</li>
               <li>• <b className="text-white/70">babeld/babeld.py</b> — Python stdlib daemon (bağımlılık yok)</li>
-              <li>• <b className="text-white/70">babel-install</b> — 8 adımda tam disk kurulumu</li>
+              <li>• <b className="text-white/70">babel-install</b> — deneysel, diski silebilir; gerçek donanımda kullanmayın</li>
               <li>• <b className="text-white/70">.github/workflows/</b> — Pages dağıtımı + ISO derleme CI</li>
               <li>• <b className="text-white/70">shell/hyprland.conf</b> — Wayland kabuk yapılandırması</li>
               <li>• <b className="text-white/70">docs/</b> — mimari, kurulum, ücretsiz sağlayıcı rehberi</li>
@@ -118,10 +101,10 @@ export function IsoStudio() {
           <Panel title="Ücretsiz altyapı">
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                ["GitHub Pages", "Web demosu için statik hosting — ücretsiz, limitsiz"],
-                ["GitHub Actions", "ISO derleme ve sürüm yayını — halka açık depoda ücretsiz"],
+                ["GitHub Pages", "Web demosu için statik hosting — kullanım sınırları geçerlidir"],
+                ["GitHub Actions", "Kitte deneysel şablon; derleme doğrulanmadı"],
                 ["Canvas 2D", "Hareketli masaüstü doğrudan tarayıcıda çizilir."],
-                ["Ollama", "Yerel çıkarım — ücretsiz, çevrimdışı, 2 GB model"],
+                ["Ollama", "Yerel çıkarım; model ve donanım gereksinimleri değişir"],
                 ["Open-Meteo", "Hava durumu verisi — anahtar yok, ücretsiz"],
                 ["r.jina.ai", "Okuma modu metin proxy'si — ücretsiz"],
               ].map(([a, b]) => (

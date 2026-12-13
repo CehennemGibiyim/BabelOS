@@ -107,6 +107,7 @@ export function Verify() {
           { role: "system", content: "Tek cümle yanıt ver." },
           { role: "user", content: "Kendi adına 'çalışıyorum' de ve hangi model olduğunu söyle." },
         ]);
+        if (res.error) throw new Error(res.error);
         if (!res.text.trim()) throw new Error("boş yanıt");
         return `${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms · "${res.text.slice(0, 70)}"`;
       },
