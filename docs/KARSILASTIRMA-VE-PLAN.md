@@ -54,3 +54,7 @@ Depolama ayarları StorageManager destekleniyorsa kalıcılık durumunu ve kayna
 ## Okunamayan disk kurtarma
 
 Kayıtlı disk açılışta doğrulanır. Veri geçersizse veya desteklenen ağaç sınırlarını aşıyorsa özgün kayıt silinmez; ekrandaki geçici örnek diskin yazılması, sıfırlama ve normal disk yedekleme engellenir. Kullanıcı özgün ham veriyi indirebilir ve isterse doğrulanan bir JSON yedeğini onaylayarak geri yükleyebilir. Bu geri yükleme önceki kaydın yerini alır; ham indirme otomatik onarım veya geçerli yedek değildir. Disk hiç okunamıyorsa ham veri indirilemez ve yazma engellenir. Başka sekmede değişiklik kontrolü atomik değildir; tek sekme ve dış yedek önemlidir.
+
+## Uygulama menüsü klavye odağı
+
+Uygulamalar ve hızlı arama pencereleri açıkken arka plan etkileşimsizdir; Tab ve Shift+Tab odağı menü sınırları içinde döndürür. Kapatıldığında odak önceki öğeye döner. Uygulama açılarak çıkıldığında eski odağa zorla dönülmez. Bu, tüm pencereler ve ekran okuyucular için kapsamlı erişilebilirlik doğrulaması anlamına gelmez.

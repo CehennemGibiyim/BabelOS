@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
@@ -81,6 +81,18 @@ export function Dock({ active }: { active?: string }) {
 export function Launcher({ quick }: { quick: boolean }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const openedApp = useRef(false);
+  useLayoutEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    search.current?.focus();
+    return () => {
+      // Let React remove inert from the background before restoring focus.
+      if (!openedApp.current && previous) requestAnimationFrame(() => {
+        if (previous.isConnected && !document.querySelector(".app-launcher")) previous.focus();
+      });
+    };
+  }, []);
   const custom = useCustom(s => s.apps);
   const text = query.trim();
   const term = text.replace(/^[>!]\s*/, "").toLocaleLowerCase();
@@ -91,6 +103,7 @@ export function Launcher({ quick }: { quick: boolean }) {
   const results = all.filter(a => `${a.name} ${a.id}`.toLocaleLowerCase().includes(term));
   const close = () => useOS.setState({ launcher: false, spotlight: false });
   const open = (id: string, seed?: string) => {
+    openedApp.current = true;
     close();
     useOS.getState().openApp(id, seed ? { seed } : undefined);
   };
@@ -102,10 +115,22 @@ export function Launcher({ quick }: { quick: boolean }) {
   return (
     <div className="launch-backdrop" onClick={close}>
       <section role="dialog" aria-label={t(quick ? "menu.search" : "menu.apps")} aria-modal="true"
-        className={`app-launcher ${quick ? "is-quick" : ""}`} onClick={e => e.stopPropagation()}>
+        className={`app-launcher ${quick ? "is-quick" : ""}`} onClick={e => e.stopPropagation()}
+        onKeyDown={e => {
+          if (e.key !== "Tab") return;
+          const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'))
+            .filter(el => !el.closest("[inert]") && el.getClientRects().length > 0);
+          if (!items.length) { e.preventDefault(); return; }
+          const first = items[0], last = items[items.length - 1];
+          if (e.shiftKey && (document.activeElement === first || !e.currentTarget.contains(document.activeElement))) {
+            e.preventDefault(); last.focus();
+          } else if (!e.shiftKey && (document.activeElement === last || !e.currentTarget.contains(document.activeElement))) {
+            e.preventDefault(); first.focus();
+          }
+        }}>
         <div className="launcher-search">
           <Search size={20} />
-          <input autoFocus value={query} onChange={e => setQuery(e.target.value)}
+          <input ref={search} aria-label={t("menu.search")} value={query} onChange={e => setQuery(e.target.value)}
             placeholder={t(quick ? "spot.ph" : "launcher.ph")}
             onKeyDown={e => { if (e.key === "Enter") submit(); }} />
           <button onClick={close} aria-label={t("menu.close")}><X size={18} /></button>

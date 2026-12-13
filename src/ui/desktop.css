@@ -18,7 +18,7 @@
 
 .desktop button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .desktop button:disabled { cursor: default; opacity: .5; }
-.desktop-ui { display: contents; }
+.desktop-ui, .desktop-background { display: contents; }
 .immersive .desktop-ui { display: none; }
 
 .app-icon { display: inline-grid; place-items: center; flex: none; aspect-ratio: 1; }

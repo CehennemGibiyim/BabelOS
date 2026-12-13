@@ -189,6 +189,7 @@ export function Desktop() {
       }}>
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
+        <div className="desktop-background" inert={launcher || spotlight}>
         <MenuBar />
         {!diskConflict && diskStatus !== "ready" && <div className="disk-conflict" role="alert">
           <span><strong>{diskStatus === "damaged" ? "Disk verisi okunamadı veya desteklenmiyor." : "Tarayıcı depolaması okunamıyor."}</strong> {diskStatus === "damaged" ? "Özgün veri korunuyor; geçici disk kaydedilemez. Ham veriyi indirin, ardından Ayarlar → depolama bölümünden bir yedek geri yükleyebilirsiniz." : "Geçici disk kaydedilemez. Tarayıcı izinlerini kontrol edip sayfayı yenileyin."}</span>
@@ -213,10 +214,11 @@ export function Desktop() {
         </div>
         <Dock active={active?.id} />
         {menu && <ContextMenu {...menu} close={() => setMenu(null)} />}
-        {(launcher || spotlight) && <Launcher quick={spotlight} />}
         <Notices />
+        </div>
+        {(launcher || spotlight) && <Launcher quick={spotlight} />}
       </div>
-      <SceneControls immersive={immersive} toggleView={toggleView} />
+      <div className="desktop-background" inert={launcher || spotlight}><SceneControls immersive={immersive} toggleView={toggleView} /></div>
     </main>
   );
 }
