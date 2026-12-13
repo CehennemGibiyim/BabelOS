@@ -1,3 +1,4 @@
+import { LIVE_SCENES } from "../os/appmeta";
 import { useEffect, useState } from "react";
 import { ArrowRight, FolderPlus, Maximize, Minimize, Pause, Play, SkipForward, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
@@ -43,7 +44,8 @@ function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleVi
   const screenLabel = t(immersive ? "wall.exit" : "wall.expand");
   const next = () => {
     const os = useOS.getState();
-    os.patchSettings({ wallpaper: os.settings.wallpaper === "machine" ? "hypercore" : "machine" });
+    const scenes = Object.keys(LIVE_SCENES);
+    os.patchSettings({ wallpaper: scenes[(scenes.indexOf(os.settings.wallpaper) + 1) % scenes.length] });
   };
   return (
     <div className="scene-controls" role="group" aria-label={t("wall.title")} dir="ltr">

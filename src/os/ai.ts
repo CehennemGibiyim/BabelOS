@@ -7,6 +7,7 @@ export interface ChatResult {
   provider: string;
   model: string;
   ms: number;
+  error?: string;
 }
 
 export interface PuterLike {
@@ -105,20 +106,7 @@ Sağlayıcıyı **Ayarlar → Yapay Zeka** bölümünden değiştirebilirsin.`;
   }
 
   if (OS_HINTS.some((h) => q.includes(h))) {
-    return `### BabelOS mimarisi
-
-| Katman | Görev |
-| --- | --- |
-| \`babel-kernel\` | Zamanlayıcı, süreç tablosu, izolasyon |
-| \`babeld\` | Yapay zeka daemon: socket + HTTP API, sağlayıcı yönlendirme |
-| \`babel-shell\` | Wayland kabuk, pencere yöneticisi, dock |
-| \`nucleus\` | Çevrimdışı yerel zeka (ağ yoksa devreye girer) |
-
-**ISO derleme:** \`make iso\` → archiso profili ile \`.iso\` üretilir.
-**Kurulum:** ISO'yu yaz → \`babel-install\` → tek komutla tüm disk.
-GitHub Actions ile ISO'yu bedava derleyebilirsin (halka açık depolarda dakikalar ücretsizdir).
-
-Bu bölümün tam metni **El Kitabı** ve **ISO Stüdyosu** uygulamalarında var.`;
+    return `BabelOS şu anda tarayıcıda çalışan bir masaüstü kabuğudur; süreç tablosu ve dosya sistemi tarayıcı içindeki simülasyonlardır. ISO Stüdyosu deneysel bir Linux derleme kiti sunar. Kurulum betiği diski silebilir ve gerçek donanımda doğrulanmış değildir. Önce sanal makinede deneyin.`;
   }
 
   if (CODE_HINTS.some((h) => q.includes(h))) {
@@ -216,34 +204,43 @@ async function* puterStream(cfg: AISettings, messages: ChatMessage[]) {
   if (!any) throw new Error("boş yanıt döndü");
 }
 
+// Handles arbitrary chunk boundaries, CRLF and a final line without a newline.
+async function* responseLines(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) yield line.replace(/\r$/, "");
+      if (done) break;
+    }
+    if (buffer) yield buffer.replace(/\r$/, "");
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 async function* ollamaStream(cfg: AISettings, messages: ChatMessage[]) {
   const url = (cfg.ollamaUrl || "http://localhost:11434").replace(/\/$/, "") + "/api/chat";
   const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+    method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: cfg.ollamaModel || "llama3.2", messages, stream: true, options: { temperature: cfg.temperature } }),
   });
   if (!res.ok || !res.body) throw new Error(`Ollama HTTP ${res.status}`);
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const j = JSON.parse(line);
-        if (j.message?.content) yield j.message.content as string;
-        if (j.error) throw new Error(j.error);
-      } catch {
-        /* parça satır, atla */
-      }
-    }
+  let received = false;
+  for await (const line of responseLines(res.body)) {
+    if (!line.trim()) continue;
+    let data: { error?: string; message?: { content?: string } };
+    try { data = JSON.parse(line); } catch { throw new Error("Ollama geçersiz akış yanıtı döndürdü"); }
+    if (data.error) throw new Error(data.error);
+    if (data.message?.content) { received = true; yield data.message.content; }
   }
+  if (!received) throw new Error("Ollama boş yanıt döndürdü");
 }
 
 async function* openaiStream(cfg: AISettings, messages: ChatMessage[]) {
@@ -251,36 +248,22 @@ async function* openaiStream(cfg: AISettings, messages: ChatMessage[]) {
   if (!base) throw new Error("uç nokta adresi boş");
   const res = await fetch(base + "/chat/completions", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-    },
-    body: JSON.stringify({ model: cfg.ollamaModel || "gpt-4o-mini", messages, stream: true, temperature: cfg.temperature }),
+    headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) },
+    body: JSON.stringify({ model: cfg.openaiModel || "gpt-4o-mini", messages, stream: true, temperature: cfg.temperature }),
   });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} — ${await res.text().catch(() => "")}`.slice(0, 160));
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() ?? "";
-    for (const line of lines) {
-      const t = line.trim();
-      if (!t.startsWith("data:")) continue;
-      const payload = t.slice(5).trim();
-      if (payload === "[DONE]") return;
-      try {
-        const j = JSON.parse(payload);
-        const d = j.choices?.[0]?.delta?.content;
-        if (d) yield d as string;
-      } catch {
-        /* atla */
-      }
-    }
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  let received = false;
+  for await (const line of responseLines(res.body)) {
+    if (!line.startsWith("data:")) continue;
+    const payload = line.slice(5).trim();
+    if (payload === "[DONE]") break;
+    let data: { error?: { message?: string }; choices?: Array<{ delta?: { content?: string } }> };
+    try { data = JSON.parse(payload); } catch { throw new Error("Uç nokta geçersiz akış yanıtı döndürdü"); }
+    if (data.error) throw new Error(data.error.message || "Uç nokta hatası");
+    const content = data.choices?.[0]?.delta?.content;
+    if (content) { received = true; yield content; }
   }
+  if (!received) throw new Error("Uç nokta boş yanıt döndürdü");
 }
 
 export type ProviderId2 = "puter" | "ollama" | "openai" | "local";
@@ -307,21 +290,22 @@ export async function* streamChat(
 ): AsyncGenerator<{ delta?: string; provider?: ProviderId2; error?: string }> {
   const id = forced ?? (await pickProvider(cfg));
   yield { provider: id };
+  let received = false;
   try {
     const src =
       id === "puter" ? puterStream(cfg, messages)
       : id === "ollama" ? ollamaStream(cfg, messages)
       : id === "openai" ? openaiStream(cfg, messages)
       : nucleusStream(messages);
-    for await (const d of src) yield { delta: d, provider: id };
+    for await (const d of src) { received = true; yield { delta: d, provider: id }; }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     // Ağ hatalarında kullanıcıyı boş bırakmadan yerel motora düş
-    if (id !== "local") {
+    if (id !== "local" && !received) {
       yield { error: `${providerLabel(id)} başarısız: ${msg} → Nucleus'a düşülüyor` };
       for await (const d of nucleusStream(messages)) yield { delta: d, provider: "local" };
     } else {
-      yield { error: msg };
+      yield { error: `${providerLabel(id)}: ${msg}` };
     }
   }
 }
@@ -329,18 +313,19 @@ export async function* streamChat(
 export async function chatOnce(cfg: AISettings, messages: ChatMessage[], forced?: ProviderId2): Promise<ChatResult> {
   const t0 = performance.now();
   let text = "";
+  let error: string | undefined;
   let provider: ProviderId2 = forced ?? (await pickProvider(cfg));
   for await (const part of streamChat(cfg, messages, provider)) {
     if (part.provider) provider = part.provider;
     if (part.delta) text += part.delta;
-    if (part.error) text = text || `⚠️ ${part.error}`;
+    if (part.error) error = part.error;
   }
   const model =
     provider === "puter" ? cfg.puterModel || "varsayılan"
     : provider === "ollama" ? cfg.ollamaModel || "llama3.2"
-    : provider === "openai" ? cfg.ollamaModel || "model"
+    : provider === "openai" ? cfg.openaiModel || "model"
     : "nucleus-local";
-  return { text, provider, model, ms: Math.round(performance.now() - t0) };
+  return { text, provider, model, ms: Math.round(performance.now() - t0), error };
 }
 
 /** JSON modu: sistemden geçerli JSON üretmesini ister, ilk bloğu ayrıştırır. */

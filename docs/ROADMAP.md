@@ -12,7 +12,8 @@
 - [x] **babel-core**: 11 yerleşik dil + ~70 dili AI ile öğrenme ve önbellekleme
 - [x] Açılış/kapanış animasyonlu amblem stinger'ları
 - [x] Test Merkezi (gerçek doğrulama)
-- [x] GitHub Pages + ISO CI iş akışları
+- [x] GitHub Pages CI iş akışı
+- [ ] ISO CI ve uçtan uca kurulum doğrulaması (kit deneysel)
 
 ## 🔜 v0.10 — Dünya turu
 - [ ] Tüm uygulama içi metinlerin i18n'e taşınması (şu an sistem kabuğu çevrili)

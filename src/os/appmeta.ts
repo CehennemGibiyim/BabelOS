@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { AppDefinition } from "./types";
 import machine from "../assets/machine.jpg";
 import hypercore from "../assets/hypercore.jpg";
+import emblem from "../assets/emblem.png";
 import wallNight from "../assets/wallpaper-night.jpg";
 import wallEmber from "../assets/wallpaper-ember.jpg";
 
@@ -27,12 +28,20 @@ export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === 
 /** Değer "url(" ile başlıyorsa görsel, değilse CSS gradyanıdır. */
 export const ENGINES = { machine, hypercore };
 export type EngineId = keyof typeof ENGINES;
+export const BRAND_SCENES = { horizon2027: emblem, constellation2027: emblem, gateway2027: emblem };
+export type BrandSceneId = keyof typeof BRAND_SCENES;
+export const LIVE_SCENES = { ...ENGINES, ...BRAND_SCENES };
+export type LiveSceneId = keyof typeof LIVE_SCENES;
+export function isBrandScene(key: string): key is BrandSceneId { return Object.prototype.hasOwnProperty.call(BRAND_SCENES, key); }
 
-export function isEngine(key: string): key is EngineId {
-  return key === "machine" || key === "hypercore";
+export function isEngine(key: string): key is LiveSceneId {
+  return Object.prototype.hasOwnProperty.call(LIVE_SCENES, key);
 }
 
 export const WALLPAPERS: Record<string, string> = {
+  horizon2027: `url(${emblem})`,
+  constellation2027: `url(${emblem})`,
+  gateway2027: `url(${emblem})`,
   machine: `url(${machine})`,
   hypercore: `url(${hypercore})`,
   babel: `url(${wallNight})`,

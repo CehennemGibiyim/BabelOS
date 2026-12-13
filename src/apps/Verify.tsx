@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { chatOnce, generateImage, providerLabel } from "../os/ai";
-import { ENGINES, type EngineId } from "../os/appmeta";
+import { LIVE_SCENES, isBrandScene, type LiveSceneId } from "../os/appmeta";
 import { getNode } from "../os/fs";
 import { useOS } from "../os/store";
 import { runJS } from "../os/sandbox";
 import { useCustom } from "../os/custom";
+import { brandRenderer } from "../ui/brandScenes";
 import { machineRenderer } from "../ui/machine";
 import { Btn, Panel } from "../ui/kit";
 
@@ -29,7 +30,7 @@ export function Verify() {
     {
       id: "wallpaper",
       name: "Canlı masaüstü",
-      desc: "İki makinenin farklı zamanlarda çizilen karelerini karşılaştır.",
+      desc: "Tüm canlı sahnelerin farklı zamanlarda çizilen karelerini karşılaştır.",
       fn: async () => {
         // Use a separate surface so the test respects paused and reduced-motion desktops.
         const canvas = document.createElement("canvas");
@@ -37,15 +38,15 @@ export function Verify() {
         canvas.height = 300;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) throw new Error("Canvas 2D kullanılamıyor.");
-        const sample = () => ctx.getImageData(186, 96, 108, 108).data;
-        for (const id of Object.keys(ENGINES) as EngineId[]) {
+        const sample = () => ctx.getImageData(0, 0, 480, 300).data;
+        for (const id of Object.keys(LIVE_SCENES) as LiveSceneId[]) {
           const image = new Image();
           await new Promise<void>((resolve, reject) => {
             image.onload = () => resolve();
             image.onerror = () => reject(new Error(`${id}: görsel yüklenemedi.`));
-            image.src = ENGINES[id];
+            image.src = LIVE_SCENES[id];
           });
-          const draw = machineRenderer(canvas, image, id);
+          const draw = isBrandScene(id) ? brandRenderer(canvas, image, id) : machineRenderer(canvas, image, id);
           draw(0, Infinity);
           const before = sample();
           draw(1, Infinity);
@@ -54,9 +55,9 @@ export function Verify() {
           for (let i = 2; i < after.length; i += 4) {
             if (Math.abs(before[i] - after[i]) > 15) changed++;
           }
-          if (changed < 300) throw new Error(`${id}: hareket algılanmadı.`);
+          if (changed < (isBrandScene(id) ? 10 : 300)) throw new Error(`${id}: hareket algılanmadı.`);
         }
-        return "Kuantum Ötesi ve Hiperküp: iki sahnede de piksel değişimi doğrulandı.";
+        return "Beş canlı sahnede piksel değişimi doğrulandı.";
       },
     },
     {

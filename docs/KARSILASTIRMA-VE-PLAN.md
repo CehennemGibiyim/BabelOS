@@ -1,0 +1,34 @@
+# BabelOS karşılaştırma ve uygulama haritası
+
+Durum: Aralık 2026. Bu harita kaynak kodu incelemesidir; aşağıdaki hedefler tamamlanmış veya tüm cihazlarda test edilmiş değildir.
+
+## Mevcut ürün ve sınırlar
+
+BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüstü deneyimidir. Pencere yönetimi, uygulamalar, localStorage tabanlı sanal dosya sistemi ve iframe yürütücüsü vardır. Gösterilen çekirdek ve süreçler tarayıcı içi modellerdir; donanımı yöneten bir işletim sistemi çekirdeği değildir. ISO Stüdyosu bir Arch tabanlı derleme kiti üretir; kurulum ve canlı ortam uçtan uca doğrulanmış değildir. Depoda şu anda bir Pages iş akışı var, ISO iş akışı yoktur. Gerçek diskte kurulum güvenli kabul edilmemelidir.
+
+## Karşılaştırma haritası
+
+| Alan | BabelOS bugün | Windows / macOS / Linux gibi yerel OS'ler | Öncelikli açık |
+|---|---|---|---|
+| Çalışma ortamı | Modern tarayıcı, statik HTML | Çekirdek, sürücüler, yerel oturum | Tarayıcı/yerel sınırlarını açık tut; önce web uyumluluğunu test et |
+| Uygulama uyumluluğu | Web ve sandbox JavaScript | Platforma özgü yerel uygulamalar ve API'ler | Evrensel yerel ikili uyumluluğu yok; format, lisans ve mimariye göre ayrı entegrasyon araştır |
+| Depolama | Tarayıcıya bağlı sanal disk | Yerel dosya sistemleri, izinler ve yedekleme | Kota, silinme, dışa aktarma ve kurtarma testleri |
+| Güvenlik | Kısıtlı iframe izolasyonu | Kullanıcılar, süreç izolasyonu, izinler, güncellemeler | Tehdit modeli, mesaj kaynağı doğrulaması, CSP ve bağımsız inceleme |
+| Donanım | Tarayıcının izin verdiği API'ler | Sürücüler ve doğrudan donanım erişimi | Tarayıcı yetenek matrisi; yerel sürücüler ayrı bir proje |
+| Ağ / AI | İsteğe bağlı servisler | Yerel ve ağ uygulamaları | CORS, gizlilik, erişilebilir hata durumları ve çevrimdışı kapsamı |
+| Dil / erişilebilirlik | 11 yerleşik dil, hareket azaltma başlangıç tercihi | Platforma göre değişen kapsamlı erişilebilirlik | Tam çeviri, klavye/ekran okuyucu ve mobil testleri |
+| Güncelleme / dağıtım | GitHub Pages, tek HTML çıktısı | İmzalı paketler ve güncelleme kanalları | CI, sürümleme, dağıtım doğrulaması ve güvenli güncelleme |
+
+**Tüm işletim sistemlerini kapsama** hedefi, her yerel uygulamanın tarayıcıda çalışacağı anlamına gelmez. Gerçekçi ilk hedef, Windows, macOS, Linux, Android ve iOS üzerinde desteklenen tarayıcılarda ortak bir web kabuğudur. Yerel uygulama çalıştırma ancak platforma özel köprüler, uyumluluk katmanları veya uzak masaüstü gibi ayrı çözümlerle araştırılabilir; hiçbiri burada uygulanmış değildir.
+
+## Sıralı çalışma planı
+
+1. **Web temeli:** Pages dağıtımı, temiz kurulum, TypeScript ve üretim derlemesini CI'da doğrula; Chrome/Edge, Firefox ve Safari'de masaüstü/mobil duman testleri ekle. Pages'in GitHub Actions kaynağı depo ayarlarından ayrıca etkinleştirilmeli.
+2. **Güvenlik ve veri:** iframe mesajlarının kaynağını doğrula, CSP ve kaynak tüketimi sınırlarını incele; dışa aktarma/geri yükleme ve depolama kotasını test et. Tarayıcı izolasyonu güvenilmeyen kod için tam güvenlik garantisi değildir.
+3. **Erişilebilirlik ve kalite:** klavye, ekran okuyucu, hareket tercihi, dil kapsamı ve mobil pencere yönetimi için otomatik ve elle test matrisi kur.
+4. **Platform entegrasyonları:** destek matrisi ve izin modelini belirle; dosya erişimi ve çevrimdışı yetenekleri tarayıcı bazında kademeli ekle. Yerel köprü veya uzak oturum için ayrı tasarım ve güvenlik incelemesi yap.
+5. **Deneysel ISO:** sanal makinede tekrarlanabilir derleme, canlı açılış ve kurulum/kurtarma testleri; veri silen kurulum betiğini gerçek donanımda kullanmadan önce bağımsız doğrulama.
+
+## Canlı sahneler
+
+İki mevcut makine sahnesine ek olarak Babel amblemiyle çizilen Horizon, Constellation ve Gateway 2027 sahneleri Canvas üzerinde yerel olarak üretilir. Görünüm menüsünden seçilir; mevcut duraklatma, hız, sekme gizliyken durdurma ve hareket azaltma davranışlarını paylaşırlar. 2027 özel bir koleksiyondur, cihazın saatine göre otomatik değişmez. Test Merkezi bütün sahnelerde iki karenin piksel değişimini kontrol eder; bu görsel kalite veya performans testi yerine geçmez.

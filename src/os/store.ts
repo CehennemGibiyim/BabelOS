@@ -75,7 +75,7 @@ const SETTINGS_KEY = "babelos.settings.v1";
 
 function saveSettings(settings: Settings) {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, ai: { ...settings.ai, apiKey: "" } }));
   } catch {
     // Embedded or private sessions can still change the desktop in memory.
   }
@@ -96,6 +96,7 @@ function loadSettings(): Settings {
       puterModel: "gpt-5.4-nano",
       ollamaUrl: "http://localhost:11434",
       ollamaModel: "llama3.2",
+      openaiModel: "",
       baseUrl: "",
       apiKey: "",
       temperature: 0.7,
@@ -110,7 +111,12 @@ function loadSettings(): Settings {
       if (s.motionSpeed == null && s.wallpaper === "babel") s.wallpaper = base.wallpaper;
       if (!base.effects) s.effects = false;
       if (!Number.isFinite(s.motionSpeed) || s.motionSpeed < .5 || s.motionSpeed > 2) s.motionSpeed = 1;
-      return { ...base, ...s, ai: { ...base.ai, ...(s.ai || {}) } };
+      // Migrate the previously shared model field and remove any persisted secret.
+      const ai = { ...base.ai, ...(s.ai || {}) };
+      if (!ai.openaiModel && s.ai?.provider === "openai") ai.openaiModel = s.ai.ollamaModel;
+      const restored = { ...base, ...s, ai };
+      if (ai.apiKey) saveSettings(restored);
+      return restored;
     }
   } catch {
     /* yoksay */

@@ -1,5 +1,5 @@
 import { Check, Pause, Play } from "lucide-react";
-import { ENGINES, isEngine, wallpaperStyle, WALLPAPERS } from "../os/appmeta";
+import { LIVE_SCENES, isBrandScene, isEngine, wallpaperStyle, WALLPAPERS } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 
@@ -14,7 +14,8 @@ export function Appearance() {
 
   const option = (id: string) => {
     const selected = settings.wallpaper === id;
-    const label = isEngine(id) ? t(`wall.${id}`) : classics[id];
+    const brandLabels: Record<string, string> = { horizon2027: "Babel Horizon · 2027", constellation2027: "Babel Constellation · 2027", gateway2027: "Babel Gateway · 2027" };
+    const label = isBrandScene(id) ? brandLabels[id] : isEngine(id) ? t(`wall.${id}`) : classics[id];
     return (
       <button key={id} type="button" className="wall-option" title={label} aria-label={label}
         aria-pressed={selected} onClick={() => patch({ wallpaper: id })}>
@@ -36,7 +37,7 @@ export function Appearance() {
           {settings.effects ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-3">{Object.keys(ENGINES).map(option)}</div>
+      <div className="grid grid-cols-2 gap-3">{Object.keys(LIVE_SCENES).map(option)}</div>
       <div className="grid grid-cols-5 gap-2">{Object.keys(classics).map(option)}</div>
       {isEngine(settings.wallpaper) && (
         <label className="wall-speed">

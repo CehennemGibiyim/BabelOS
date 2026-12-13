@@ -1,11 +1,12 @@
 import { memo, useEffect, useRef } from "react";
-import { ENGINES, isEngine, WALLPAPERS, wallpaperStyle, type EngineId } from "../os/appmeta";
+import { LIVE_SCENES, isBrandScene, isEngine, WALLPAPERS, wallpaperStyle, type LiveSceneId } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
+import { brandRenderer } from "./brandScenes";
 import { machineRenderer } from "./machine";
 import "./wallpaper.css";
 
-function Engine({ id }: { id: EngineId }) {
+function Engine({ id }: { id: LiveSceneId }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const plate = useRef<HTMLImageElement>(null);
   const pulse = useRef(Infinity);
@@ -52,7 +53,7 @@ function Engine({ id }: { id: EngineId }) {
 
     function init() {
       if (paint || !image.naturalWidth || !surface.getContext("2d")) return;
-      paint = machineRenderer(surface, image, id);
+      paint = isBrandScene(id) ? brandRenderer(surface, image, id) : machineRenderer(surface, image, id);
       resize();
       sync();
     }
@@ -84,7 +85,7 @@ function Engine({ id }: { id: EngineId }) {
 
   return (
     <div className={`engine engine-${id}`}>
-      <img ref={plate} src={ENGINES[id]} alt="" draggable={false} fetchPriority="high" />
+      <img ref={plate} src={LIVE_SCENES[id]} alt="" draggable={false} fetchPriority="high" />
       <canvas ref={canvas} aria-hidden="true" />
       {playing && (
         <button type="button" className="core-trigger" aria-label={t("wall.pulse")}
