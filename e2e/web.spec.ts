@@ -92,3 +92,32 @@ test("three detailed Babel scenes animate, pause and use the real logo", async (
   await page.waitForTimeout(250);
   expect(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).toBe(paused);
 });
+
+test("planetary processors animate, keep the logo clear of the globe, and pause", async ({ page }) => {
+  await page.goto("./");
+  const next = page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" });
+  for (let i = 0; i < 4; i++) await next.click();
+  for (const id of ["aetherPlanet", "nexusPlanet", "singularityPlanet"]) {
+    await next.click();
+    const scene = page.locator(`.engine-${id}`);
+    await expect(scene.locator(".planet-mark img")).toBeVisible();
+    const canvas = scene.locator("canvas");
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(0);
+    const before = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()), { timeout: 5000 }).not.toBe(before);
+  }
+  await page.getByRole("button", { name: "Hareketi duraklat" }).click();
+  const canvas = page.locator(".engine-singularityPlanet canvas");
+  const paused = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await page.waitForTimeout(250);
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(paused);
+});
+
+test("reduced-motion preference starts new planetary scene paused", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+  const next = page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" });
+  for (let i = 0; i < 5; i++) await next.click();
+  await expect(page.locator(".engine-aetherPlanet canvas")).toBeVisible();
+  await expect(page.locator(".wallpaper")).toHaveAttribute("data-motion", "off");
+});

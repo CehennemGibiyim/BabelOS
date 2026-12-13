@@ -14,7 +14,7 @@ export function Appearance() {
 
   const option = (id: string) => {
     const selected = settings.wallpaper === id;
-    const brandLabels: Record<string, string> = { horizon2027: "Babel Horizon · 2027", constellation2027: "Babel Constellation · 2027", gateway2027: "Babel Gateway · 2027" };
+    const brandLabels: Record<string, string> = { horizon2027: "Babel Horizon · 2027", constellation2027: "Babel Constellation · 2027", gateway2027: "Babel Gateway · 2027", aetherPlanet: "Babel Aether · Dünya Çekirdeği", nexusPlanet: "Babel Nexus · Dünya Ağı", singularityPlanet: "Babel Singularity · Gezegen İşlemcisi" };
     const label = isBrandScene(id) ? brandLabels[id] : isEngine(id) ? t(`wall.${id}`) : classics[id];
     return (
       <button key={id} type="button" className="wall-option" title={label} aria-label={label}

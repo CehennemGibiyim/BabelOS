@@ -26,6 +26,10 @@ Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayara
 - Hareketi azaltma tercihi açıkken başlangıç karesi sabit kalır. Oynat düğmesiyle animasyonu başlatabilirsin.
 - `src/ui/machine.ts`, `src/ui/brandScenes.ts` ve `src/ui/Wallpaper.tsx` hareketi tarayıcının Canvas 2D yüzeyinde üretir. Görsel bir bilimkurgu tasarımıdır; gerçek kuantum hesaplama yapmaz. Masaüstü için API anahtarı, bulut hizmeti veya video akışı gerekmez.
 
+### Gezegen İşlemcisi koleksiyonu
+
+**Aether Dünya Çekirdeği**, **Nexus Dünya Ağı** ve **Singularity Gezegen İşlemcisi**, mevcut makine tasarımından esinlenen bilimkurgu sahneleridir. Gezegen katmanı, yörüngesel taramalar ve veri parçacıkları Canvas ile hareket eder; gerçek BabelOS logosu gezegeni kapatmadan eklenir. Bu görseller gerçek bir gezegen işlemesi veya kuantum bilgisayar simülasyonu değildir. Görünüm menüsünden seçilebilir, hız ve duraklatma ayarlarıyla kontrol edilir.
+
 ## Babel Core
 
 Üst çubuktaki **TR** menüsünde 70'ten fazla dil listelenir. Tam açılış ve dil seçim ekranı için **Güç > Yeniden başlat** seçeneğini kullan veya sayfa adresinin sonuna `#boot` ekleyip sayfayı yenile.
@@ -60,7 +64,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Terminal** | 40+ komut + doğal dil yönlendirme (`mkdir`, `run x.js`, `forge`, `ps`…) |
 | **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
-| **Test Merkezi** | 10 kontrol; canlı masaüstü testi beş sahnenin karelerini piksel düzeyinde karşılaştırır |
+| **Test Merkezi** | 10 kontrol; canlı masaüstü testi sekiz sahnenin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
 
 ## Sanal disk yedeği
