@@ -14,6 +14,11 @@ export type Pack = Record<string, string>;
 
 /** Kaynak sözlük (Türkçe). Yeni anahtarlar buraya eklenir. */
 export const STRINGS: Pack = {
+  "code.path": "Dosya yolu",
+  "code.editor": "Kod düzenleyici",
+  "code.indent": "Girinti ekle",
+  "term.input": "Terminal komutu",
+  "term.complete": "Komutu tamamla",
   "l.title": "Dilini seç",
   "l.sub": "BabelOS her dili konuşur. Yerleşik paket yoksa çekirdek, dili yapay zeka ile öğrenir ve hatırlar.",
   "l.search": "dil ara…",
@@ -70,6 +75,11 @@ export const STRINGS: Pack = {
 };
 
 const en: Pack = {
+  "code.path": "File path",
+  "code.editor": "Code editor",
+  "code.indent": "Insert indentation",
+  "term.input": "Terminal command",
+  "term.complete": "Complete command",
   "l.title": "Choose your language",
   "l.sub": "BabelOS speaks every language. If no pack is built in, the core learns it with AI and remembers.",
   "l.search": "search languages…",

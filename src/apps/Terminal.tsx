@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../os/i18n";
 import { exec, HELP, type LineKind } from "../os/shell";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
@@ -21,6 +22,7 @@ const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js"
 
 export function Terminal({ win }: { win: WindowState }) {
   const { notify } = useOS();
+  const t = useT();
   const [cwd, setCwd] = useState("/home/babel");
   const [lines, setLines] = useState<Line[]>([
     { text: "BabelOS 0.9.2 (Nebula) · babel-shell", kind: "ok" },
@@ -55,8 +57,15 @@ export function Terminal({ win }: { win: WindowState }) {
     await exec(cmd, ctx);
   };
 
+  const complete = () => {
+    const commands = HELP.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter(Boolean);
+    const match = commands.find((command) => command.startsWith(input.trim()));
+    if (match) setInput(match);
+    inp.current?.focus();
+  };
+
   return (
-    <div className="flex h-full flex-col bg-black/70 font-mono text-[12.5px]" onClick={() => inp.current?.focus()}>
+    <div className="flex h-full flex-col bg-black/70 font-mono text-[12.5px]">
       <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
         {lines.map((l, i) => (
           <pre key={i} className={`whitespace-pre-wrap break-words leading-[1.55] ${COLORS[l.kind]}`}>
@@ -74,6 +83,7 @@ export function Terminal({ win }: { win: WindowState }) {
           <span className="shrink-0 text-violet-300">❯</span>
           <input
             ref={inp}
+            aria-label={t("term.input")}
             autoFocus
             value={input}
             disabled={busy}
@@ -97,12 +107,6 @@ export function Terminal({ win }: { win: WindowState }) {
                   setInput("");
                 }
               }
-              if (e.key === "Tab") {
-                e.preventDefault();
-                const h = HELP.split("\n").map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-                const m = h.find((c) => c.startsWith(input.trim()));
-                if (m) setInput(m);
-              }
               if (e.ctrlKey && e.key.toLowerCase() === "c") {
                 setLines((p) => [...p, { text: "^C", kind: "dim" }]);
                 setInput("");
@@ -116,6 +120,7 @@ export function Terminal({ win }: { win: WindowState }) {
 
       <div className="shrink-0 border-t border-white/[0.07] bg-black/40 px-2 py-2">
         <div className="flex flex-wrap gap-1.5">
+          <button onClick={complete} disabled={busy} className="rounded-md border border-white/15 px-2 py-1 text-[10.5px] text-white/80">{t("term.complete")}</button>
           {SUGGEST.map((s) => (
             <button
               key={s}
@@ -128,7 +133,7 @@ export function Terminal({ win }: { win: WindowState }) {
               {s.length > 30 ? s.slice(0, 30) + "…" : s}
             </button>
           ))}
-          <button onClick={() => notify("Terminal", "Sekme tuşu tamamlar, ↑ geçmişi gezdir", "❯_", "info")} className="rounded-md px-2 py-1 text-[10.5px] text-white/30 hover:text-white/60">
+          <button onClick={() => notify("Terminal", "Komutu tamamla düğmesini kullan, ↑ geçmişi gezdir", "❯_", "info")} className="rounded-md px-2 py-1 text-[10.5px] text-white/30 hover:text-white/60">
             ipucu
           </button>
         </div>
