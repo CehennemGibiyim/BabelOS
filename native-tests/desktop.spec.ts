@@ -2,11 +2,19 @@ import { test, expect, _electron as electron } from '@playwright/test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('desktop browser loads a frame-blocked website inside an isolated native guest', async () => {
-  const server = createServer((_req, res) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/file') {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="sample.txt"' });
+      res.end('download test');
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" });
-    res.end('<h1>Native guest works</h1><script>document.body.dataset.node = typeof require</script>');
+    res.end('<h1>Native guest works</h1><a href="/second">Next</a><a id="download" href="/file">Download</a>');
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -27,6 +35,28 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       return guest.executeJavaScript('({title: document.querySelector("h1")?.textContent, node: typeof require, bridge: typeof window.babelNative})');
     }, url);
     expect(result).toEqual({ title: 'Native guest works', node: 'undefined', bridge: 'undefined' });
+    await app.evaluate(async ({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+      await guest.executeJavaScript('document.querySelector("a").click()');
+    }, url);
+    await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    await expect(page.getByRole('button', { name: '← Geri' })).toBeEnabled();
+    await page.getByRole('button', { name: '← Geri' }).click();
+    await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(url);
+    await expect(page.getByRole('button', { name: 'İleri →' })).toBeEnabled();
+    await page.getByRole('button', { name: 'İleri →' }).click();
+    await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    const dir = await mkdtemp(join(tmpdir(), 'babel-download-'));
+    const dest = join(dir, 'sample.txt');
+    try {
+      // Only in the test: bypass the OS save dialog so CI can inspect the download.
+      await app.evaluate(({ session }, filepath) => { session.defaultSession.once('will-download', (_event, item) => item.setSavePath(filepath)); }, dest);
+      await app.evaluate(async ({ webContents }, expected) => {
+        const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+        await guest.executeJavaScript('document.querySelector("#download").click()');
+      }, `${url}second`);
+      await expect.poll(async () => { try { return await readFile(dest, 'utf8'); } catch { return ''; } }).toBe('download test');
+    } finally { await rm(dir, { recursive: true, force: true }); }
   } finally {
     await app.close();
     server.close();

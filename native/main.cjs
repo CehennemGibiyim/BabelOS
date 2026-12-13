@@ -50,10 +50,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  // Ask neither for device access nor save files silently in this first prototype.
+  // Device permissions stay denied. Electron uses its save dialog for downloads;
+  // downloaded files are never executed automatically.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.on('will-download', event => event.preventDefault());
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

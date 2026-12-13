@@ -1,4 +1,5 @@
 import { createElement, useEffect, useRef, useState } from "react";
+import type { WebviewTag, DidNavigateEvent, DidNavigateInPageEvent, DidFailLoadEvent } from "electron";
 import { parseWebAddress, youtubeVideoEmbed } from "../os/webAddress";
 import { Btn } from "../ui/kit";
 
@@ -17,12 +18,57 @@ export function Browser() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [currentUrl, setCurrentUrl] = useState(url);
+  const [canBack, setCanBack] = useState(false);
+  const [canForward, setCanForward] = useState(false);
+  const [pageLoading, setPageLoading] = useState(false);
+  const nativeView = useRef<WebviewTag | null>(null);
+  const nativeReady = useRef(false);
   const videoEmbed = youtubeVideoEmbed(url);
   const native = (window as Window & { babelNative?: { webview?: boolean } }).babelNative?.webview === true;
   const activeRead = useRef<AbortController | null>(null);
   let externalAddress: string | null = null;
   try { externalAddress = parseWebAddress(input); } catch { /* wait for a valid address */ }
   useEffect(() => () => activeRead.current?.abort(), []);
+  useEffect(() => {
+    const view = nativeView.current;
+    if (!native || mode !== "frame" || !view) return;
+    nativeReady.current = false;
+    const updateHistory = () => {
+      try { setCanBack(view.canGoBack()); setCanForward(view.canGoForward()); } catch { /* guest not ready */ }
+    };
+    const ready = () => { nativeReady.current = true; updateHistory(); };
+    const navigated = (event: DidNavigateEvent | DidNavigateInPageEvent) => {
+      if ("isMainFrame" in event && !event.isMainFrame) return;
+      try {
+        const current = parseWebAddress(event.url);
+        setCurrentUrl(current);
+        setInput(current);
+        setError("");
+      } catch { /* ignore non-web pages */ }
+      updateHistory();
+    };
+    const failed = (event: DidFailLoadEvent) => {
+      if (event.isMainFrame && event.errorCode !== -3) setError("Sayfa yüklenemedi. Adresi ve internet bağlantısını kontrol edin.");
+    };
+    const start = () => setPageLoading(true);
+    const stop = () => { setPageLoading(false); updateHistory(); };
+    view.addEventListener("dom-ready", ready);
+    view.addEventListener("did-navigate", navigated);
+    view.addEventListener("did-navigate-in-page", navigated);
+    view.addEventListener("did-fail-load", failed);
+    view.addEventListener("did-start-loading", start);
+    view.addEventListener("did-stop-loading", stop);
+    return () => {
+      nativeReady.current = false;
+      view.removeEventListener("dom-ready", ready);
+      view.removeEventListener("did-navigate", navigated);
+      view.removeEventListener("did-navigate-in-page", navigated);
+      view.removeEventListener("did-fail-load", failed);
+      view.removeEventListener("did-start-loading", start);
+      view.removeEventListener("did-stop-loading", stop);
+    };
+  }, [native, mode, revision]);
 
   const cancelRead = () => {
     activeRead.current?.abort();
@@ -33,12 +79,17 @@ export function Browser() {
     try {
       const address = parseWebAddress(value);
       cancelRead();
-      setUrl(address);
       setInput(address);
       setError("");
       setReader("");
-      setMode("frame");
-      setRevision(n => n + 1);
+      if (native && mode === "frame" && nativeView.current && nativeReady.current) {
+        void nativeView.current.loadURL(address).catch(() => setError("Sayfa yüklenemedi. Adresi ve internet bağlantısını kontrol edin."));
+      } else {
+        setUrl(address);
+        setCurrentUrl(address);
+        setMode("frame");
+        setRevision(n => n + 1);
+      }
     } catch (e) { setError(e instanceof Error ? e.message : "Geçersiz adres."); }
   };
 
@@ -52,7 +103,7 @@ export function Browser() {
     setError("");
     try {
       // This opt-in request sends the full address to a third party.
-      const res = await fetch(`https://r.jina.ai/${url}`, { signal: controller.signal });
+      const res = await fetch(`https://r.jina.ai/${currentUrl}`, { signal: controller.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       if (!text.trim()) throw new Error("Boş yanıt");
@@ -67,25 +118,27 @@ export function Browser() {
   return (
     <div className="flex h-full flex-col">
       <form onSubmit={e => { e.preventDefault(); go(input); }} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
+        {native && <><Btn size="sm" onClick={() => nativeView.current?.goBack()} disabled={mode !== "frame" || !canBack} title="Geri">← Geri</Btn><Btn size="sm" onClick={() => nativeView.current?.goForward()} disabled={mode !== "frame" || !canForward} title="İleri">İleri →</Btn></>}
         <input aria-label="Web adresi" value={input} onChange={e => { setInput(e.target.value); setError(""); }} placeholder="https://ornek.com" className="min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
         <button type="submit" className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs text-white hover:bg-violet-500">Git</button>
-        <Btn size="sm" onClick={() => go(url)} title="Geçerli adresi yeniden yükle">⟳ Yenile</Btn>
+        <Btn size="sm" onClick={() => { if (native && mode === "frame" && nativeReady.current) nativeView.current?.reload(); else go(currentUrl); }} title="Geçerli adresi yeniden yükle">⟳ Yenile</Btn>
         {!native && (externalAddress ? <a href={externalAddress} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/25">Normal tarayıcıda aç ↗</a> : <span aria-disabled="true" className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-white/40">Normal tarayıcıda aç ↗</span>)}
       </form>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.07] px-3 py-1.5">
         {LINKS.map(l => <button key={l.url} onClick={() => go(l.url)} className="rounded-md bg-white/[0.05] px-2 py-1 text-[10.5px] text-white/60 hover:bg-white/15">{l.label}</button>)}
-        {mode === "reader" && <Btn size="sm" onClick={() => { cancelRead(); setMode("frame"); setError(""); }}>Gömülü görünüme dön</Btn>}
-        <Btn size="sm" onClick={() => void read()} disabled={loading}>{loading ? "Metin alınıyor…" : "Metni getir (üçüncü taraf)"}</Btn>
+        {mode === "reader" && <Btn size="sm" onClick={() => { cancelRead(); if (native) { setUrl(currentUrl); setRevision(n => n + 1); } setMode("frame"); setError(""); }}>Gömülü görünüme dön</Btn>}
+        <Btn size="sm" onClick={() => void read()} disabled={loading}>{loading ? "Metin alınıyor…" : "Metni getir (adres üçüncü tarafa gider)"}</Btn>
       </div>
-      <div className="shrink-0 border-b border-white/[0.07] px-3 py-2 text-[11px] leading-relaxed text-white/65">
-        {native ? "Yerel tarayıcı görünümü: sayfa bağlantıları adres çubuğunu henüz güncellemez. Açılır pencereler, izinler ve indirmeler güvenlik için kapalıdır; bazı siteler veya oturum açma çalışmayabilir." : "Web demosunda bazı siteler çerçevelemeyi engeller. Bunları sistem içinde açmak için yerel BabelOS uygulaması gerekir. Gömülü sayfanın bağlantıları adres çubuğunu güncellemeyebilir."}
-        {!native && <><br />YouTube video bağlantıları, video sahibi izin verirse gömülü oynatıcıyla açılır; YouTube ana sayfası ve bazı videolar desteklenmeyebilir.</>}
-        <br />Metin getirme, son gidilen adresin tamamını üçüncü taraf r.jina.ai servisine gönderir; özel veya gizli bağlantılarda kullanmayın. Sayfa her zaman getirilemeyebilir.
-      </div>
+      <details className="shrink-0 border-b border-white/[0.07] px-3 py-1 text-[11px] leading-relaxed text-white/65">
+        <summary className="cursor-pointer">Bilgi ve gizlilik</summary>
+        <p>{native ? "Yerel görünümde açılır pencereler ve site izinleri kapalıdır. İndirmeler kaydetme onayı ister; dosyalar otomatik çalıştırılmaz." : "Web demosunda siteler çerçevelemeyi engelleyebilir; yerel masaüstü uygulaması ayrı çalışır. Gömülü sayfa adresi her zaman güncellenmez."}</p>
+        <p>Metin getirme, son gidilen adresin tamamını üçüncü taraf r.jina.ai servisine gönderir; gizli bağlantılarda kullanmayın.</p>
+      </details>
+      {native && pageLoading && <div role="status" className="shrink-0 px-3 text-xs text-white/60">Sayfa yükleniyor…</div>}
       {error && <div role="alert" className="shrink-0 px-3 py-2 text-xs text-amber-300">{error}</div>}
       <div className="min-h-0 flex-1 bg-black/40">
         {mode === "frame" ? (
-          native ? createElement("webview", { key: revision, src: url, title: "babel-web-native", className: "h-full w-full" }) :
+          native ? createElement("webview", { key: revision, ref: nativeView, src: url, title: "babel-web-native", className: "h-full w-full" }) :
           <iframe key={revision} title="babel-web" src={videoEmbed ?? url} className="h-full w-full" sandbox="allow-scripts allow-forms allow-popups allow-presentation" allow={videoEmbed ? "encrypted-media; picture-in-picture; fullscreen" : undefined} allowFullScreen={!!videoEmbed} referrerPolicy={videoEmbed ? "strict-origin-when-cross-origin" : "no-referrer"} />
         ) : loading ? (
           <div role="status" className="flex h-full items-center justify-center text-white/60">Metin alınıyor…</div>
