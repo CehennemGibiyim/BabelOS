@@ -9,7 +9,7 @@ const customApps = () => {
     return [];
   }
 };
-import { loadDisk, createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode } from "./fs";
+import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode } from "./fs";
 import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
 interface LogEntry {
@@ -28,6 +28,8 @@ interface OSState {
   log: LogEntry[];
   fs: FSNode;
   diskConflict: boolean;
+  diskStatus: "ready" | "damaged" | "unavailable";
+  damagedDiskRaw: string | null;
   settings: Settings;
   nextPid: number;
   topZ: number;
@@ -142,8 +144,10 @@ export const useOS = create<OSState>((set, get) => ({
   processes: pidOfSystem,
   notifications: [],
   log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
-  fs: loadDisk(),
+  fs: diskSession.initial.root,
   diskConflict: false,
+  diskStatus: diskSession.initial.state,
+  damagedDiskRaw: diskSession.initial.raw,
   settings: loadSettings(),
   nextPid: 100,
   topZ: 10,
@@ -251,6 +255,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
@@ -268,6 +273,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
@@ -285,6 +291,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
@@ -301,6 +308,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
@@ -312,13 +320,13 @@ export const useOS = create<OSState>((set, get) => ({
   },
 
   setFs: (root) => {
-    const result = diskSession.save(root);
+    const result = diskSession.restore(root);
     if (result !== "ok") {
       if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
       else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; mevcut disk korunuyor.", "⚠", "err");
       return false;
     }
-    set({ fs: root });
+    set({ fs: root, diskStatus: "ready", damagedDiskRaw: null });
     return true;
   },
   checkExternalDisk: () => {

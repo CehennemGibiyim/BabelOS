@@ -237,3 +237,28 @@ test("storage persistence is requested only after user action", async ({ page })
   await expect(page.getByRole("status").filter({ hasText: "kalıcı depolama verildi" })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { storageTestRequests: number }).storageTestRequests)).toBe(1);
 });
+
+test("unreadable disk is preserved, downloadable, and restored only by explicit backup", async ({ page }) => {
+  const damaged = '{"incomplete":';
+  await page.addInitScript(raw => localStorage.setItem("babelos.fs.v1", raw), damaged);
+  await page.goto("./");
+  await expect(page.getByRole("alert").filter({ hasText: "Disk verisi okunamadı" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Ham veriyi indir" }).click();
+  const saved = await download;
+  const stream = await saved.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).toString()).toBe(damaged);
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "depolama" }).click();
+  await expect(page.getByRole("button", { name: /Diski yedekle/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sistemi sıfırla" })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(damaged);
+  const backup = { name: "/", type: "dir", modified: 1, children: { note: { name: "note", type: "file", content: "restored", modified: 1 } } };
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByLabel("Yedeği geri yükle").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.getByText("Yedek geri yüklendi")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Disk verisi okunamadı" })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.note.content)).toBe("restored");
+});
