@@ -24,6 +24,7 @@ export function Browser() {
   const [pageLoading, setPageLoading] = useState(false);
   const nativeView = useRef<WebviewTag | null>(null);
   const nativeReady = useRef(false);
+  const editingAddress = useRef(false);
   const videoEmbed = youtubeVideoEmbed(url);
   const native = (window as Window & { babelNative?: { webview?: boolean } }).babelNative?.webview === true;
   const activeRead = useRef<AbortController | null>(null);
@@ -43,7 +44,7 @@ export function Browser() {
       try {
         const current = parseWebAddress(event.url);
         setCurrentUrl(current);
-        setInput(current);
+        if (!editingAddress.current) setInput(current);
         setError("");
       } catch { /* ignore non-web pages */ }
       updateHistory();
@@ -79,6 +80,7 @@ export function Browser() {
     try {
       const address = parseWebAddress(value);
       cancelRead();
+      editingAddress.current = false;
       setInput(address);
       setError("");
       setReader("");
@@ -115,7 +117,7 @@ export function Browser() {
     <div className="flex h-full flex-col">
       <form onSubmit={e => { e.preventDefault(); go(input); }} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
         {native && <><Btn size="sm" onClick={() => nativeView.current?.goBack()} disabled={mode !== "frame" || !canBack} title="Geri">← Geri</Btn><Btn size="sm" onClick={() => nativeView.current?.goForward()} disabled={mode !== "frame" || !canForward} title="İleri">İleri →</Btn></>}
-        <input aria-label="Web adresi" value={input} onChange={e => { setInput(e.target.value); setError(""); }} placeholder="https://ornek.com" className="min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
+        <input aria-label="Web adresi" value={input} onChange={e => { editingAddress.current = true; setInput(e.target.value); setError(""); }} placeholder="https://ornek.com" className="min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
         <button type="submit" className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs text-white hover:bg-violet-500">Git</button>
         <Btn size="sm" onClick={() => { if (native && mode === "frame" && nativeReady.current) nativeView.current?.reload(); else go(currentUrl); }} title="Geçerli adresi yeniden yükle">⟳ Yenile</Btn>
         {!native && (externalAddress ? <a href={externalAddress} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/25">Normal tarayıcıda aç ↗</a> : <span aria-disabled="true" className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-white/40">Normal tarayıcıda aç ↗</span>)}
