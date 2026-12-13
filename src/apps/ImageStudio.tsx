@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { generateImage } from "../os/ai";
+import { getNode } from "../os/fs";
+import { localSvgForDisk } from "../os/imageStorage";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
@@ -14,6 +16,7 @@ export function ImageStudio({ win }: { win: WindowState }) {
   const [url, setUrl] = useState("");
   const [provider, setProvider] = useState("");
   const [ms, setMs] = useState(0);
+  const [savedPath, setSavedPath] = useState("");
 
   useEffect(() => {
     if ((win.props?.prompt as string) && !url) void generate();
@@ -24,6 +27,8 @@ export function ImageStudio({ win }: { win: WindowState }) {
     if (!prompt.trim() || busy) return;
     setBusy(true);
     setUrl("");
+    setSavedPath("");
+    setProvider("");
     const t0 = performance.now();
     try {
       const full = style ? `${prompt}, ${style}, yüksek detay` : prompt;
@@ -35,6 +40,27 @@ export function ImageStudio({ win }: { win: WindowState }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const svg = localSvgForDisk(url, provider);
+  const saveToDisk = () => {
+    if (!svg) return;
+    const os = useOS.getState();
+    const folder = "/home/babel/Gorseller";
+    if (!os.makeDir(folder)) {
+      notify("Görsel kaydedilemedi", "Görseller klasörü oluşturulamadı; önizleme açık kalır.", "⚠", "err");
+      return;
+    }
+    const stamp = Date.now();
+    let path = `${folder}/babel-art-${stamp}.svg`;
+    let suffix = 0;
+    while (getNode(useOS.getState().fs, path) && suffix < 1000) path = `${folder}/babel-art-${stamp}-${++suffix}.svg`;
+    if (getNode(useOS.getState().fs, path) || !os.writePath(path, svg)) {
+      notify("Görsel kaydedilemedi", "Dosya oluşturulamadı; önizleme açık kalır.", "⚠", "err");
+      return;
+    }
+    setSavedPath(path);
+    notify("Görsel kaydedildi", path, "✦", "ok");
   };
 
   return (
@@ -68,6 +94,7 @@ export function ImageStudio({ win }: { win: WindowState }) {
             <Btn variant="primary" onClick={() => void generate()} disabled={busy}>
               {busy ? "◌ üretiliyor..." : "✦ Üret"}
             </Btn>
+            {svg && <Btn onClick={saveToDisk}>💾 Sanal diske kaydet</Btn>}
             {url && (
               <Btn
                 onClick={() => {
@@ -82,15 +109,16 @@ export function ImageStudio({ win }: { win: WindowState }) {
             )}
           </div>
           {provider && (
-            <div className="text-[11px] text-white/40">
-              {provider} · {ms} ms · yalnızca önizleme; sanal diske kaydedilmedi
+            <div role="status" className="text-[11px] text-white/60">
+              {provider} · {ms} ms · {savedPath ? `sanal diske kaydedildi: ${savedPath}` : "yalnızca önizleme; sanal diske kaydedilmedi"}
+              {!svg && " · Bulut görsellerini sanal diske kaydetme henüz desteklenmiyor."}
             </div>
           )}
           <Panel title="Nasıl çalışır">
             <ul className="space-y-1.5 text-[12px] text-white/50">
               <li>• **Puter Cloud** bağlıysa gerçek üretken görsel modeli kullanılır (anahtar gerekmez).</li>
               <li>• Ağ yoksa **Nucleus** prompt'tan türetilen deterministik SVG üretir — sistem her koşulda çalışır.</li>
-              <li>• Görsel bu pencerede önizlenir; sanal diske otomatik kaydedilmez. İndirme davranışı sağlayıcıya ve tarayıcıya bağlıdır.</li>
+              <li>• Yerel SVG, düğmeyle sanal diske kaydedilebilir; otomatik kayıt yapılmaz. Bulut görselleri henüz desteklenmez; indirme sağlayıcıya ve tarayıcıya bağlıdır.</li>
             </ul>
           </Panel>
         </div>
