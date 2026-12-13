@@ -5,6 +5,7 @@ import { Appearance } from "../ui/Appearance";
 import { CURATED, isLearned, LOCALES } from "../os/i18n";
 import { diskUsage, formatBytes, parseDiskBackup } from "../os/fs";
 import { useOS } from "../os/store";
+import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Panel, Segmented } from "../ui/kit";
 
@@ -16,6 +17,9 @@ export function Settings({ win }: { win: WindowState }) {
   const [test, setTest] = useState<string>("");
   const [testing, setTesting] = useState(false);
   const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
+  const [persistence, setPersistence] = useState<PersistenceStatus | "loading">("loading");
+  const [requestingStorage, setRequestingStorage] = useState(false);
+  const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null);
   const fs = useOS((s) => s.fs);
   const usage = diskUsage(fs);
   let storedSize = 0;
@@ -24,6 +28,21 @@ export function Settings({ win }: { win: WindowState }) {
   useEffect(() => {
     if (tab === "ai") void ollamaAlive(settings.ai).then(setOllamaOk);
   }, [settings.ai, tab]);
+
+  useEffect(() => {
+    if (tab !== "depo") return;
+    let cancelled = false;
+    setPersistence("loading");
+    void persistenceStatus(navigator.storage).then(value => { if (!cancelled) setPersistence(value); });
+    void storageEstimate(navigator.storage).then(value => { if (!cancelled) setEstimate(value); });
+    return () => { cancelled = true; };
+  }, [tab]);
+
+  const requestStorage = async () => {
+    setRequestingStorage(true);
+    setPersistence(await requestPersistence(navigator.storage));
+    setRequestingStorage(false);
+  };
 
   const runTest = async () => {
     setTesting(true);
@@ -153,7 +172,15 @@ export function Settings({ win }: { win: WindowState }) {
                 <div>Kaydedilmiş JSON: {storedSize.toLocaleString()} karakter</div>
                 <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır.</div>
               </div>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs leading-relaxed text-white/70">
+                <div role="status">Depolama kalıcılığı: {{ loading: "kontrol ediliyor", persistent: "kalıcı depolama verildi", "best-effort": "tarayıcı depolamayı gerektiğinde silebilir", unsupported: "bu tarayıcıda desteklenmiyor", error: "durum okunamadı" }[persistence]}</div>
+                <div>{estimate ? `Tarayıcı tahmini: ${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)} (bu kaynağın toplamı)` : "Tarayıcı kota tahmini kullanılamıyor."}</div>
+                <p className="mt-1">Tahmin localStorage kotası değildir; tarayıcıya göre bazı verileri içermeyebilir. Kalıcı izin verilse bile kullanıcı verileri silebilir: düzenli olarak dışarıya yedekleyin.</p>
+                <Btn size="sm" onClick={() => void requestStorage()} disabled={persistence === "loading" || persistence === "persistent" || requestingStorage}>
+                  {requestingStorage ? "İzin isteniyor…" : "Kalıcı depolama iste"}
+                </Btn>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Btn
                   onClick={() => {
                     const dump = JSON.stringify(fs, null, 2);
