@@ -85,7 +85,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
+      <div className="code-toolbar flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
         <input
           aria-label={t("code.path")}
           value={path}
@@ -98,7 +98,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
           onChange={setTab}
           options={(isHTML ? [{ value: "kod", label: "kod" }, { value: "önizleme", label: "önizleme" }] : [{ value: "kod", label: "kod" }, { value: "çıktı", label: "çıktı" }]) as { value: string; label: string }[]}
         />
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="code-actions ml-auto flex items-center gap-1.5">
           {tab === "kod" && <Btn size="sm" onClick={indent}>{t("code.indent")}</Btn>}
           <Btn size="sm" onClick={() => askAI("gen")} disabled={aiBusy}>
             ✨ AI'dan üret

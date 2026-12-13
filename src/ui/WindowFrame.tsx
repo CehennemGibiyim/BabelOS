@@ -90,14 +90,14 @@ export function WindowFrame({ win, children, active }: { win: WindowState; child
     >
       {/* başlık çubuğu */}
       <div
-        className="flex h-11 shrink-0 cursor-grab items-center gap-2 border-b border-white/[0.07] px-3 active:cursor-grabbing"
+        className="window-titlebar flex h-11 shrink-0 cursor-grab items-center gap-2 border-b border-white/[0.07] px-3 active:cursor-grabbing"
         style={{ background: "linear-gradient(180deg,rgba(255,255,255,.055),transparent)" }}
         onPointerDown={onPointerDown}
         onDoubleClick={e => { if (!(e.target as Element).closest("button")) toggleMaximize(win.id); }}
       >
         <AppIcon id={win.appId} className="size-6" />
-        <div className={`truncate text-[13px] font-medium ${active ? "text-white/90" : "text-white/60"}`}>{title}</div>
-        <div className="window-buttons ms-auto flex items-center gap-1.5">
+        <div className={`min-w-0 truncate text-[13px] font-medium ${active ? "text-white/90" : "text-white/60"}`}>{title}</div>
+        <div className="window-buttons ms-auto flex shrink-0 items-center gap-1.5">
           <button onClick={() => minimizeWindow(win.id)} title={t("menu.minimize")}>
             <Minus />
           </button>
