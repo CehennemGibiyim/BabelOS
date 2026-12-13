@@ -19,7 +19,10 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  const app = await electron.launch({ args: ['--no-sandbox', 'native/main.cjs'] });
+  const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
+  const app = await electron.launch(packagedExecutable
+    ? { executablePath: packagedExecutable, args: ['--no-sandbox'] }
+    : { args: ['--no-sandbox', 'native/main.cjs'] });
   try {
     const page = await app.firstWindow();
     await page.locator('.dock-button[data-app="browser"]').click();

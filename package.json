@@ -1,5 +1,5 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "babelos-desktop",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,7 +11,9 @@
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "desktop": "npm run build && electron native/main.cjs",
-    "test:desktop": "playwright test --config=playwright.desktop.config.ts"
+    "test:desktop": "playwright test --config=playwright.desktop.config.ts",
+    "package:linux": "npm run build && electron-builder --linux deb",
+    "package:windows": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -32,6 +34,7 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.16",
     "typescript": "5.9.3",
@@ -40,5 +43,42 @@
   },
   "engines": {
     "node": ">=26.15.0 <27"
+  },
+  "productName": "BabelOS",
+  "description": "Experimental BabelOS desktop shell",
+  "author": "BabelOS contributors",
+  "main": "native/main.cjs",
+  "build": {
+    "appId": "org.babelos.desktop",
+    "productName": "BabelOS",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "native/**/*",
+      "dist/index.html",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "npmRebuild": false,
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "BabelOS contributors"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }
