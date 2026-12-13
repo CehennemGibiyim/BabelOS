@@ -423,7 +423,7 @@ test("saved SVG previews as a sandboxed image and downloads without changing byt
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
   const wait = page.waitForEvent("download");
-  await row.getByRole("button", { name: "İndir" }).click();
+  await row.getByRole("button", { name: `İndir: ${content.name}` }).click();
   const download = await wait;
   expect(download.suggestedFilename()).toBe(content.name);
   const stream = await download.createReadStream();
@@ -469,4 +469,27 @@ test("HTML preview blocks external subresources while inline interactions work",
   await page.waitForTimeout(500);
   expect(requests).toBe(0);
   await expect(page.getByText(/HTML önizlemesi dış kaynakları/)).toBeVisible();
+});
+
+
+test("Files supports keyboard selection and opening with named actions", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="files"]').click();
+  const files = page.getByRole("dialog", { name: "Dosyalar" });
+  const folder = files.getByRole("button", { name: "Klasör: Belgeler" });
+  await folder.focus();
+  await page.keyboard.press("Enter");
+  const heading = files.getByLabel("Klasör: /home/babel/Belgeler");
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Tab");
+  const file = files.getByRole("button", { name: "Dosya: hosgeldin.md" });
+  await expect(file).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(file).toHaveAttribute("aria-pressed", "true");
+  await expect(files.locator("pre")).toContainText("BabelOS'e hoş geldin");
+  await page.keyboard.press("Tab");
+  await expect(files.getByRole("button", { name: "Aç: hosgeldin.md" })).toBeFocused();
+  await file.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Kod düzenleyici" })).toBeVisible();
 });

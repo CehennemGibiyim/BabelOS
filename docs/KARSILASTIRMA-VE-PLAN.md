@@ -84,3 +84,8 @@ Kod Stüdyosu HTML önizlemesi, kullanıcı HTML içeriğinden önce bir CSP ekl
 ## Disk yazma yarışı: ek kontrol
 
 Bir diskin serileştirilmesi ve doğrulanması uzun sürebilir. Kayıt ve yedek geri yükleme, bu işlemlerden sonra ve depolamaya yazmadan hemen önce kayıtlı veriyi yeniden karşılaştırır; bu arada başka sekme kaydetmişse işlem çakışma olarak reddedilir. Kontrol ile yazma birlikte atomik değildir; gerçek eşzamanlılıkta hâlâ yarış mümkündür ve başka yazılımlar denetime katılmayabilir. Bu nedenle tek sekme kullanın ve harici yedek alın. Test, hazırlık sırasında başka bir yazmayı taklit eder; bütün tarayıcılarda atomiklik kanıtı değildir.
+
+
+## Dosyalar klavye erişimi
+
+Dosya ve klasör adları klavyeyle odaklanabilir: Boşluk seçim yapar, Enter açar. Klavyeyle klasör açıldığında odak yeni klasör listesinin başına taşınır; satır işlemleri dosya adıyla etiketlenir. Bunlar ilk erişilebilirlik iyileştirmeleridir; ekran okuyucular ve gerçek cihazlarla kapsamlı kullanım testi yapılmamıştır.
