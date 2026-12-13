@@ -68,7 +68,8 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **babel-vfs** | kalıcı sanal disk: yaz/oku/sil, JSON yedekleme |
 | **Sandbox** | kullanıcı kodu izole iframe'de *gerçekten* koşar, `console` akar |
 | **Terminal** | 40+ komut + doğal dil yönlendirme (`mkdir`, `run x.js`, `forge`, `ps`…) |
-| **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama |
+| **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama; sonucu `.bapp` olarak indirme |
+| **Uygulama kurma** | Ayarlar → uygulamalar: `.bapp` paketi seç, kur, masaüstü kısayolu edin |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
@@ -85,11 +86,30 @@ npm run desktop
 
 Bu deneysel kabuk gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde site izinleri ve açılır pencereler kapalıdır; indirmelerde kaydetme konumu sorulur, dosyalar otomatik çalıştırılmaz. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; yerel görünümde geri/ileri ve adres eşitleme vardır; web demosunda adres çubuğu gömülü bağlantılarla eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
 
+### BabelOS uygulama paketleri (`.bapp`)
+
+Bu, Windows'taki "indir → çalıştır → kur" akışının BabelOS içindeki karşılığıdır ve tarayıcı sürümünde de çalışır:
+
+1. **Ayarlar → uygulamalar → Paket dosyası seç ve kur** ile bir `.bapp` dosyası seç. Dosyalar uygulamasında `.bapp` dosyasına çift tıklamak da kurar.
+2. Paket doğrulanır (biçim, sürüm, boyut ≤ 512 KB, harici betik/iframe yasağı), uygulama `/apps/<id>.html` olarak diske yazılır ve uygulama listesine eklenir.
+3. Simge **masaüstüne kısayol** olarak düşer; çift tıklayınca sandbox iframe içinde çalışır. Ayarlar'dan kısayol kapatılabilir, uygulama kaldırılabilir.
+4. **Uygulama Fabrikası**'nda üretilen uygulamayı `.bapp indir` ile paketleyip başka bir BabelOS kopyasında kurabilirsin.
+
+Paket biçimi (JSON):
+
+```json
+{ "format": "babelos.app", "version": 1, "id": "not-defteri", "name": "Not Defteri",
+  "icon": "📝", "desc": "kısa açıklama", "html": "<!doctype html>…", "shortcut": true,
+  "provider": "kim üretti" }
+```
+
+Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>` ve harici stil reddedilir. Bu, gerçek Windows `.exe` dosyalarını çalıştırmak değildir; paketler BabelOS'un kendi sandbox biçimidir. İmza/doğrulama zinciri ve mağaza yoktur; güvenilmeyen paketleri kurmayın. Paketler tarayıcıda kurulduğu için yalnızca bu tarayıcı profilinde geçerlidir.
+
 ### Deneysel kurulum paketi oluşturma
 
 Node.js 26 ile bağımlılıkları yukarıdaki gibi yükledikten sonra Windows üzerinde `npm run package:windows`, Debian/Ubuntu üzerinde `npm run package:linux` çalıştırın. Çıktılar `release/` klasöründedir. Windows kurucusu kullanıcı hesabına kurulum ve Windows masaüstü/Başlat menüsü kısayolu için yapılandırılmıştır; bu, BabelOS içindeki uygulama kısayolları değildir. Linux paketi `.deb` biçimindedir. macOS paketi henüz hazırlanmamıştır.
 
-GitHub Actions deneysel paketleri geçici iş çıktısı (artifact) olarak oluşturur; bunlar resmi sürüm değildir, imzalı değildir ve otomatik güncelleme içermez. İşletim sistemi güvenlik uyarısı gösterebilir. Gerçek cihazda kurulum/kaldırma doğrulaması yapılmadan güvenilir üretim paketi olarak kullanılmamalıdır. Paketleme araçları yalnızca geliştirme bağımlılığıdır; güvenlik taramasında bildirilen bağımlılık uyarılarını takip edin. Üçüncü taraf uygulama/eklenti yükleme ve çalıştırma bu işlemle eklenmez.
+GitHub Actions deneysel paketleri geçici iş çıktısı (artifact) olarak oluşturur; bunlar resmi sürüm değildir, imzalı değildir ve otomatik güncelleme içermez. İşletim sistemi güvenlik uyarısı gösterebilir. Gerçek cihazda kurulum/kaldırma doğrulaması yapılmadan güvenilir üretim paketi olarak kullanılmamalıdır. Paketleme araçları yalnızca geliştirme bağımlılığıdır; güvenlik taramasında bildirilen bağımlılık uyarılarını takip edin. Windows `.exe`/program kurma ve tarayıcı eklentisi yükleme bu işlemle eklenmez; BabelOS içi uygulama kurulumu `.bapp` paketleriyle yapılır.
 
 ## Babel Web ile adres açma
 

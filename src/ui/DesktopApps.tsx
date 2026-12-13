@@ -15,9 +15,12 @@ export function DesktopIcons() {
   const t = useT();
   const open = useOS(s => s.openApp);
   const custom = useCustom(s => s.apps);
+  // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
+  const installed = custom.filter(app => app.shortcut !== false);
   const apps = shortcuts.map(id => ({ id, name: t(`app.${id}`) })).concat(
-    custom.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
+    installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
   );
+  const hidden = installed.length - Math.min(installed.length, 6);
   return (
     <nav className="desktop-icons">
       {apps.map(app => (
@@ -27,6 +30,13 @@ export function DesktopIcons() {
           <span className="shortcut-text">{app.name}</span>
         </button>
       ))}
+      {hidden > 0 && (
+        <button className="desktop-shortcut" title={`${hidden} kurulu uygulama daha`}
+          onClick={() => useOS.setState({ launcher: true })}>
+          <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-[13px]">⋯</span>
+          <span className="shortcut-text">+{hidden} uygulama</span>
+        </button>
+      )}
     </nav>
   );
 }

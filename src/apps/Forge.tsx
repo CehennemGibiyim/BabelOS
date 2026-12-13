@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { providerLabel } from "../os/ai";
 import { useCustom } from "../os/custom";
 import { forgeApp, removeApp } from "../os/forge";
+import { packageForgeApp } from "../os/packages";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
@@ -112,6 +113,13 @@ export function Forge({ win }: { win: WindowState }) {
                 </Btn>
                 <Btn size="sm" disabled={!result.diskSaved} onClick={() => openApp("code", { path: `/apps/${result.id}.html`, mode: "preview" })}>
                   Kaynağı aç
+                </Btn>
+                <Btn size="sm" onClick={() => {
+                  const pkg = packageForgeApp({ id: result.id, name: result.name, icon: "⚗", html: result.html, desc: "BabelOS Fabrikası ile üretildi", provider: result.provider });
+                  if (!pkg.ok) notify("Paketlenemedi", pkg.error?.message ?? "", "err");
+                  else notify("Paket indirildi", ".bapp dosyası başka bir BabelOS kopyasında kurulabilir.", "📦", "ok");
+                }}>
+                  .bapp indir
                 </Btn>
               </div>
             </div>
