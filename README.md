@@ -75,7 +75,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 
 ## Sanal disk yedeği
 
-**Ayarlar → depolama** bölümünden sanal diski JSON olarak yedekleyip geri yükleyebilirsiniz. Geri yükleme mevcut sanal diskin yerini alır; önce yedek alın. Bu yedeğe ayarlar ve ayrı saklanan fabrika uygulamaları dahil değildir. Tarayıcı verilerinin silinmesi veya kota sorunları veri kaybına yol açabileceğinden yedekleri tarayıcı dışında saklayın.
+**Ayarlar → depolama** bölümünden sanal diski JSON olarak yedekleyip geri yükleyebilirsiniz. Geri yükleme mevcut sanal diskin yerini alır; önce yedek alın. Bu yedeğe ayarlar ve ayrı saklanan fabrika uygulamaları dahil değildir. Tarayıcı verilerinin silinmesi veya kota sorunları veri kaybına yol açabileceğinden yedekleri tarayıcı dışında saklayın. Aynı diski başka bir sekme değiştirdiğinde eski sekmede kayıt engellenir; açık düzenlemelerinizi kopyalayıp o sekmeyi yenileyin. Bu denetim eşzamanlı yazmalar için atomik kilit değildir; mümkünse tek sekmede çalışın.
 
 ## Yerel yapay zeka
 

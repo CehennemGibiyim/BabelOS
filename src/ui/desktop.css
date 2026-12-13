@@ -630,3 +630,11 @@
   .desktop *, .desktop *::before, .desktop *::after { transition-duration: 0s !important; }
   .desktop .anim-win, .tray-popup, .app-launcher, .desktop-notice { animation: none; }
 }
+.disk-conflict {
+  position: absolute; top: calc(var(--bar-h) + 8px); right: 12px; z-index: 20000;
+  display: flex; align-items: center; gap: 12px; max-width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px; border: 1px solid #f8b85588; border-radius: 12px;
+  background: #2c200af2; color: #fff3d5; font-size: 12px; line-height: 1.45;
+  box-shadow: 0 8px 30px #0008;
+}
+.disk-conflict button { flex: none; padding: 7px 10px; border-radius: 8px; background: #ffcf7140; font-weight: 700; }

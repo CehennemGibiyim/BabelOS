@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useOS } from "./os/store";
+import { DISK_KEY } from "./os/fs";
 import { Desktop } from "./ui/Desktop";
 import { BIOS, Boot, LanguageSelect, Login, Off } from "./ui/Boot";
 
@@ -10,6 +11,18 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if ((event.key === DISK_KEY || event.key === null) && event.storageArea === localStorage) {
+        useOS.getState().checkExternalDisk();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    // Catch a write that happened before React attached the listener.
+    useOS.getState().checkExternalDisk();
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     const pref = window.matchMedia("(prefers-reduced-motion: reduce)");
