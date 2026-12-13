@@ -83,7 +83,7 @@ npx install-electron --no
 npm run desktop
 ```
 
-Bu deneysel kabuk bir kurulum paketi veya gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde indirmeler, site izinleri ve açılır pencereler kapalıdır. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; adres çubuğu sayfa içi bağlantılarla henüz eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
+Bu deneysel kabuk bir kurulum paketi veya gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde site izinleri ve açılır pencereler kapalıdır; indirmelerde kaydetme konumu sorulur, dosyalar otomatik çalıştırılmaz. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; yerel görünümde geri/ileri ve adres eşitleme vardır; web demosunda adres çubuğu gömülü bağlantılarla eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
 
 ## Babel Web ile adres açma
 
@@ -91,7 +91,7 @@ Babel Web'e HTTP veya HTTPS adresi yazıp **Git** ile gömülü görünümü den
 
 Doğrudan bir YouTube video bağlantısı girildiğinde (video sahibinin izinlerine bağlı) gömülü oynatıcı açılır; YouTube ana sayfası ve tüm videoların çalışması garanti edilmez. Gerçek video oynatma ve reklam/oturum uyumu henüz doğrulanmadı.
 
-İsteğe bağlı **Metni getir (üçüncü taraf)**, son gidilen adresin tamamını r.jina.ai servisine gönderir. Özel, kimlik doğrulamalı veya gizli bağlantılarda kullanmayın; sonuç veya erişim garantisi yoktur. Normal tarayıcıda açma işlemi bu servisi kullanmaz.
+İsteğe bağlı **Metni getir (adres üçüncü tarafa gider)**, son gidilen adresin tamamını r.jina.ai servisine gönderir. Özel, kimlik doğrulamalı veya gizli bağlantılarda kullanmayın; sonuç veya erişim garantisi yoktur. Normal tarayıcıda açma işlemi bu servisi kullanmaz.
 
 ## Sanal disk yedeği
 

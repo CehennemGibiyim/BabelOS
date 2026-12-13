@@ -542,8 +542,9 @@ test("reader is opt-in and reports external service errors", async ({ page }) =>
   await page.goto("./");
   await page.locator('.dock-button[data-app="browser"]').click();
   expect(readerRequests).toBe(0);
+  await page.getByText("Bilgi ve gizlilik").click();
   await expect(page.getByText(/son gidilen adresin tamamını üçüncü taraf/)).toBeVisible();
-  await page.getByRole("button", { name: "Metni getir (üçüncü taraf)" }).click();
+  await page.getByRole("button", { name: "Metni getir (adres üçüncü tarafa gider)" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Okuma servisi yanıt vermedi" })).toBeVisible();
   expect(readerRequests).toBe(1);
 });
