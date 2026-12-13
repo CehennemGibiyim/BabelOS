@@ -482,10 +482,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 26
           cache: npm
       - run: npm ci || npm install
       # Repo alt dizinine yayınlanıyorsa base yolunu CI'da yamala:
@@ -500,7 +500,7 @@ jobs:
         run: |
           if [ ! -f dist/index.html ]; then echo "dist/index.html yok"; exit 1; fi
           cp dist/index.html dist/404.html || true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
   deploy:
@@ -510,7 +510,7 @@ jobs:
       name: github-pages
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 `;
 
 const ISO_YML = `name: Build BabelOS ISO
@@ -531,13 +531,13 @@ jobs:
       - name: Bağımlılıklar
         run: |
           pacman -Syu --noconfirm git archiso qemu-desktop
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: ISO derle
         run: |
           chmod +x build.sh
           ./build.sh babelos-profile out
       - name: Artifact yükle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: babelos-iso
           path: out/*.iso

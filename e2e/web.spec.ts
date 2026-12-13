@@ -121,3 +121,23 @@ test("reduced-motion preference starts new planetary scene paused", async ({ pag
   await expect(page.locator(".engine-aetherPlanet canvas")).toBeVisible();
   await expect(page.locator(".wallpaper")).toHaveAttribute("data-motion", "off");
 });
+
+test("new high-detail engines use animated machine rings and the BabelOS mark", async ({ page }) => {
+  await page.goto("./");
+  const next = page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" });
+  for (let i = 0; i < 7; i++) await next.click();
+  for (const id of ["infinityEngine", "prismEngine", "pulseEngine"]) {
+    await next.click();
+    const scene = page.locator(`.engine-${id}`);
+    await expect(scene.locator(".engine-mark img")).toBeVisible();
+    const canvas = scene.locator("canvas");
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(0);
+    const before = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()), { timeout: 10000 }).not.toBe(before);
+  }
+  await page.getByRole("button", { name: "Hareketi duraklat" }).click();
+  const canvas = page.locator(".engine-pulseEngine canvas");
+  const paused = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await page.waitForTimeout(250);
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(paused);
+});

@@ -8,6 +8,9 @@ import gateway2027 from "../assets/scene-gateway.jpg";
 import aetherPlanet from "../assets/planet-aether.jpg";
 import nexusPlanet from "../assets/planet-nexus.jpg";
 import singularityPlanet from "../assets/planet-singularity.jpg";
+import infinityEngine from "../assets/engine-infinity.jpg";
+import prismEngine from "../assets/engine-prism.jpg";
+import pulseEngine from "../assets/engine-pulse.jpg";
 import wallNight from "../assets/wallpaper-night.jpg";
 import wallEmber from "../assets/wallpaper-ember.jpg";
 
@@ -32,13 +35,15 @@ export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === 
 
 /** Değer "url(" ile başlıyorsa görsel, değilse CSS gradyanıdır. */
 export const ENGINES = { machine, hypercore };
-export type EngineId = keyof typeof ENGINES;
+export const EXTRA_ENGINES = { infinityEngine, prismEngine, pulseEngine };
+export type EngineId = keyof typeof ENGINES | keyof typeof EXTRA_ENGINES;
+export function isExtraEngine(key: string): key is keyof typeof EXTRA_ENGINES { return Object.prototype.hasOwnProperty.call(EXTRA_ENGINES, key); }
 export const PLANET_SCENES = { aetherPlanet, nexusPlanet, singularityPlanet };
 export type PlanetSceneId = keyof typeof PLANET_SCENES;
 export function isPlanetScene(key: string): key is PlanetSceneId { return Object.prototype.hasOwnProperty.call(PLANET_SCENES, key); }
 export const BRAND_SCENES = { horizon2027, constellation2027, gateway2027, ...PLANET_SCENES };
 export type BrandSceneId = keyof typeof BRAND_SCENES;
-export const LIVE_SCENES = { ...ENGINES, ...BRAND_SCENES };
+export const LIVE_SCENES = { ...ENGINES, ...BRAND_SCENES, ...EXTRA_ENGINES };
 export type LiveSceneId = keyof typeof LIVE_SCENES;
 export function isBrandScene(key: string): key is BrandSceneId { return Object.prototype.hasOwnProperty.call(BRAND_SCENES, key); }
 
@@ -50,6 +55,9 @@ export const WALLPAPERS: Record<string, string> = {
   aetherPlanet: `url(${aetherPlanet})`,
   nexusPlanet: `url(${nexusPlanet})`,
   singularityPlanet: `url(${singularityPlanet})`,
+  infinityEngine: `url(${infinityEngine})`,
+  prismEngine: `url(${prismEngine})`,
+  pulseEngine: `url(${pulseEngine})`,
   horizon2027: `url(${horizon2027})`,
   constellation2027: `url(${constellation2027})`,
   gateway2027: `url(${gateway2027})`,

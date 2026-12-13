@@ -1,5 +1,5 @@
 import { Check, Pause, Play } from "lucide-react";
-import { LIVE_SCENES, isBrandScene, isEngine, wallpaperStyle, WALLPAPERS } from "../os/appmeta";
+import { LIVE_SCENES, isBrandScene, isExtraEngine, isEngine, wallpaperStyle, WALLPAPERS } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 
@@ -14,8 +14,8 @@ export function Appearance() {
 
   const option = (id: string) => {
     const selected = settings.wallpaper === id;
-    const brandLabels: Record<string, string> = { horizon2027: "Babel Horizon · 2027", constellation2027: "Babel Constellation · 2027", gateway2027: "Babel Gateway · 2027", aetherPlanet: "Babel Aether · Dünya Çekirdeği", nexusPlanet: "Babel Nexus · Dünya Ağı", singularityPlanet: "Babel Singularity · Gezegen İşlemcisi" };
-    const label = isBrandScene(id) ? brandLabels[id] : isEngine(id) ? t(`wall.${id}`) : classics[id];
+    const brandLabels: Record<string, string> = { horizon2027: "Babel Horizon · 2027", constellation2027: "Babel Constellation · 2027", gateway2027: "Babel Gateway · 2027", aetherPlanet: "Babel Aether · Dünya Çekirdeği", nexusPlanet: "Babel Nexus · Dünya Ağı", singularityPlanet: "Babel Singularity · Gezegen İşlemcisi", infinityEngine: "Babel Infinity · Sonsuz Çekirdek", prismEngine: "Babel Prism · Kristal Çekirdek", pulseEngine: "Babel Pulse · Plazma Motoru" };
+    const label = (isBrandScene(id) || isExtraEngine(id)) ? brandLabels[id] : isEngine(id) ? t(`wall.${id}`) : classics[id];
     return (
       <button key={id} type="button" className="wall-option" title={label} aria-label={label}
         aria-pressed={selected} onClick={() => patch({ wallpaper: id })}>

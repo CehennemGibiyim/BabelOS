@@ -1,6 +1,6 @@
 import type { EngineId } from "../os/appmeta";
 
-// The art is registered to the same optical axis in both 3200 x 2000 plates.
+// The art shares a centered optical axis; scale each plate into 3200 x 2000.
 // All radii, contact positions and fibre paths below are in those local units.
 const CX = 1600;
 const CY = 1000;
@@ -18,7 +18,7 @@ function surface(size: number) {
 // reflections on the stationary housing, even at fractional display scales.
 function rotor(source: HTMLImageElement, inner: number, outer: number, feather: number) {
   const c = surface(outer * 2);
-  c.drawImage(source, outer - CX, outer - CY);
+  c.drawImage(source, 0, 0, source.naturalWidth, source.naturalHeight, outer - CX, outer - CY, CX * 2, CY * 2);
   c.globalCompositeOperation = "destination-in";
   const mask = c.createRadialGradient(outer, outer, inner, outer, outer, outer);
   const edge = feather / (outer - inner);
@@ -54,6 +54,20 @@ const conduits: Record<EngineId, Fibre[]> = {
     [530, -13, 748, -13, 891, -8, 1320, -8],
     [449, 323, 579, 460, 823, 345, 1056, 504],
   ],
+  infinityEngine: [
+    [439, -331, 585, -489, 762, -309, 965, -752],
+    [530, -13, 748, -13, 891, -8, 1320, -8],
+    [449, 323, 579, 460, 823, 345, 1056, 504],
+  ],
+  pulseEngine: [
+    [439, -331, 585, -489, 762, -309, 965, -752],
+    [530, -13, 748, -13, 891, -8, 1320, -8],
+    [449, 323, 579, 460, 823, 345, 1056, 504],
+  ],
+  prismEngine: [
+    [546, 35, 795, 73, 878, -14, 1330, -27],
+    [544, -17, 806, 24, 901, -78, 1330, -92],
+  ],
   hypercore: [
     [546, 35, 795, 73, 878, -14, 1330, -27],
     [544, -17, 806, 24, 901, -78, 1330, -92],
@@ -62,7 +76,7 @@ const conduits: Record<EngineId, Fibre[]> = {
 
 export function machineRenderer(canvas: HTMLCanvasElement, image: HTMLImageElement, id: EngineId) {
   const ctx = canvas.getContext("2d")!;
-  const cube = id === "hypercore";
+  const cube = id === "hypercore" || id === "prismEngine";
   const core = rotor(image, 0, cube ? 193 : 220, cube ? 24 : 12);
   const inner = cube ? rotor(image, 171, 312, 16) : rotor(image, 249, 333, 10);
   const outer = cube ? rotor(image, 316, 456, 11) : rotor(image, 340, 446, 13);
