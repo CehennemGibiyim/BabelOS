@@ -8,8 +8,11 @@ import { useOS } from "../os/store";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Panel, Segmented } from "../ui/kit";
+import { useCustom } from "../os/custom";
+import { pickPackageFile, uninstallPackage, downloadPackage } from "../os/packages";
+import { createPackage } from "../os/appPackage";
 
-type Tab = "gorunum" | "ai" | "kullanici" | "depo" | "hakkinda";
+type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "hakkinda";
 
 export function Settings({ win }: { win: WindowState }) {
   const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
@@ -25,6 +28,8 @@ export function Settings({ win }: { win: WindowState }) {
   const [requestingStorage, setRequestingStorage] = useState(false);
   const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null);
   const fs = useOS((s) => s.fs);
+  const customApps = useCustom((s) => s.apps);
+  const setShortcut = useCustom((s) => s.setShortcut);
   const diskStatus = useOS((s) => s.diskStatus);
   const usage = diskUsage(fs);
   let storedSize = 0;
@@ -91,6 +96,7 @@ export function Settings({ win }: { win: WindowState }) {
           onChange={setTab}
           options={[
             { value: "ai", label: "yapay zeka" },
+            { value: "uygulamalar", label: "uygulamalar" },
             { value: "gorunum", label: "görünüm" },
             { value: "kullanici", label: "kullanıcı" },
             { value: "depo", label: "depolama" },
@@ -264,6 +270,57 @@ export function Settings({ win }: { win: WindowState }) {
                 >
                   Sistemi sıfırla
                 </Btn>
+              </div>
+            </Panel>
+          </>
+        )}
+
+        {tab === "uygulamalar" && (
+          <>
+            <Panel title="Uygulama kur (.bapp)">
+              <p className="mb-3 text-[12px] leading-snug text-white/50">
+                Windows'taki kurulum dosyası gibi: bir <b className="text-white/75">.bapp</b> paketi indir, aç ve kısayolu masaüstüne düşsün.
+                Paketler yalnızca kendi HTML'ini çalıştırır; harici betik, iframe ve ağ erişimi kabul edilmez.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Btn variant="primary" onClick={() => pickPackageFile()}>⬇ Paket dosyası seç ve kur</Btn>
+                <Btn onClick={() => pickPackageFile()}>📂 .bapp aç</Btn>
+                <Btn onClick={() => {
+                  const demo = createPackage({
+                    id: "ornek-not-defteri",
+                    name: "Örnek Not Defteri",
+                    icon: "📝",
+                    desc: "Kurulumu denemek için üretilmiş örnek BabelOS uygulaması.",
+                    html: `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Örnek Not Defteri</title><style>body{font-family:system-ui,sans-serif;background:#0c1020;color:#e8ebf7;padding:20px}textarea{width:100%;height:60vh;background:#0008;color:inherit;border:1px solid #ffffff22;border-radius:12px;padding:12px;font:inherit}</style></head><body><h1>📝 Not Defteri</h1><p>Yazdıkların bu uygulamanın kendi alanında saklanır.</p><textarea id="n" placeholder="Bir şeyler yaz..."></textarea><script>const n=document.getElementById("n");n.value=localStorage.getItem("demo.note")||"";n.oninput=()=>localStorage.setItem("demo.note",n.value);</script></body></html>`,
+                    shortcut: true,
+                    provider: "BabelOS örnek paketi",
+                  });
+                  if (demo.ok && demo.app) downloadPackage(demo.app);
+                  else notify("Örnek paket üretilemedi", demo.error?.message ?? "", "err");
+                }}>🧪 Örnek paket indir</Btn>
+              </div>
+            </Panel>
+
+            <Panel title={`Kurulu uygulamalar · ${customApps.length}`}>
+              {!customApps.length && <div className="text-[12px] text-white/40">Henüz kurulu uygulama yok. Fabrika'dan üret ya da bir .bapp paketi kur.</div>}
+              <div className="space-y-2">
+                {customApps.map((app) => (
+                  <div key={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                    <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{app.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
+                      <div className="truncate text-[10.5px] text-white/40">
+                        {app.source === "package" ? "paket" : "fabrika"} · {app.provider} · /apps/{app.id}.html
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-1.5 text-[11px] text-white/55">
+                      <input type="checkbox" checked={app.shortcut !== false} onChange={(e) => setShortcut(app.id, e.target.checked)} />
+                      masaüstü kısayolu
+                    </label>
+                    <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(`custom:${app.id}`)}>Aç</Btn>
+                    <Btn size="sm" variant="danger" onClick={() => { if (confirm(`${app.name} kaldırılsın mı?`)) uninstallPackage(app.id); }}>Kaldır</Btn>
+                  </div>
+                ))}
               </div>
             </Panel>
           </>

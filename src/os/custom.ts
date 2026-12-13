@@ -8,12 +8,17 @@ export interface CustomApp {
   desc: string;
   createdAt: number;
   provider: string;
+  /** Masaüstünde kısayol gösterilsin mi? (paketlerden kurulanlarda kullanılır) */
+  shortcut?: boolean;
+  /** Uygulamanın kaynağı: Fabrika üretimi mi, .bapp paketi mi? */
+  source?: "forge" | "package";
 }
 
 interface CustomState {
   apps: CustomApp[];
   install: (app: CustomApp) => void;
   uninstall: (id: string) => void;
+  setShortcut: (id: string, shortcut: boolean) => void;
 }
 
 const KEY = "babelos.customapps.v1";
@@ -37,6 +42,11 @@ export const useCustom = create<CustomState>((set, get) => ({
   },
   uninstall: (id) => {
     const apps = get().apps.filter((a) => a.id !== id);
+    localStorage.setItem(KEY, JSON.stringify(apps));
+    set({ apps });
+  },
+  setShortcut: (id, shortcut) => {
+    const apps = get().apps.map((a) => (a.id === id ? { ...a, shortcut } : a));
     localStorage.setItem(KEY, JSON.stringify(apps));
     set({ apps });
   },

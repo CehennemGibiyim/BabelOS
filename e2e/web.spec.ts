@@ -577,3 +577,51 @@ test("desktop no longer offers or creates machine ambience", async ({ page }) =>
   await page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" }).click();
   expect(await page.evaluate(() => (window as unknown as { ambienceContexts: number }).ambienceContexts)).toBe(0);
 });
+
+test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator(".desktop")).toBeVisible();
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "uygulamalar" }).click();
+  const pkg = {
+    format: "babelos.app", version: 1, id: "saha-araci", name: "Saha Aracı", icon: "🛠",
+    desc: "E2E kurulum testi", shortcut: true, provider: "test",
+    html: '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Saha Aracı</title></head><body><h1 id="k">Saha aracı çalışıyor</h1></body></html>',
+  };
+  // Install through the same file picker a user uses.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "saha-araci.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(page.getByText("Saha Aracı kuruldu")).toBeVisible();
+  await expect(page.getByText("/apps/saha-araci.html")).toBeVisible();
+
+  // The shortcut appears on the desktop and launching it runs the packaged app.
+  const shortcut = page.locator(".desktop-shortcut", { hasText: "Saha Aracı" });
+  await expect(shortcut).toBeVisible();
+  await shortcut.dblclick();
+  const frame = page.frameLocator('iframe[title="Saha Aracı"]');
+  await expect(frame.locator("#k")).toHaveText("Saha aracı çalışıyor");
+
+  // Persisted installs survive a reload; uninstalling removes the shortcut.
+  await page.reload();
+  await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toBeVisible();
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "uygulamalar" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Kaldır" }).first().click();
+  await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toHaveCount(0);
+});
+
+test("an invalid package is rejected with a readable reason and installs nothing", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "uygulamalar" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({
+    name: "bozuk.bapp", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ format: "babelos.app", version: 1, id: "x", name: "X", html: '<script src="https://evil.example/x.js"></script>' })),
+  });
+  await expect(page.getByText("Paket kurulamadı")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("babelos.customapps.v1"))).toBe(null);
+});

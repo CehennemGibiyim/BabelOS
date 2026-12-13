@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
+import { installFromDiskPath } from "../os/packages";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
@@ -36,7 +37,7 @@ export function Files({ win }: { win: WindowState }) {
   const icon = (n: { type: string; name: string }) => {
     if (n.type === "dir") return "▸";
     const e = n.name.split(".").pop() ?? "";
-    return ["md", "txt"].includes(e) ? "📄" : e === "js" ? "🟨" : e === "html" ? "🌐" : e === "json" ? "🧾" : e === "svg" ? "🖼" : "·";
+    return ["md", "txt"].includes(e) ? "📄" : e === "js" ? "🟨" : e === "html" ? "🌐" : e === "json" ? "🧾" : e === "bapp" ? "📦" : e === "svg" ? "🖼" : "·";
   };
 
   const openNode = (n: { name: string; type: string }, keyboard = false) => {
@@ -48,6 +49,11 @@ export function Files({ win }: { win: WindowState }) {
       return;
     }
     const ext = path.split(".").pop()?.toLowerCase();
+    if (ext === "bapp") {
+      const { result } = installFromDiskPath(path);
+      if (!result.ok) notify("Paket kurulamadı", result.error?.message ?? "Geçersiz paket.", "err");
+      return;
+    }
     if (ext === "html" || ext === "js") runFile(path);
     else openApp("code", { path });
   };
