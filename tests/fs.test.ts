@@ -30,3 +30,27 @@ test("storage failure is reported and reset preserves previous persistent data",
     assert.equal(stored, "previous");
   } finally { Object.defineProperty(globalThis, "localStorage", { configurable: true, value: old }); }
 });
+
+test("stale disk sessions reject writes rather than overwriting a newer snapshot", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  let raw: string | null = null;
+  const storage = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; } };
+  const first = createDiskSession(storage);
+  const second = createDiskSession(storage);
+  const diskA = dir("/", { a: file("a", "A") });
+  const diskB = dir("/", { b: file("b", "B") });
+  assert.equal(first.save(diskA), "ok");
+  assert.equal(second.changed(), true);
+  assert.equal(second.save(diskB), "conflict");
+  assert.equal(raw, JSON.stringify(diskA));
+  const reloaded = createDiskSession(storage);
+  assert.equal(reloaded.save(diskB), "ok");
+});
+
+test("unavailable storage cannot be mistaken for an empty disk", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  let wrote = false;
+  const session = createDiskSession({ getItem: () => { throw new Error("blocked"); }, setItem: () => { wrote = true; } });
+  assert.equal(session.save(seedDisk()), "unavailable");
+  assert.equal(wrote, false);
+});

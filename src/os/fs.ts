@@ -1,6 +1,7 @@
 import type { FSNode } from "./types";
 
-const KEY = "babelos.fs.v1";
+export const DISK_KEY = "babelos.fs.v1";
+const KEY = DISK_KEY;
 
 export function dir(name: string, children: Record<string, FSNode> = {}): FSNode {
   return { name, type: "dir", children, modified: Date.now() };
@@ -118,6 +119,29 @@ export function saveDisk(root: FSNode): boolean {
   } catch {
     return false;
   }
+}
+
+/** Detect stale snapshots before writes. localStorage has no atomic CAS: truly
+ * simultaneous writes from different processes can still race. */
+export function createDiskSession(storage: Pick<Storage, "getItem" | "setItem">) {
+  let snapshot: string | null | undefined;
+  try { snapshot = storage.getItem(KEY); } catch { snapshot = undefined; }
+  return {
+    changed(): boolean {
+      if (snapshot === undefined) return false;
+      try { return storage.getItem(KEY) !== snapshot; } catch { return false; }
+    },
+    save(root: FSNode): "ok" | "conflict" | "unavailable" {
+      if (snapshot === undefined) return "unavailable";
+      try {
+        if (storage.getItem(KEY) !== snapshot) return "conflict";
+        const next = JSON.stringify(root);
+        storage.setItem(KEY, next);
+        snapshot = next;
+        return "ok";
+      } catch { return "unavailable"; }
+    },
+  };
 }
 
 export function resetDisk(): FSNode | null {

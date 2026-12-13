@@ -23,8 +23,8 @@ BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüst�
 
 ## Sıralı çalışma planı
 
-1. **Web temeli:** Pages dağıtımı, temiz kurulum, TypeScript ve üretim derlemesini CI'da doğrula; Chrome/Edge, Firefox ve Safari'de masaüstü/mobil duman testleri ekle. Pages'in GitHub Actions kaynağı depo ayarlarından ayrıca etkinleştirilmeli.
-2. **Güvenlik ve veri:** iframe mesajlarının kaynağını doğrula, CSP ve kaynak tüketimi sınırlarını incele; dışa aktarma/geri yükleme ve depolama kotasını test et. Tarayıcı izolasyonu güvenilmeyen kod için tam güvenlik garantisi değildir.
+1. **Web temeli:** Pages, temiz kurulum, TypeScript ve üretim derlemesi çalışıyor. Chromium, Firefox ve WebKit masaüstü duman testleri CI’da var; gerçek mobil cihazlar ve markalı tarayıcılar ayrıca test edilmeli.
+2. **Güvenlik ve veri:** iframe mesaj kaynağı, çıktı sınırı, disk yedekleme/geri yükleme ve kota ile eski sekme çakışmaları için temel kontroller var. CSP, gerçek eşzamanlı yazmalar ve daha kapsamlı güvenlik testleri açık. Sekme çakışması denetimi atomik kilit değildir; tarayıcı izolasyonu tam güvenlik garantisi değildir.
 3. **Erişilebilirlik ve kalite:** klavye, ekran okuyucu, hareket tercihi, dil kapsamı ve mobil pencere yönetimi için otomatik ve elle test matrisi kur.
 4. **Platform entegrasyonları:** destek matrisi ve izin modelini belirle; dosya erişimi ve çevrimdışı yetenekleri tarayıcı bazında kademeli ekle. Yerel köprü veya uzak oturum için ayrı tasarım ve güvenlik incelemesi yap.
 5. **Deneysel ISO:** sanal makinede tekrarlanabilir derleme, canlı açılış ve kurulum/kurtarma testleri; veri silen kurulum betiğini gerçek donanımda kullanmadan önce bağımsız doğrulama.

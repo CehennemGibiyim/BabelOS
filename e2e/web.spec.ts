@@ -141,3 +141,26 @@ test("new high-detail engines use animated machine rings and the BabelOS mark", 
   await page.waitForTimeout(250);
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(paused);
 });
+
+test("a stale tab cannot overwrite disk changes from another tab", async ({ page, context }) => {
+  await page.goto("./");
+  const other = await context.newPage();
+  await other.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "depolama" }).click();
+  const backup = { name: "/", type: "dir", modified: 1, children: { first: { name: "first", type: "file", content: "koru", modified: 1 } } };
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByLabel("Yedeği geri yükle").setInputFiles({ name: "one.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.getByText("Yedek geri yüklendi")).toBeVisible();
+  await expect(other.getByRole("alert").filter({ hasText: "Disk başka bir sekmede değişti" })).toBeVisible();
+  await other.locator('.dock-button[data-app="settings"]').click();
+  await other.getByRole("button", { name: "depolama" }).click();
+  other.once("dialog", dialog => dialog.accept());
+  const otherBackup = { name: "/", type: "dir", modified: 1, children: {} };
+  await other.getByLabel("Yedeği geri yükle").setInputFiles({ name: "two.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(otherBackup)) });
+  await expect(other.getByText("Disk başka sekmede değişti", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.first.content)).toBe("koru");
+  await other.reload();
+  await expect(other.locator(".disk-conflict")).toHaveCount(0);
+  await other.close();
+});

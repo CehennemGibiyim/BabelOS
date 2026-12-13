@@ -9,7 +9,7 @@ const customApps = () => {
     return [];
   }
 };
-import { loadDisk, saveDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, resetDisk, getNode } from "./fs";
+import { loadDisk, createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode } from "./fs";
 import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
 interface LogEntry {
@@ -27,6 +27,7 @@ interface OSState {
   notifications: Notification[];
   log: LogEntry[];
   fs: FSNode;
+  diskConflict: boolean;
   settings: Settings;
   nextPid: number;
   topZ: number;
@@ -53,6 +54,7 @@ interface OSState {
   deletePath: (path: string) => boolean;
   renamePath: (path: string, name: string) => boolean;
   setFs: (root: FSNode) => boolean;
+  checkExternalDisk: () => void;
   patchSettings: (p: Partial<Settings>) => void;
   patchAI: (p: Partial<AISettings>) => void;
   setSpotlight: (v: boolean) => void;
@@ -125,6 +127,12 @@ function loadSettings(): Settings {
 }
 
 let cascade = 0;
+// Access to localStorage itself can throw in restricted browser contexts.
+const diskSession = createDiskSession({
+  getItem: key => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+});
+
 
 export const useOS = create<OSState>((set, get) => ({
   phase: location.hash === "#boot" ? "bios" : "desktop",
@@ -135,6 +143,7 @@ export const useOS = create<OSState>((set, get) => ({
   notifications: [],
   log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
   fs: loadDisk(),
+  diskConflict: false,
   settings: loadSettings(),
   nextPid: 100,
   topZ: 10,
@@ -239,8 +248,10 @@ export const useOS = create<OSState>((set, get) => ({
   writePath: (path, content) => {
     const res = writeFile(get().fs, path, content);
     if (res.ok) {
-      if (!saveDisk(res.root)) {
-        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      const result = diskSession.save(res.root);
+      if (result !== "ok") {
+        if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
       set({ fs: res.root });
@@ -254,8 +265,10 @@ export const useOS = create<OSState>((set, get) => ({
   makeDir: (path) => {
     const res = mkdir(get().fs, path);
     if (res.ok) {
-      if (!saveDisk(res.root)) {
-        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      const result = diskSession.save(res.root);
+      if (result !== "ok") {
+        if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
       set({ fs: res.root });
@@ -269,8 +282,10 @@ export const useOS = create<OSState>((set, get) => ({
   deletePath: (path) => {
     const res = fsRemove(get().fs, path);
     if (res.ok) {
-      if (!saveDisk(res.root)) {
-        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      const result = diskSession.save(res.root);
+      if (result !== "ok") {
+        if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
       set({ fs: res.root });
@@ -283,8 +298,10 @@ export const useOS = create<OSState>((set, get) => ({
   renamePath: (path, name) => {
     const res = fsRename(get().fs, path, name);
     if (res.ok) {
-      if (!saveDisk(res.root)) {
-        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      const result = diskSession.save(res.root);
+      if (result !== "ok") {
+        if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
       set({ fs: res.root });
@@ -295,12 +312,17 @@ export const useOS = create<OSState>((set, get) => ({
   },
 
   setFs: (root) => {
-    if (!saveDisk(root)) {
-      get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; mevcut disk korunuyor.", "⚠", "err");
+    const result = diskSession.save(root);
+    if (result !== "ok") {
+      if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+      else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; mevcut disk korunuyor.", "⚠", "err");
       return false;
     }
     set({ fs: root });
     return true;
+  },
+  checkExternalDisk: () => {
+    if (diskSession.changed()) set({ diskConflict: true });
   },
 
   patchSettings: (p) =>
@@ -324,9 +346,11 @@ export const useOS = create<OSState>((set, get) => ({
   clearAI: () => set({ aiHistory: [] }),
 
   hardReset: () => {
-    const root = resetDisk();
-    if (!root) {
-      get().notify("Sıfırlama başarısız", "Disk kaydedilemedi; mevcut dosyalar korunuyor.", "⚠", "err");
+    const root = seedDisk();
+    const result = diskSession.save(root);
+    if (result !== "ok") {
+      if (result === "conflict") set({ diskConflict: true });
+      get().notify("Sıfırlama başarısız", result === "conflict" ? "Disk başka sekmede değişti; yenilemeden sıfırlanamaz." : "Disk kaydedilemedi; mevcut dosyalar korunuyor.", "⚠", "err");
       return;
     }
     try { localStorage.removeItem(SETTINGS_KEY); } catch { /* tarayıcı depolaması engellenmiş */ }

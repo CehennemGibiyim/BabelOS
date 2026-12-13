@@ -125,6 +125,7 @@ function Notices() {
 export function Desktop() {
   const windows = useOS(s => s.windows);
   const settings = useOS(s => s.settings);
+  const diskConflict = useOS(s => s.diskConflict);
   const launcher = useOS(s => s.launcher);
   const spotlight = useOS(s => s.spotlight);
   const [immersive, setImmersive] = useState(false);
@@ -187,6 +188,12 @@ export function Desktop() {
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
         <MenuBar />
+        {diskConflict && <div className="disk-conflict" role="alert">
+          <span><strong>Disk başka bir sekmede değişti.</strong> Bu sekmeden kaydetmeden önce açık düzenlemelerinizi başka yere kopyalayın ve sayfayı yenileyin.</span>
+          <button type="button" onClick={() => {
+            if (window.confirm("Sayfa yenilenecek; kaydedilmemiş düzenlemeler kaybolabilir. Devam edilsin mi?")) window.location.reload();
+          }}>Yenile</button>
+        </div>}
         {settings.showClock && <Clock />}
         {settings.showIcons && <DesktopIcons />}
         <div className="desktop-windows">
