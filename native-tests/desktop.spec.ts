@@ -35,6 +35,10 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       return guest.executeJavaScript('({title: document.querySelector("h1")?.textContent, node: typeof require, bridge: typeof window.babelNative})');
     }, url);
     expect(result).toEqual({ title: 'Native guest works', node: 'undefined', bridge: 'undefined' });
+    await expect.poll(async () => app.evaluate(async ({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected);
+      return guest ? await guest.executeJavaScript('document.readyState') : '';
+    }, url)).toBe('complete');
     await app.evaluate(async ({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
       await guest.executeJavaScript('document.querySelector("a").click()');
