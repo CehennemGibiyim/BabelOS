@@ -25,7 +25,7 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     await page.locator('.dock-button[data-app="browser"]').click();
     await page.getByRole('textbox', { name: 'Web adresi' }).fill(url);
     await page.getByRole('button', { name: 'Git', exact: true }).click();
-    await expect(page.locator('webview[title="babel-web-native"]')).toHaveAttribute('src', url);
+    await expect(page.locator('webview[title="babel-web-native"]')).toBeVisible();
     await expect.poll(async () => app.evaluate(({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected);
       return guest?.getURL() ?? '';
