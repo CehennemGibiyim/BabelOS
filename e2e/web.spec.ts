@@ -582,7 +582,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await page.goto("./");
   await expect(page.locator(".desktop")).toBeVisible();
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "uygulamalar" }).click();
+  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
   const pkg = {
     format: "babelos.app", version: 1, id: "saha-araci", name: "Saha Aracı", icon: "🛠",
     desc: "E2E kurulum testi", shortcut: true, provider: "test",
@@ -606,7 +606,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await page.reload();
   await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toBeVisible();
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "uygulamalar" }).click();
+  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Kaldır" }).first().click();
   await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toHaveCount(0);
@@ -615,7 +615,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
 test("an invalid package is rejected with a readable reason and installs nothing", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "uygulamalar" }).click();
+  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({
