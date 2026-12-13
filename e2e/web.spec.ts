@@ -400,3 +400,57 @@ test("failed image save preserves preview and does not claim success", async ({ 
   await expect(page.getByRole("img", { name: "üretilen görsel" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "sanal diske kaydedilmedi" })).toBeVisible();
 });
+
+test("saved SVG previews as a sandboxed image and downloads without changing bytes", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="image"]').click();
+  await page.getByRole("button", { name: "✦ Üret" }).click();
+  await page.getByRole("button", { name: "💾 Sanal diske kaydet" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "sanal diske kaydedildi:" })).toBeVisible();
+  const content = await page.evaluate(() => {
+    const children = JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.home.children.babel.children.Gorseller.children;
+    const name = Object.keys(children)[0];
+    return { name, svg: children[name].content as string };
+  });
+  await page.locator('.dock-button[data-app="files"]').click();
+  const files = page.getByRole("dialog", { name: "Dosyalar" });
+  await files.getByRole("button", { name: "Görseller" }).click();
+  const row = files.locator(".group").filter({ hasText: content.name });
+  await row.getByText(content.name).click();
+  const frame = files.locator('iframe[title$="SVG önizlemesi"]');
+  await expect(frame).toHaveAttribute("sandbox", "");
+  const image = frame.contentFrame().getByRole("img", { name: "SVG görsel önizlemesi" });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
+  const wait = page.waitForEvent("download");
+  await row.getByRole("button", { name: "İndir" }).click();
+  const download = await wait;
+  expect(download.suggestedFilename()).toBe(content.name);
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).toString()).toBe(content.svg);
+});
+
+test("untrusted SVG preview does not execute script or fetch external images", async ({ page }) => {
+  const malicious = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><script>parent.parent.postMessage('svg-ran','*')</script><image href="https://svg-preview-check.invalid/track" width="20" height="20"/><rect width="100" height="100" fill="blue"/></svg>`;
+  let requested = false;
+  await page.route("https://svg-preview-check.invalid/**", route => { requested = true; return route.abort(); });
+  await page.addInitScript(svg => {
+    const root = { name: "/", type: "dir", modified: 1, children: { "bad.svg": { name: "bad.svg", type: "file", modified: 1, content: svg } } };
+    localStorage.setItem("babelos.fs.v1", JSON.stringify(root));
+    (window as unknown as { svgRan: boolean }).svgRan = false;
+    window.addEventListener("message", e => { if (e.data === "svg-ran") (window as unknown as { svgRan: boolean }).svgRan = true; });
+  }, malicious);
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="files"]').click();
+  const files = page.getByRole("dialog", { name: "Dosyalar" });
+  await files.getByRole("button", { name: "vfs://" }).click();
+  await files.getByText("bad.svg").first().click();
+  const frame = files.locator('iframe[title$="SVG önizlemesi"]');
+  await expect(frame).toHaveAttribute("sandbox", "");
+  const image = frame.contentFrame().getByRole("img", { name: "SVG görsel önizlemesi" });
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(100);
+  expect(requested).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as { svgRan: boolean }).svgRan)).toBe(false);
+});

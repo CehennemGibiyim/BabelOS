@@ -70,3 +70,7 @@ Yazar ve terminal başarısız disk yazmasını başarı olarak bildirmez; Yazar
 ## Yerel görselin sanal diske kaydı
 
 Görüntü Stüdyosu, Nucleus'un deterministik SVG çıktısını kullanıcı isterse `/home/babel/Gorseller` altına gerçek SVG metni olarak kaydeder; farklı adlarla önceki dosyalar korunur. Başarısız kayıt başarı gibi gösterilmez ve önizleme açık kalır. Bulut sağlayıcısı görsellerinin sanal diske kaydı uygulanmamıştır; mevcut indirme davranışı tarayıcı ve sağlayıcıya bağlıdır. Sanal disk tarayıcı verisidir; harici yedek gereklidir ve sekmeler arası denetim atomik değildir.
+
+## Dosyalar'da SVG önizleme
+
+Seçilen SVG, komut çalıştırma izni olmayan sandbox iframe içindeki resim öğesinde önizlenir; dış kaynaklara izin vermeyen bir içerik politikası uygulanır. Bu sınır genel amaçlı SVG temizleyicisi veya bağımsız güvenlik denetimi değildir. İndirilen dosyanın içeriği değiştirilmez: güvenilmeyen SVG başka bir uygulamada açıldığında aktif içerik içerebilir. Dosya indirmesi ve saklama kullanıcı tarayıcısının davranışına bağlıdır.
