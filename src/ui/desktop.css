@@ -643,3 +643,5 @@
   box-shadow: 0 8px 30px #0008;
 }
 .disk-conflict button { flex: none; padding: 7px 10px; border-radius: 8px; background: #ffcf7140; font-weight: 700; }
+
+@media (hover: none) { .file-actions { opacity: 1; } }

@@ -13,6 +13,15 @@ export function Files({ win }: { win: WindowState }) {
   const usage = useMemo(() => diskUsage(fs), [fs]);
   const items = listDir(fs, cwd);
   const selNode = sel ? getNode(fs, sel) : null;
+  const isSvg = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".svg");
+  let svgPreview: string | null = null;
+  if (isSvg && selNode?.content) {
+    try {
+      const encoded = encodeURIComponent(selNode.content);
+      // Untrusted markup stays inside an image in a sandboxed, restrictive frame.
+      svgPreview = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%;background:#080b13}body{display:grid;place-items:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body><img alt="SVG görsel önizlemesi" src="data:image/svg+xml;charset=utf-8,${encoded}"></body></html>`;
+    } catch { /* Invalid Unicode cannot be encoded as an image URI. */ }
+  }
 
   const crumbs = normalize(cwd)
     .split("/")
@@ -40,7 +49,8 @@ export function Files({ win }: { win: WindowState }) {
   const download = (path: string) => {
     const node = getNode(fs, path);
     if (!node || node.type !== "file") return;
-    const blob = new Blob([node.content ?? ""], { type: "text/plain;charset=utf-8" });
+    const mime = node.name.toLowerCase().endsWith(".svg") ? "image/svg+xml;charset=utf-8" : "text/plain;charset=utf-8";
+    const blob = new Blob([node.content ?? ""], { type: mime });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = node.name;
@@ -153,7 +163,7 @@ export function Files({ win }: { win: WindowState }) {
                 <span className="min-w-0 flex-1 truncate text-white/85">{n.name}</span>
                 <span className="shrink-0 text-[11px] text-white/30">{n.type === "dir" ? "<dizin>" : formatBytes((n.content ?? "").length)}</span>
                 <span className="hidden shrink-0 text-[10.5px] text-white/25 sm:block">{new Date(n.modified).toLocaleDateString("tr-TR")}</span>
-                <div className="flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100">
+                <div className="file-actions flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                   <button onClick={(e) => { e.stopPropagation(); openNode(n as never); }} title="Aç" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-violet-500/40">
                     ⤢
                   </button>
@@ -197,7 +207,12 @@ export function Files({ win }: { win: WindowState }) {
                 </Btn>
               </div>
             </div>
-            <pre className="max-h-32 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300">{(selNode.content ?? "").slice(0, 1200) || "(boş dosya)"}</pre>
+            {isSvg && svgPreview ? (
+              <div>
+                <iframe title={`${selNode.name} SVG önizlemesi`} sandbox="" srcDoc={svgPreview} className="h-32 w-full rounded-lg border border-white/10 bg-black/50" />
+                <p className="mt-1 text-[10.5px] text-white/50">SVG yalıtılmış resim olarak önizlenir. İndirilen SVG dosyaları başka programlarda aktif içerik barındırabilir.</p>
+              </div>
+            ) : <pre className="max-h-32 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300">{(selNode.content ?? "").slice(0, 1200) || "(boş dosya)"}</pre>}
           </div>
         )}
       </div>
