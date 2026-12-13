@@ -73,6 +73,18 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
 
+## Deneysel yerel masaüstü
+
+Babel Web'in siteleri BabelOS penceresinde gerçek bir web görünümü olarak açması için geliştirme amaçlı yerel kabuk eklenmektedir. GitHub Pages bu yerel özelliği çalıştıramaz. Kaynaktan çalıştırmak için Node.js 26 ve grafik masaüstü olan Windows, macOS veya Linux ortamında:
+
+```bash
+npm ci
+npx install-electron --no
+npm run desktop
+```
+
+Bu deneysel kabuk bir kurulum paketi veya gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde indirmeler, site izinleri ve açılır pencereler kapalıdır. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; adres çubuğu sayfa içi bağlantılarla henüz eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
+
 ## Babel Web ile adres açma
 
 Babel Web'e HTTP veya HTTPS adresi yazıp **Git** ile gömülü görünümü deneyebilirsiniz. Pek çok site güvenlik politikası nedeniyle iframe içinde gösterilmeyi veya oturum açmayı engeller; statik GitHub Pages bu kısıtlamaları kaldıramaz. **Normal tarayıcıda aç** yazılan adresi doğrudan yeni sekmede açar. Gömülü sayfada takip edilen bağlantılar adres çubuğuyla eşitlenmeyebilir; tam bir tarayıcı uygulaması veya güvenilir gezinme geçmişi değildir. HTTP sayfaları HTTPS ortamında ayrıca engellenebilir.
