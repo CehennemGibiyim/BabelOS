@@ -84,3 +84,5 @@
   filter: drop-shadow(0 0 10px #88caff);
 }
 .brand-core img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Keep the actual logo visible without obscuring the planetary core. */
+.brand-core.planet-mark { top: 78%; width: 4.2%; opacity: .85; }

@@ -5,6 +5,9 @@ import hypercore from "../assets/hypercore.jpg";
 import horizon2027 from "../assets/scene-horizon.jpg";
 import constellation2027 from "../assets/scene-constellation.jpg";
 import gateway2027 from "../assets/scene-gateway.jpg";
+import aetherPlanet from "../assets/planet-aether.jpg";
+import nexusPlanet from "../assets/planet-nexus.jpg";
+import singularityPlanet from "../assets/planet-singularity.jpg";
 import wallNight from "../assets/wallpaper-night.jpg";
 import wallEmber from "../assets/wallpaper-ember.jpg";
 
@@ -30,7 +33,10 @@ export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === 
 /** Değer "url(" ile başlıyorsa görsel, değilse CSS gradyanıdır. */
 export const ENGINES = { machine, hypercore };
 export type EngineId = keyof typeof ENGINES;
-export const BRAND_SCENES = { horizon2027, constellation2027, gateway2027 };
+export const PLANET_SCENES = { aetherPlanet, nexusPlanet, singularityPlanet };
+export type PlanetSceneId = keyof typeof PLANET_SCENES;
+export function isPlanetScene(key: string): key is PlanetSceneId { return Object.prototype.hasOwnProperty.call(PLANET_SCENES, key); }
+export const BRAND_SCENES = { horizon2027, constellation2027, gateway2027, ...PLANET_SCENES };
 export type BrandSceneId = keyof typeof BRAND_SCENES;
 export const LIVE_SCENES = { ...ENGINES, ...BRAND_SCENES };
 export type LiveSceneId = keyof typeof LIVE_SCENES;
@@ -41,6 +47,9 @@ export function isEngine(key: string): key is LiveSceneId {
 }
 
 export const WALLPAPERS: Record<string, string> = {
+  aetherPlanet: `url(${aetherPlanet})`,
+  nexusPlanet: `url(${nexusPlanet})`,
+  singularityPlanet: `url(${singularityPlanet})`,
   horizon2027: `url(${horizon2027})`,
   constellation2027: `url(${constellation2027})`,
   gateway2027: `url(${gateway2027})`,

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { chatOnce, generateImage, providerLabel } from "../os/ai";
-import { LIVE_SCENES, isBrandScene, type LiveSceneId } from "../os/appmeta";
+import { LIVE_SCENES, isBrandScene, isPlanetScene, type LiveSceneId } from "../os/appmeta";
 import { getNode } from "../os/fs";
 import { useOS } from "../os/store";
 import { runJS } from "../os/sandbox";
 import { useCustom } from "../os/custom";
 import { brandRenderer } from "../ui/brandScenes";
+import { planetRenderer } from "../ui/planetScenes";
 import { machineRenderer } from "../ui/machine";
 import { Btn, Panel } from "../ui/kit";
 
@@ -46,7 +47,7 @@ export function Verify() {
             image.onerror = () => reject(new Error(`${id}: görsel yüklenemedi.`));
             image.src = LIVE_SCENES[id];
           });
-          const draw = isBrandScene(id) ? brandRenderer(canvas, image, id) : machineRenderer(canvas, image, id);
+          const draw = isPlanetScene(id) ? planetRenderer(canvas, image, id) : isBrandScene(id) ? brandRenderer(canvas, image, id) : machineRenderer(canvas, image, id);
           draw(0, Infinity);
           const before = sample();
           draw(1, Infinity);
@@ -57,7 +58,7 @@ export function Verify() {
           }
           if (changed < (isBrandScene(id) ? 10 : 300)) throw new Error(`${id}: hareket algılanmadı.`);
         }
-        return "Beş canlı sahnede piksel değişimi doğrulandı.";
+        return `${Object.keys(LIVE_SCENES).length} canlı sahnede piksel değişimi doğrulandı.`;
       },
     },
     {
