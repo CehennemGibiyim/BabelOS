@@ -26,7 +26,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx install-electron --no
-      - run: npm run ${{ matrix.command }}
+      - name: Build installer
+        shell: bash
+        run: |
+          npm run ${{ matrix.command }} > package.log 2>&1 || {
+            tail -n 30 package.log
+            message=$(grep -E '⨯|Error|error|ERR_' package.log | tail -n 1 | tr -d '\r' | cut -c1-500)
+            echo "::error::Packaging failed: $message"
+            exit 1
+          }
+          tail -n 30 package.log
         env:
           # These are experimental unsigned artifacts, not a published release.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
