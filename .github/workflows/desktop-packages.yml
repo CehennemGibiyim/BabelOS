@@ -42,7 +42,14 @@ jobs:
       - if: runner.os == 'Linux'
         run: npx playwright install-deps chromium
       - if: runner.os == 'Linux'
-        run: xvfb-run -a npm run test:desktop
+        shell: bash
+        run: |
+          xvfb-run -a npm run test:desktop > desktop-test.log 2>&1 || {
+            cat desktop-test.log
+            python3 -c "from pathlib import Path; s=Path('desktop-test.log').read_text(errors='replace')[-9000:]; print('::error::' + s.replace('%', '%25').replace(chr(13), '%0D').replace(chr(10), '%0A'))"
+            exit 1
+          }
+          cat desktop-test.log
         env:
           BABEL_PACKAGED_EXECUTABLE: ${{ github.workspace }}/release/linux-unpacked/babelos-desktop
       - name: Install and smoke-test Windows package
