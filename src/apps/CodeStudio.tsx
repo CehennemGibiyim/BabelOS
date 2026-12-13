@@ -147,16 +147,19 @@ export function CodeStudio({ win }: { win: WindowState }) {
         )}
 
         {tab === "önizleme" && (
+          <div className="flex h-full flex-col">
+          <p className="shrink-0 border-b border-white/10 px-3 py-1 text-xs text-white/60">HTML önizlemesi dış kaynakları ve ağ isteklerini kısıtlar; tam güvenlik sağlamaz. Sayfa içi yönlendirme ve sonsuz döngü hâlâ risklidir.</p>
           <iframe
             key={code}
             title="önizleme"
             sandbox="allow-scripts allow-modals"
-            className="h-full w-full bg-white/[0.02]"
+            className="min-h-0 w-full flex-1 bg-white/[0.02]"
             srcDoc={isHTML ? previewHTML(code) : undefined}
             ref={(el) => {
               if (!isHTML && el) el.srcdoc = previewHTML(`<pre id="x">${code}</pre>`);
             }}
           />
+          </div>
         )}
 
         {tab === "çıktı" && (

@@ -454,3 +454,19 @@ test("untrusted SVG preview does not execute script or fetch external images", a
   expect(requested).toBe(false);
   expect(await page.evaluate(() => (window as unknown as { svgRan: boolean }).svgRan)).toBe(false);
 });
+
+test("HTML preview blocks external subresources while inline interactions work", async ({ page }) => {
+  let requests = 0;
+  await page.route("https://preview-test.invalid/**", route => { requests++; return route.abort(); });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="code"]').click();
+  await page.getByRole("textbox", { name: "Dosya yolu" }).fill("/home/babel/Projeler/preview.html");
+  await page.getByRole("textbox", { name: "Kod düzenleyici" }).fill(`<!doctype html><script>fetch('https://preview-test.invalid/fetch').catch(()=>{});</script><html><head><link rel="stylesheet" href="https://preview-test.invalid/style.css"></head><body><img src="https://preview-test.invalid/image.png"><button onclick="this.textContent='Çalıştı'">Dene</button></body></html>`);
+  await page.getByRole("button", { name: "▶ Çalıştır" }).click();
+  const frame = page.frameLocator('iframe[title="önizleme"]');
+  await frame.getByRole("button", { name: "Dene" }).click();
+  await expect(frame.getByRole("button", { name: "Çalıştı" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(requests).toBe(0);
+  await expect(page.getByText(/HTML önizlemesi dış kaynakları/)).toBeVisible();
+});

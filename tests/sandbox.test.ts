@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runJS } from "../src/os/sandbox";
+import { previewHTML, runJS } from "../src/os/sandbox";
 
 test("sandbox accepts messages only from its own frame and limits output", async () => {
   const originalWindow = globalThis.window;
@@ -52,4 +52,14 @@ test("sandbox completes normally for its own frame", async () => {
     assert.equal(res.ok, true);
     assert.equal(res.output[0].text, "2");
   } finally { Object.assign(globalThis, { window: originalWindow, document: originalDocument }); }
+});
+
+
+test("HTML preview policy precedes user scripts even before a head tag", () => {
+  const doc = previewHTML(`<!DOCTYPE html><script>fetch('https://example.invalid')</script><head><title>Example</title></head>`);
+  assert.ok(doc.indexOf("Content-Security-Policy") < doc.indexOf("fetch('https://example.invalid')"));
+  assert.match(doc, /connect-src 'none'/);
+  assert.match(doc, /form-action 'none'/);
+  assert.match(doc, /img-src data: blob:/);
+  assert.equal((doc.match(/<!doctype html>/ig) ?? []).length, 1);
 });
