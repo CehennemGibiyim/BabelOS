@@ -14,6 +14,7 @@ async function windowFitsViewport(page: Page) {
 }
 
 test("phone launcher opens editor; touch controls minimize, restore and close", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
   await page.locator(".launcher-button").tap();
   await page.getByRole("button", { name: "Kod Stüdyosu" }).tap();
