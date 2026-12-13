@@ -216,3 +216,24 @@ test("editor and terminal allow keyboard focus to leave without trapping Tab", a
   await expect(terminal).toHaveValue("help");
   await expect(terminal).toBeFocused();
 });
+
+test("storage persistence is requested only after user action", async ({ page }) => {
+  await page.addInitScript(() => {
+    let requests = 0;
+    Object.defineProperty(navigator, "storage", { configurable: true, value: {
+      persisted: async () => false,
+      persist: async () => { requests++; return true; },
+      estimate: async () => ({ usage: 1024, quota: 10240 }),
+    }});
+    Object.defineProperty(window, "storageTestRequests", { get: () => requests });
+  });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "depolama" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "tarayıcı depolamayı gerektiğinde silebilir" })).toBeVisible();
+  await expect(page.getByText(/Tarayıcı tahmini:/)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { storageTestRequests: number }).storageTestRequests)).toBe(0);
+  await page.getByRole("button", { name: "Kalıcı depolama iste" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "kalıcı depolama verildi" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { storageTestRequests: number }).storageTestRequests)).toBe(1);
+});

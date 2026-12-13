@@ -46,3 +46,7 @@ Kod düzenleyicisinde Tab ve Shift+Tab artık odağı normal şekilde taşır; g
 ## Mobil test kapsamı
 
 CI, masaüstü motorlarına ek olarak Playwright ile Pixel 7 benzetiminde Chromium ve iPhone 13 benzetiminde WebKit üzerinde sınırlı dokunma, pencere açma/küçültme/kapatma, kod çalıştırma ve yatay ekran duman testleri yürütür. Bunlar gerçek Android/iOS donanımı, ekran klavyesi, tarayıcı arayüzü veya ekran okuyucu testlerinin yerini tutmaz; diğer uygulamaların mobil uyumu ayrıca incelenmelidir.
+
+## Tarayıcı depolama izni
+
+Depolama ayarları StorageManager destekleniyorsa kalıcılık durumunu ve kaynağın yaklaşık kullanım/kota bilgisini gösterir; izin yalnızca kullanıcı düğmeye bastığında istenir. Tarayıcı talebi reddedebilir veya API'yi sunmayabilir. Kota tahmini localStorage'a özel değildir ve bazı veri türlerini kapsamıyor olabilir; localStorage yazma sınırını belirlemez. Kalıcı depolama dahi kullanıcı tarafından silinmeye, cihaz kaybına veya her tarayıcının kendi davranışlarına karşı garanti değildir. Tarayıcı dışına düzenli yedek gerekir; dışa aktarma yalnızca sanal diski içerir.
