@@ -514,7 +514,7 @@ test("Ollama models are listed only on request and can be selected", async ({ pa
 });
 
 test("Babel Web navigates valid addresses and offers a direct external tab", async ({ page, context }) => {
-  await context.route("http://127.0.0.1:4173/test-browser-fixture", route => route.fulfill({ contentType: "text/html", body: "<h1>Test sayfası</h1>" }));
+  await context.route("http://127.0.0.1:4173/test-browser-fixture", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<h1>Test sayfası</h1>" }));
   await page.goto("./");
   await page.locator('.dock-button[data-app="browser"]').click();
   const address = page.getByRole("textbox", { name: "Web adresi" });
