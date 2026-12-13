@@ -262,3 +262,32 @@ test("unreadable disk is preserved, downloadable, and restored only by explicit 
   await expect(page.getByRole("alert").filter({ hasText: "Disk verisi okunamadı" })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.note.content)).toBe("restored");
 });
+
+test("launcher keeps keyboard focus inside and restores it after dismissal", async ({ page }) => {
+  await page.goto("./");
+  const launcherButton = page.locator(".launcher-button");
+  await launcherButton.focus();
+  await page.keyboard.press("Enter");
+  const modal = page.getByRole("dialog", { name: "Uygulamalar" });
+  const search = modal.getByRole("textbox", { name: "Ara" });
+  await expect(search).toBeFocused();
+  await expect(page.locator(".desktop-background").first()).toHaveAttribute("inert", "");
+  await page.keyboard.press("Shift+Tab");
+  const last = modal.locator("button").last();
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(search).toBeFocused();
+  await search.fill("Kod");
+  await page.keyboard.press("Shift+Tab");
+  await expect(modal.locator("button").last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await expect(launcherButton).toBeFocused();
+  await expect(page.locator(".desktop-background").first()).not.toHaveAttribute("inert", "");
+
+  await page.keyboard.press("Control+k");
+  const quick = page.getByRole("dialog", { name: "Ara" });
+  await expect(quick.getByRole("textbox", { name: "Ara" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(launcherButton).toBeFocused();
+});
