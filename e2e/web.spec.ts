@@ -512,3 +512,37 @@ test("Ollama models are listed only on request and can be selected", async ({ pa
   await page.getByLabel("Listeden model seç").selectOption("code:1b");
   await expect(page.getByLabel("Ollama model", { exact: true })).toHaveValue("code:1b");
 });
+
+test("Babel Web navigates valid addresses and offers a direct external tab", async ({ page, context }) => {
+  await context.route("https://browser-test.invalid/**", route => route.fulfill({ contentType: "text/html", body: "<h1>Test sayfası</h1>" }));
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="browser"]').click();
+  const address = page.getByRole("textbox", { name: "Web adresi" });
+  await address.fill("browser-test.invalid/page");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  await expect(page.frameLocator('iframe[title="babel-web"]').getByRole("heading", { name: "Test sayfası" })).toBeVisible();
+  const direct = page.getByRole("link", { name: /Normal tarayıcıda aç/ });
+  await expect(direct).toHaveAttribute("href", "https://browser-test.invalid/page");
+  const newPage = context.waitForEvent("page");
+  await direct.click();
+  const opened = await newPage;
+  await opened.waitForLoadState();
+  expect(opened.url()).toBe("https://browser-test.invalid/page");
+  await opened.close();
+  await address.fill("javascript:alert(1)");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Yalnızca HTTP" })).toBeVisible();
+  await expect(direct).toHaveCount(0);
+});
+
+test("reader is opt-in and reports external service errors", async ({ page }) => {
+  let readerRequests = 0;
+  await page.route("https://r.jina.ai/**", route => { readerRequests++; return route.fulfill({ status: 503, body: "down" }); });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="browser"]').click();
+  expect(readerRequests).toBe(0);
+  await expect(page.getByText(/son gidilen adresin tamamını üçüncü taraf/)).toBeVisible();
+  await page.getByRole("button", { name: "Metni getir (üçüncü taraf)" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Okuma servisi yanıt vermedi" })).toBeVisible();
+  expect(readerRequests).toBe(1);
+});
