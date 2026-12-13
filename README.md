@@ -22,7 +22,7 @@
 Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
 
 - Sağ alttaki düğmeler hareketi duraklatır, canlı sahneyi değiştirir ve tam ekran görünümünü açar. Tam ekrandan çıkmak için `Esc` kullan.
-- Üst çubuktaki hoparlör, tarayıcıda üretilen makine sesini açar. Ses başlangıçta kapalıdır.
+- Masaüstü makine uğultusu kaldırılmıştır; video ve uygulama sesleri bundan etkilenmez.
 - Hareketi azaltma tercihi açıkken başlangıç karesi sabit kalır. Oynat düğmesiyle animasyonu başlatabilirsin.
 - `src/ui/machine.ts`, `src/ui/brandScenes.ts` ve `src/ui/Wallpaper.tsx` hareketi tarayıcının Canvas 2D yüzeyinde üretir. Görsel bir bilimkurgu tasarımıdır; gerçek kuantum hesaplama yapmaz. Masaüstü için API anahtarı, bulut hizmeti veya video akışı gerekmez.
 
@@ -76,6 +76,8 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 ## Babel Web ile adres açma
 
 Babel Web'e HTTP veya HTTPS adresi yazıp **Git** ile gömülü görünümü deneyebilirsiniz. Pek çok site güvenlik politikası nedeniyle iframe içinde gösterilmeyi veya oturum açmayı engeller; statik GitHub Pages bu kısıtlamaları kaldıramaz. **Normal tarayıcıda aç** yazılan adresi doğrudan yeni sekmede açar. Gömülü sayfada takip edilen bağlantılar adres çubuğuyla eşitlenmeyebilir; tam bir tarayıcı uygulaması veya güvenilir gezinme geçmişi değildir. HTTP sayfaları HTTPS ortamında ayrıca engellenebilir.
+
+Doğrudan bir YouTube video bağlantısı girildiğinde (video sahibinin izinlerine bağlı) gömülü oynatıcı açılır; YouTube ana sayfası ve tüm videoların çalışması garanti edilmez. Gerçek video oynatma ve reklam/oturum uyumu henüz doğrulanmadı.
 
 İsteğe bağlı **Metni getir (üçüncü taraf)**, son gidilen adresin tamamını r.jina.ai servisine gönderir. Özel, kimlik doğrulamalı veya gizli bağlantılarda kullanmayın; sonuç veya erişim garantisi yoktur. Normal tarayıcıda açma işlemi bu servisi kullanmaz.
 

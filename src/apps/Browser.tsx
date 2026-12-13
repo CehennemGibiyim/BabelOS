@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { parseWebAddress } from "../os/webAddress";
+import { parseWebAddress, youtubeVideoEmbed } from "../os/webAddress";
 import { Btn } from "../ui/kit";
 
 const LINKS = [
@@ -17,6 +17,7 @@ export function Browser() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
+  const videoEmbed = youtubeVideoEmbed(url);
   const activeRead = useRef<AbortController | null>(null);
   let externalAddress: string | null = null;
   try { externalAddress = parseWebAddress(input); } catch { /* wait for a valid address */ }
@@ -77,12 +78,13 @@ export function Browser() {
       </div>
       <div className="shrink-0 border-b border-white/[0.07] px-3 py-2 text-[11px] leading-relaxed text-white/65">
         Bazı siteler güvenlik nedeniyle burada görüntülenemez veya girişe izin vermez. Yazdığınız adresi <strong>Normal tarayıcıda aç</strong> ile doğrudan yeni sekmede açabilirsiniz. Gömülü sayfadaki bağlantılar adres çubuğunu güncellemeyebilir.
+        <br />YouTube video bağlantıları, video sahibi izin verirse gömülü oynatıcıyla açılır; YouTube ana sayfası ve bazı videolar desteklenmeyebilir.
         <br />Metin getirme, son gidilen adresin tamamını üçüncü taraf r.jina.ai servisine gönderir; özel veya gizli bağlantılarda kullanmayın. Sayfa her zaman getirilemeyebilir.
       </div>
       {error && <div role="alert" className="shrink-0 px-3 py-2 text-xs text-amber-300">{error}</div>}
       <div className="min-h-0 flex-1 bg-black/40">
         {mode === "frame" ? (
-          <iframe key={revision} title="babel-web" src={url} className="h-full w-full" sandbox="allow-scripts allow-forms allow-popups" referrerPolicy="no-referrer" />
+          <iframe key={revision} title="babel-web" src={videoEmbed ?? url} className="h-full w-full" sandbox="allow-scripts allow-forms allow-popups allow-presentation" allow={videoEmbed ? "encrypted-media; picture-in-picture; fullscreen" : undefined} allowFullScreen={!!videoEmbed} referrerPolicy={videoEmbed ? "strict-origin-when-cross-origin" : "no-referrer"} />
         ) : loading ? (
           <div role="status" className="flex h-full items-center justify-center text-white/60">Metin alınıyor…</div>
         ) : (

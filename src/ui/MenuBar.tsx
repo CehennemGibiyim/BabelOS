@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Check, ChevronDown, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw,
-  Search, Settings2, SlidersHorizontal, Volume2, VolumeX, Wifi, WifiOff,
+  Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
 } from "lucide-react";
-import { isEngine } from "../os/appmeta";
 import { CURATED, isLearned, learnLocale, LOCALES, useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Appearance } from "./Appearance";
@@ -49,60 +48,6 @@ function LanguageMenu({ close }: { close: () => void }) {
   );
 }
 
-function MachineSound() {
-  const t = useT();
-  const [enabled, setEnabled] = useState(false);
-  const running = useOS(s => s.settings.effects);
-  const audio = useRef<AudioContext | null>(null);
-  const level = useRef<GainNode | null>(null);
-
-  function toggle() {
-    if (!audio.current) {
-      const ctx = audio.current = new AudioContext();
-      const gain = level.current = ctx.createGain();
-      gain.gain.value = 0;
-      gain.connect(ctx.destination);
-      // A quiet, slowly beating harmonic chord. Sound is strictly opt-in.
-      for (const hz of [65.41, 130.81, 131.04, 196.0]) {
-        const tone = ctx.createOscillator();
-        tone.frequency.value = hz;
-        tone.connect(gain);
-        tone.start();
-      }
-    }
-    if (!enabled) void audio.current.resume();
-    setEnabled(!enabled);
-  }
-
-  useEffect(() => {
-    let sleep: number;
-    const sync = () => {
-      if (!audio.current || !level.current) return;
-      clearTimeout(sleep);
-      const audible = enabled && running && !document.hidden;
-      const ctx = audio.current;
-      if (audible) void ctx.resume();
-      else sleep = window.setTimeout(() => void ctx.suspend(), 550);
-      level.current.gain.setTargetAtTime(audible ? .028 : 0, ctx.currentTime, .09);
-    };
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      clearTimeout(sleep);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, [enabled, running]);
-
-  useEffect(() => () => { void audio.current?.close(); }, []);
-  if (!("AudioContext" in window)) return null;
-  return (
-    <button className="tray-button" title={t(running ? (enabled ? "wall.mute" : "wall.sound") : "wall.play")} disabled={!running}
-      aria-label={t(enabled ? "wall.mute" : "wall.sound")} aria-pressed={enabled} onClick={toggle}>
-      {enabled && running ? <Volume2 /> : <VolumeX />}
-    </button>
-  );
-}
-
 function ConnectionStatus() {
   const t = useT();
   const [online, setOnline] = useState(navigator.onLine);
@@ -129,7 +74,7 @@ export function MenuBar() {
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const openApp = useOS(s => s.openApp);
-  const { locale, wallpaper } = useOS(s => s.settings);
+  const locale = useOS(s => s.settings.locale);
   const windows = useOS(s => s.windows);
   const close = () => setPanel(null);
   const toggle = (id: Panel) => setPanel(prev => prev === id ? null : id);
@@ -217,7 +162,6 @@ export function MenuBar() {
         </div>
         <span className="divider tray-mid-divider" />
         <ConnectionStatus />
-        {isEngine(wallpaper) && <MachineSound />}
         <button className="tray-button tray-settings" title={t("app.settings")} aria-label={t("app.settings")}
           onClick={() => launch("settings")}><Settings2 /></button>
         <span className="divider" />

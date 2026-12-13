@@ -547,3 +547,32 @@ test("reader is opt-in and reports external service errors", async ({ page }) =>
   await expect(page.getByRole("alert").filter({ hasText: "Okuma servisi yanıt vermedi" })).toBeVisible();
   expect(readerRequests).toBe(1);
 });
+
+test("YouTube video links use the embed endpoint within Babel Web", async ({ page }) => {
+  await page.route("https://www.youtube-nocookie.com/embed/abcdefghijk", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>Video test çerçevesi</p>" }));
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="browser"]').click();
+  await page.getByRole("textbox", { name: "Web adresi" }).fill("https://www.youtube.com/watch?v=abcdefghijk");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  const frame = page.locator('iframe[title="babel-web"]');
+  await expect(frame).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/abcdefghijk");
+  await expect(frame.contentFrame().getByText("Video test çerçevesi")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Normal tarayıcıda aç/ })).toHaveAttribute("href", "https://www.youtube.com/watch?v=abcdefghijk");
+});
+
+test("desktop no longer offers or creates machine ambience", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.AudioContext;
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: class extends original {
+      constructor(...args: ConstructorParameters<typeof AudioContext>) {
+        super(...args);
+        (window as unknown as { ambienceContexts: number }).ambienceContexts++;
+      }
+    }});
+    (window as unknown as { ambienceContexts: number }).ambienceContexts = 0;
+  });
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Makine sesini aç" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sonraki canlı duvar kâğıdı" }).click();
+  expect(await page.evaluate(() => (window as unknown as { ambienceContexts: number }).ambienceContexts)).toBe(0);
+});
