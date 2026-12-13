@@ -6,6 +6,7 @@
  * ------------------------------------------------------------------ */
 
 import type { CustomApp } from "./custom";
+import type { SignatureBlock } from "./signing";
 
 export const PACKAGE_FORMAT = "babelos.app";
 export const PACKAGE_VERSION = 1;
@@ -22,6 +23,8 @@ export interface AppPackage {
   shortcut: boolean;
   /** Paketleyen sağlayıcı/araç etiketi, yalnızca bilgi. */
   provider: string;
+  /** İsteğe bağlı yayıncı imzası (bkz. signing.ts). İçerik dışında tutulur. */
+  signature?: SignatureBlock;
 }
 
 export type PackageErrorCode =
@@ -102,6 +105,10 @@ export function validatePackage(value: unknown): PackageResult {
   if (!html.trim()) return fail("fields", "Paket gövdesi boş.");
   if (new TextEncoder().encode(html).length > MAX_PACKAGE_BYTES) return fail("size", "Paket 512 KB sınırını aşıyor.");
   if (BANNED_HTML.some((re) => re.test(html))) return fail("script", "Paket harici betik, iframe veya harici stil içeriyor. Uygulamalar çevrimdışı ve kendi kendine yeterli olmalı.");
+  // The signature is opaque here; trust decisions belong to signing.verifyDocument.
+  if (raw.signature !== undefined && (typeof raw.signature !== "object" || raw.signature === null || Array.isArray(raw.signature))) {
+    return fail("fields", "İmza bloğu bir nesne olmalı.");
+  }
   return {
     ok: true,
     app: {
@@ -114,6 +121,7 @@ export function validatePackage(value: unknown): PackageResult {
       html,
       shortcut: raw.shortcut !== false,
       provider: typeof raw.provider === "string" ? raw.provider.slice(0, 60) : "bilinmiyor",
+      ...(raw.signature ? { signature: raw.signature as SignatureBlock } : {}),
     },
   };
 }
@@ -134,6 +142,14 @@ export function serializePackage(app: AppPackage): string {
   return JSON.stringify(app, null, 2);
 }
 
+/**
+ * Diskteki güncel paketi (imza dahil) okur; kurulumda imzalı içerik
+ * yeniden yazılmaz yoksa imza geçersiz olur.
+ */
+export function serializeSignedPackage(app: AppPackage & { signature: NonNullable<AppPackage["signature"]> }): string {
+  return JSON.stringify(app, null, 2);
+}
+
 /** Paket kimliğini Fabrika uygulama kimliğiyle çakışmayacak biçime getirir. */
 export function installedId(app: AppPackage, taken: (id: string) => boolean): string {
   let id = app.id;
@@ -142,7 +158,13 @@ export function installedId(app: AppPackage, taken: (id: string) => boolean): st
   return id;
 }
 
-export function toCustomApp(app: AppPackage, id = app.id, now = Date.now()): CustomApp {
+export function toCustomApp(
+  app: AppPackage,
+  id = app.id,
+  now = Date.now(),
+  signature?: CustomApp["signature"],
+  signer?: string,
+): CustomApp {
   return {
     id,
     name: app.name,
@@ -153,6 +175,8 @@ export function toCustomApp(app: AppPackage, id = app.id, now = Date.now()): Cus
     provider: app.provider,
     shortcut: app.shortcut,
     source: "package",
+    ...(signature ? { signature } : {}),
+    ...(signer ? { signer } : {}),
   };
 }
 

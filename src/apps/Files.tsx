@@ -50,8 +50,10 @@ export function Files({ win }: { win: WindowState }) {
     }
     const ext = path.split(".").pop()?.toLowerCase();
     if (ext === "bapp") {
-      const { result } = installFromDiskPath(path);
-      if (!result.ok) notify("Paket kurulamadı", result.error?.message ?? "Geçersiz paket.", "err");
+      void installFromDiskPath(path).then(({ result, rejected }) => {
+        if (!result.ok) notify("Paket kurulamadı", result.error?.message ?? "Geçersiz paket.", "err");
+        else if (rejected) notify("Kurulum iptal edildi", rejected, "warn");
+      });
       return;
     }
     if (ext === "html" || ext === "js") runFile(path);

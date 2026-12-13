@@ -12,6 +12,9 @@ export interface CustomApp {
   shortcut?: boolean;
   /** Uygulamanın kaynağı: Fabrika üretimi mi, .bapp paketi mi? */
   source?: "forge" | "package";
+  /** Paket imzasının kurulumdaki doğrulama durumu. */
+  signature?: "unsigned" | "valid" | "trusted";
+  signer?: string;
 }
 
 interface CustomState {

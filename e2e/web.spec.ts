@@ -679,3 +679,63 @@ test("a script extension is refused in the web demo with a readable reason", asy
   await expect(page.getByText("Eklenti kurulamadı")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("babelos.extensions.v1"))).toBe(null);
 });
+
+test("a signed package installs as trusted and a tampered copy is refused", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const dialog = page.getByRole("dialog", { name: "Ayarlar" });
+  await dialog.getByRole("button", { name: "uygulamalar", exact: true }).click();
+
+  // Create a publisher key in this browser and read the public part back.
+  await dialog.getByLabel("Yayıncı adı").fill("E2E Yayıncı");
+  await dialog.getByRole("button", { name: /Anahtar oluştur/ }).click();
+  await expect(dialog.getByText("E2E Yayıncı").first()).toBeVisible();
+  const identity = await page.evaluate(() => {
+    const raw = localStorage.getItem("babelos.publisher.v1");
+    if (!raw) throw new Error("identity missing");
+    const value = JSON.parse(raw);
+    return { name: value.name, publicKey: value.publicKey, keyId: value.keyId, privateKey: value.privateKey };
+  });
+  expect(identity.name).toBe("E2E Yayıncı");
+  expect(identity.keyId).toMatch(/^[0-9a-f]{32}$/);
+
+  // Sign the same payload format the app uses, using the page's own WebCrypto.
+  const signedPackage = await page.evaluate(async ({ identity }) => {
+    const canonical = (value: unknown): string => {
+      if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+      if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+      const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+    };
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    const key = await crypto.subtle.importKey("jwk", identity.privateKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const pkg = {
+      format: "babelos.app", version: 1, id: "e2e-imzali", name: "E2E İmzalı", icon: "🔏",
+      desc: "imza testi", shortcut: true, provider: "test",
+      html: "<!doctype html><html lang=\"tr\"><body><h1>imzalı</h1></body></html>",
+    };
+    const payload = new TextEncoder().encode(canonical(pkg));
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, payload));
+    return { ...pkg, signature: {
+      alg: "ecdsa-p256-sha256", publicKey: identity.publicKey, signature: b64(signature),
+      signer: identity.name, signedAt: new Date().toISOString(), keyId: identity.keyId,
+    } };
+  }, { identity });
+
+  // The signer key is not in the trusted list yet, so the user is asked explicitly.
+  page.once("dialog", (d) => d.accept());
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "e2e-imzali.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signedPackage)) });
+  await expect(dialog.getByText("E2E İmzalı").first()).toBeVisible();
+  await expect(dialog.getByText(/imzalı \(E2E Yayıncı\)/)).toBeVisible();
+
+  // Tampering after signing must be refused, not installed.
+  const tampered = { ...signedPackage, id: "e2e-tahrif", name: "E2E Tahrif", html: "<!doctype html><h1>değişti</h1>" };
+  const chooser2 = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser2).setFiles({ name: "e2e-tahrif.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
+  await expect(page.getByText("Paket reddedildi")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("e2e-tahrif");
+});
