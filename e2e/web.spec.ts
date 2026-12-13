@@ -514,20 +514,21 @@ test("Ollama models are listed only on request and can be selected", async ({ pa
 });
 
 test("Babel Web navigates valid addresses and offers a direct external tab", async ({ page, context }) => {
-  await context.route("https://browser-test.invalid/**", route => route.fulfill({ contentType: "text/html", body: "<h1>Test sayfası</h1>" }));
+  await context.route("http://127.0.0.1:4173/test-browser-fixture", route => route.fulfill({ contentType: "text/html", body: "<h1>Test sayfası</h1>" }));
   await page.goto("./");
   await page.locator('.dock-button[data-app="browser"]').click();
   const address = page.getByRole("textbox", { name: "Web adresi" });
-  await address.fill("browser-test.invalid/page");
+  await address.fill("http://127.0.0.1:4173/test-browser-fixture");
   await page.getByRole("button", { name: "Git", exact: true }).click();
+  await expect(page.locator('iframe[title="babel-web"]')).toHaveAttribute("src", "http://127.0.0.1:4173/test-browser-fixture");
   await expect(page.frameLocator('iframe[title="babel-web"]').getByRole("heading", { name: "Test sayfası" })).toBeVisible();
   const direct = page.getByRole("link", { name: /Normal tarayıcıda aç/ });
-  await expect(direct).toHaveAttribute("href", "https://browser-test.invalid/page");
+  await expect(direct).toHaveAttribute("href", "http://127.0.0.1:4173/test-browser-fixture");
   const newPage = context.waitForEvent("page");
   await direct.click();
   const opened = await newPage;
   await opened.waitForLoadState();
-  expect(opened.url()).toBe("https://browser-test.invalid/page");
+  expect(opened.url()).toBe("http://127.0.0.1:4173/test-browser-fixture");
   await opened.close();
   await address.fill("javascript:alert(1)");
   await page.getByRole("button", { name: "Git", exact: true }).click();
