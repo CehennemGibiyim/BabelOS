@@ -44,13 +44,27 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     }, url)).toBe('complete');
     await app.evaluate(async ({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
-      // Focus the link and activate it with keyboard input. This exercises a real
-      // navigation without depending on compositor timing or pointer coordinates.
+      // Track trusted input from the guest so CI can distinguish focus from actual delivery.
       guest.focus();
       await guest.executeJavaScript(`window.__babelTestEvents = [];
         for (const name of ['keydown', 'keypress', 'keyup', 'click'])
           document.addEventListener(name, event => window.__babelTestEvents.push({ type: event.type, key: event.key, trusted: event.isTrusted, target: event.target?.tagName }));
         document.querySelector("a").focus();`);
+    }, url);
+    // In headless CI the renderer can report focus before it accepts input.
+    // Probe with a harmless modifier, then activate the link only after receipt.
+    await expect.poll(async () => app.evaluate(async ({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+      const delivered = await guest.executeJavaScript('window.__babelTestEvents.some(event => event.type === "keydown" && event.key === "Shift" && event.trusted)');
+      if (!delivered) {
+        guest.focus();
+        guest.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+        guest.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      }
+      return delivered;
+    }, url), { timeout: 15_000, intervals: [100, 250, 500] }).toBe(true);
+    await app.evaluate(({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
       guest.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
       guest.sendInputEvent({ type: 'char', keyCode: 'Enter' });
       guest.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
