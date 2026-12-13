@@ -24,7 +24,7 @@ BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüst�
 ## Sıralı çalışma planı
 
 1. **Web temeli:** Pages, temiz kurulum, TypeScript ve üretim derlemesi çalışıyor. Chromium, Firefox ve WebKit masaüstü duman testleri CI’da var; gerçek mobil cihazlar ve markalı tarayıcılar ayrıca test edilmeli.
-2. **Güvenlik ve veri:** iframe mesaj kaynağı, çıktı sınırı, disk yedekleme/geri yükleme ve kota ile eski sekme çakışmaları için temel kontroller var. JavaScript yürütücüsü için ağ kısıtlayan CSP var; ana uygulama ve HTML önizlemesi için CSP, gerçek eşzamanlı yazmalar ve daha kapsamlı güvenlik testleri açık. Sekme çakışması denetimi atomik kilit değildir; tarayıcı izolasyonu tam güvenlik garantisi değildir.
+2. **Güvenlik ve veri:** iframe mesaj kaynağı, çıktı sınırı, disk yedekleme/geri yükleme ve kota ile eski sekme çakışmaları için temel kontroller var. JavaScript yürütücüsü ve HTML önizlemesi için kaynak kısıtlayan CSP var; ana uygulama için CSP, gerçek eşzamanlı yazmalar ve daha kapsamlı güvenlik testleri açık. Sekme çakışması denetimi atomik kilit değildir; tarayıcı izolasyonu tam güvenlik garantisi değildir.
 3. **Erişilebilirlik ve kalite:** klavye, ekran okuyucu, hareket tercihi, dil kapsamı ve mobil pencere yönetimi için otomatik ve elle test matrisi kur.
 4. **Platform entegrasyonları:** destek matrisi ve izin modelini belirle; dosya erişimi ve çevrimdışı yetenekleri tarayıcı bazında kademeli ekle. Yerel köprü veya uzak oturum için ayrı tasarım ve güvenlik incelemesi yap.
 5. **Deneysel ISO:** sanal makinede tekrarlanabilir derleme, canlı açılış ve kurulum/kurtarma testleri; veri silen kurulum betiğini gerçek donanımda kullanmadan önce bağımsız doğrulama.
@@ -35,7 +35,7 @@ BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüst�
 
 ## Kod yürütücüsü güvenlik sınırı
 
-JavaScript çalıştırıcısı ayrı ve `allow-scripts` dışında yetkisi olmayan, opak kökenli bir iframe kullanır. Bu çerçevenin kendi CSP'si bağlantıları ve varsayılan kaynak yüklemelerini engeller; form gönderimi ve base URL de kısıtlanır. JavaScript örneklerinin yürütülmesi için çerçevede inline script ve eval hâlâ gereklidir. Bu politika **yalnızca JavaScript yürütücüsüne** uygulanır: HTML önizlemesi farklı davranır ve harici kaynak/ağ kullanabilir. Ana uygulamaya CSP uygulanmış değildir; AI servisleri, tek HTML derlemesi ve iframe'lerle uyum ayrıca tasarlanmalıdır.
+JavaScript çalıştırıcısı ayrı ve `allow-scripts` dışında yetkisi olmayan, opak kökenli bir iframe kullanır. Bu çerçevenin kendi CSP'si bağlantıları ve varsayılan kaynak yüklemelerini engeller; form gönderimi ve base URL de kısıtlanır. JavaScript örneklerinin yürütülmesi için çerçevede inline script ve eval hâlâ gereklidir. HTML önizlemesi ayrı bir CSP kullanır: inline betik ve stil ile data/blob görsellerine izin verir, dış alt kaynakları, ağ bağlantılarını ve form gönderimini kısıtlar. Bu, dış kütüphane ve görsel kullanan örnekleri etkiler. Ana uygulamaya CSP uygulanmış değildir; AI servisleri, tek HTML derlemesi ve iframe'lerle uyum ayrıca tasarlanmalıdır.
 
 Bu önlemler güvenilmeyen kod için tam güvenlik veya ağdan tamamen ayrılma garantisi değildir. Örneğin iframe kendi konumuna yönlendirilebilir, çalıştırılan kod kendi çıktısını/mesajlarını taklit edebilir ve sonsuz döngü tarayıcıyı kilitleyebilir; zaman aşımı her durumda müdahale edemez. Gizli verilerle bilinmeyen kodu çalıştırmayın. Sunucu tarafı izolasyonu veya bağımsız güvenlik incelemesi yapılmış değildir.
 
@@ -74,3 +74,8 @@ Görüntü Stüdyosu, Nucleus'un deterministik SVG çıktısını kullanıcı is
 ## Dosyalar'da SVG önizleme
 
 Seçilen SVG, komut çalıştırma izni olmayan sandbox iframe içindeki resim öğesinde önizlenir; dış kaynaklara izin vermeyen bir içerik politikası uygulanır. Bu sınır genel amaçlı SVG temizleyicisi veya bağımsız güvenlik denetimi değildir. İndirilen dosyanın içeriği değiştirilmez: güvenilmeyen SVG başka bir uygulamada açıldığında aktif içerik içerebilir. Dosya indirmesi ve saklama kullanıcı tarayıcısının davranışına bağlıdır.
+
+
+## HTML önizleme sınırları
+
+Kod Stüdyosu HTML önizlemesi, kullanıcı HTML içeriğinden önce bir CSP ekler ve opak kökenli sandbox iframe kullanır. Dış betik, stil, görsel ve fetch gibi alt kaynaklar engellenir; inline betikler ve stiller ile data/blob görselleri desteklenir. Bu önlem, iframe'in kendini başka bir adrese yönlendirmesini veya tarayıcıyı kilitleyen sonsuz döngüleri güvenilir biçimde engellemez ve kötü niyetli kod için tam izolasyon değildir. Hassas verilerle güvenilmeyen kod çalıştırmayın. Ana uygulama CSP kapsamında değildir; bağımsız güvenlik denetimi yapılmamıştır.

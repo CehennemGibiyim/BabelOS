@@ -94,8 +94,13 @@ const post=(m)=>parent.postMessage(Object.assign({__babel:true},m),'*');
 ['log','warn','error'].forEach(k=>{const o=console[k].bind(console);console[k]=(...a)=>{o(...a);post({level:k,text:a.map(x=>String(x)).join(' ')})}});
 window.onerror=(m)=>{post({level:'error',text:String(m)});return true};
 <\/script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${bridge}`);
-  return `<style>body{font-family:ui-sans-serif,system-ui;margin:0;padding:18px;background:#0b0d16;color:#e6e9f5}</style>${bridge}${html}`;
+  // The policy must precede every byte of user HTML, including scripts before <head>.
+  // It limits subresources, but navigation of the frame itself remains possible.
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+  const style = /<head[^>]*>/i.test(html) ? "" : `<style>body{font-family:ui-sans-serif,system-ui;margin:0;padding:18px;background:#0b0d16;color:#e6e9f5}</style>`;
+  // A leading doctype after our prefix would be ignored. Keep standards mode.
+  const content = html.replace(/^\s*<!doctype\s+html\s*>/i, "");
+  return `<!doctype html>${csp}${style}${bridge}${content}`;
 }
 
 /** AI çıktısından kod bloğu ayıklar. */
