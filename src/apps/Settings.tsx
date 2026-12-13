@@ -187,8 +187,10 @@ export function Settings({ win }: { win: WindowState }) {
                   disabled={diskStatus !== "ready"}
                   onClick={() => {
                     const dump = JSON.stringify(fs, null, 2);
+                    const blob = new Blob([dump], { type: "application/json" });
+                    if (blob.size > 5 * 1024 * 1024) notify("Yedek boyut sınırını aşıyor", "Bu dosya indirilebilir ama uygulamanın 5 MB geri yükleme sınırını aşar. Dosyaları azaltıp yeniden yedekleyin.", "⚠", "warn");
                     const a = document.createElement("a");
-                    a.href = URL.createObjectURL(new Blob([dump], { type: "application/json" }));
+                    a.href = URL.createObjectURL(blob);
                     a.download = "babel-disk.json";
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(a.href), 1500);

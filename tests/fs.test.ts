@@ -63,7 +63,7 @@ test("damaged or unsupported stored disk stays untouched until a validated expli
     assert.equal(disk.initial.state, "damaged");
     assert.equal(disk.initial.raw, broken);
     assert.equal(disk.save(seedDisk()), "damaged");
-    assert.equal(disk.restore({} as never), "damaged");
+    assert.equal(disk.restore({} as never), "invalid");
     assert.equal(raw, broken);
     const restored = dir("/", { ok: file("ok", "recovered") });
     assert.equal(disk.restore(restored), "ok");
@@ -89,4 +89,24 @@ test("initial disk is validated and loaded from the same snapshot", async () => 
   assert.equal(disk.initial.state, "ready");
   assert.deepEqual(disk.initial.root, original);
   assert.equal(createDiskSession({ getItem: () => { throw new Error(); }, setItem: () => {} }).initial.state, "unavailable");
+});
+
+
+test("writes that exceed disk tree limits are rejected without changing the saved snapshot", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  const initial = dir("/", { original: file("original", "safe") });
+  let raw = JSON.stringify(initial);
+  const session = createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+  const previous = raw;
+  const deep = mkdir(initial, "/" + Array.from({ length: 65 }, (_, i) => `d${i}`).join("/"));
+  assert.equal(deep.ok, true);
+  assert.equal(session.save(deep.root), "invalid");
+  assert.equal(raw, previous);
+  const many = dir("/");
+  for (let i = 0; i < 10000; i++) many.children![`f${i}`] = file(`f${i}`, "");
+  assert.equal(session.save(many), "invalid");
+  assert.equal(raw, previous);
+  assert.equal(session.restore({} as never), "invalid");
+  assert.equal(raw, previous);
+  assert.equal(createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } }).initial.state, "ready");
 });

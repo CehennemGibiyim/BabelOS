@@ -127,16 +127,18 @@ export function createDiskSession(storage: Pick<Storage, "getItem" | "setItem">)
     try { root = parseDiskBackup(snapshot, Infinity); }
     catch { state = "damaged"; root = seedDisk(); }
   }
-  function save(nextRoot: FSNode, recover: boolean): "ok" | "conflict" | "unavailable" | "damaged" {
+  function save(nextRoot: FSNode, recover: boolean): "ok" | "conflict" | "unavailable" | "damaged" | "invalid" {
     if (snapshot === undefined) return "unavailable";
     try {
       if (storage.getItem(KEY) !== snapshot) return "conflict";
       if (state === "damaged" && !recover) return "damaged";
-      const next = JSON.stringify(nextRoot);
-      // Recovery must always be a validated backup, never the temporary seed disk.
-      if (state === "damaged") {
-        try { parseDiskBackup(next); } catch { return "damaged"; }
-      }
+      let next: string;
+      try {
+        next = JSON.stringify(nextRoot);
+        // Every committed disk must pass the same structural checks used at startup.
+        // Backup file size is a separate limit; localStorage quotas vary by browser.
+        parseDiskBackup(next, Infinity);
+      } catch { return "invalid"; }
       storage.setItem(KEY, next);
       snapshot = next;
       state = "ready";
