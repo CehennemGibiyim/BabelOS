@@ -5,8 +5,11 @@
  * ------------------------------------------------------------------ */
 
 import { useCustom } from "./custom";
+import { serializeSignedPackage } from "./appPackage";
 import { useOS } from "./store";
 import { getNode, writeFile } from "./fs";
+import { signDocument, type PublisherIdentity, type SignatureBlock, type Verification } from "./signing";
+import { verifyWithTrust } from "./trust";
 import {
   createPackage,
   installedId,
@@ -14,6 +17,7 @@ import {
   parsePackage,
   serializePackage,
   toCustomApp,
+  validatePackage,
   type AppPackage,
   type PackageResult,
 } from "./appPackage";
@@ -63,14 +67,20 @@ export function packageForgeApp(input: { id: string; name: string; icon: string;
 }
 
 /** Doğrulanmış paketi kurar: diske yazar, uygulama listesine ekler, kısayol bırakır. */
-export function installPackage(app: AppPackage): { ok: boolean; id: string; message: string } {
+export function installPackage(app: AppPackage, verification?: Verification): { ok: boolean; id: string; message: string } {
   const custom = useCustom.getState();
   const id = installedId(app, (candidate) => custom.apps.some((a) => a.id === candidate));
   const os = useOS.getState();
   ensureDownloadDir();
   const diskPath = `/apps/${id}.html`;
   const diskSaved = os.writePath(diskPath, app.html);
-  custom.install(toCustomApp(app, id, Date.now()));
+  custom.install(toCustomApp(
+    app,
+    id,
+    Date.now(),
+    verification && (verification.status === "valid" || verification.status === "trusted") ? verification.status : undefined,
+    verification?.signer,
+  ));
   os.addLog("ok", `kuruldu: ${app.name} → ${diskPath}${app.shortcut ? " (masaüstü kısayolu)" : ""}`);
   notify(
     `${app.name} kuruldu`,
@@ -101,6 +111,63 @@ export function installFromText(text: string): { result: PackageResult; installe
   return { result, installedId: installed.id };
 }
 
+/** Fabrika çıktısını yayıncı kimliğiyle imzalar ve .bapp indirir. */
+export async function signAndDownload(app: AppPackage, identity: PublisherIdentity): Promise<PackageResult> {
+  const block = await signDocument({ ...app } as Record<string, unknown>, identity);
+  const signed: AppPackage = { ...app, signature: block };
+  // Re-validate so the signed file is still installable, and keep the signature intact on disk.
+  const checked = validatePackage(signed);
+  if (!checked.ok || !checked.app) return checked;
+  ensureDownloadDir();
+  const name = packageFileName(checked.app);
+  const text = serializeSignedPackage(checked.app as AppPackage & { signature: SignatureBlock });
+  const os = useOS.getState();
+  os.writePath(`${DOWNLOAD_DIR}/${name}`, text);
+  try {
+    const blob = new Blob([text], { type: "application/json" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+  } catch { /* disk kopyası duruyor */ }
+  os.addLog("ok", `imzalandı: ${name} (${identity.name})`);
+  return checked;
+}
+
+/**
+ * Kuruluma hazırlar: imzayı doğrular. Geçersiz imza kurulumu reddeder;
+ * geçerli ama güvenilmeyen imza için kullanıcı onayı ister.
+ */
+export async function installFromTextSigned(text: string): Promise<{ result: PackageResult; installedId?: string; verification: Verification; rejected?: string }> {
+  const result = parsePackage(text);
+  if (!result.ok || !result.app) {
+    useOS.getState().addLog("err", `paket reddedildi: ${result.error?.code}`);
+    return { result, verification: { status: "unsigned" } };
+  }
+  let verification: Verification = { status: "unsigned" };
+  try {
+    verification = await verifyWithTrust(result.app as unknown as Record<string, unknown>);
+  } catch {
+    verification = { status: "invalid", reason: "İmza doğrulanamadı." };
+  }
+  if (verification.status === "invalid") {
+    useOS.getState().addLog("err", `imza geçersiz: ${result.app.name}`);
+    notify("Paket reddedildi", `İmza geçersiz: ${verification.reason ?? "içerik değiştirilmiş olabilir."}`, "err");
+    return { result, verification, rejected: verification.reason };
+  }
+  if (verification.status === "valid") {
+    const ok = window.confirm(`${result.app.name}\n\nYayıncı: ${verification.signer ?? "bilinmiyor"}\nAnahtar: ${verification.keyId?.slice(0, 16)}…\n\nBu yayıncı güvenilenler listesinde değil. Yine de kurulsun mu?`);
+    if (!ok) return { result, verification, rejected: "Kullanıcı güvenilmeyen yayıncıyı reddetti." };
+  }
+  const installed = installPackage(result.app, verification);
+  useOS.getState().addLog(verification.status === "unsigned" ? "warn" : "ok", `paket: ${verification.status} — ${result.app.name}`);
+  return { result, installedId: installed.id, verification };
+}
+
 /** Gizli <input type="file"> ile .bapp seçtirir. */
 export function pickPackageFile(onDone?: (installedId?: string) => void): void {
   const input = document.createElement("input");
@@ -114,27 +181,26 @@ export function pickPackageFile(onDone?: (installedId?: string) => void): void {
       onDone?.();
       return;
     }
-    void file.text().then((text) => {
-      const { installedId } = installFromText(text);
-      if (!installedId) notify("Paket kurulamadı", parsePackageDetail(text), "err");
+    void file.text().then(async (text) => {
+      const { installedId } = await installFromTextSigned(text);
+      if (!installedId) {
+        const parsed = parsePackage(text);
+        if (!parsed.ok) notify("Paket kurulamadı", parsed.error?.message ?? "Geçersiz paket.", "err");
+      }
       onDone?.(installedId);
     });
   });
   input.click();
 }
 
-function parsePackageDetail(text: string): string {
-  const r = parsePackage(text);
-  return r.error?.message ?? "Bilinmeyen paket hatası.";
-}
-
 /** Diskteki /apps/*.bapp ya da başka bir yolda bulunan paketi kurar. */
-export function installFromDiskPath(path: string): { result: PackageResult; installedId?: string } {
+export async function installFromDiskPath(path: string): Promise<{ result: PackageResult; installedId?: string; rejected?: string }> {
   const found = getNode(useOS.getState().fs, path);
   if (!found || found.type !== "file") {
     return { result: { ok: false, error: { code: "json", message: "Dosya sanal diskte bulunamadı." } } };
   }
-  return installFromText(found.content ?? "");
+  // Same signature gate as the file picker: never bypass verification.
+  return installFromTextSigned(found.content ?? "");
 }
 
 export { writeFile };

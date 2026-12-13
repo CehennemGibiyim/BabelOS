@@ -9,8 +9,9 @@ import { persistenceStatus, requestPersistence, storageEstimate, type Persistenc
 import type { WindowState } from "../os/types";
 import { Btn, Field, Panel, Segmented } from "../ui/kit";
 import { useCustom } from "../os/custom";
-import { pickPackageFile, uninstallPackage, downloadPackage } from "../os/packages";
+import { pickPackageFile, uninstallPackage, downloadPackage, signAndDownload } from "../os/packages";
 import { createPackage } from "../os/appPackage";
+import { importTrustedKey, useTrust, downloadPublisherKey } from "../os/trust";
 
 type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "hakkinda";
 
@@ -30,6 +31,24 @@ export function Settings({ win }: { win: WindowState }) {
   const fs = useOS((s) => s.fs);
   const customApps = useCustom((s) => s.apps);
   const setShortcut = useCustom((s) => s.setShortcut);
+  const identity = useTrust((s) => s.identity);
+  const trusted = useTrust((s) => s.trusted);
+  const [publisherName, setPublisherName] = useState("");
+  const [signingBusy, setSigningBusy] = useState(false);
+  const importKey = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".bkey,application/json";
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void file.text().then(async (text) => {
+        const result = await importTrustedKey(text);
+        notify(result.ok ? "Yayıncı eklendi" : "Anahtar eklenemedi", result.message, result.ok ? "ok" : "err");
+      });
+    });
+    input.click();
+  };
   const diskStatus = useOS((s) => s.diskStatus);
   const usage = diskUsage(fs);
   let storedSize = 0;
@@ -301,6 +320,53 @@ export function Settings({ win }: { win: WindowState }) {
               </div>
             </Panel>
 
+            <Panel title="Yayıncı imzası ve güven">
+              <p className="mb-3 text-[12px] leading-snug text-white/50">
+                Paketleri kendi anahtarınla imzala; başka bir cihazda imza otomatik doğrulanır ve içerik değiştirilmişse kurulum reddedilir.
+                Anahtarın yalnızca bu tarayıcıda tutulur; dışa aktarılan <b className="text-white/75">.bkey</b> dosyası sadece açık anahtardır.
+              </p>
+              {!identity ? (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-[11px] text-white/55">Yayıncı adı
+                    <input aria-label="Yayıncı adı" value={publisherName} onChange={(e) => setPublisherName(e.target.value)} placeholder="ör. Babel Studios"
+                      className="mt-1 block w-48 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[12px] text-white/80" />
+                  </label>
+                  <Btn variant="primary" disabled={signingBusy || !publisherName.trim()} onClick={() => {
+                    setSigningBusy(true);
+                    void useTrust.getState().createIdentity(publisherName).then((id) => {
+                      notify("Yayıncı kimliği oluşturuldu", `${id.name} · ${id.keyId.slice(0, 16)}…`, "🔏", "ok");
+                      setPublisherName("");
+                    }).catch((e: unknown) => notify("Anahtar oluşturulamadı", e instanceof Error ? e.message : "WebCrypto hatası", "err"))
+                      .finally(() => setSigningBusy(false));
+                  }}>{signingBusy ? "Oluşturuluyor…" : "🔏 Anahtar oluştur"}</Btn>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5">
+                  <span aria-hidden="true">🔏</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-semibold text-emerald-100">{identity.name}</div>
+                    <div className="truncate font-mono text-[10.5px] text-emerald-200/60">{identity.keyId}</div>
+                  </div>
+                  <Btn size="sm" onClick={() => { downloadPublisherKey(identity); notify("Yayıncı anahtarı indirildi", "Bu .bkey dosyasını güvendiğin cihazlara aktar.", "🔏", "ok"); }}>Açık anahtarı indir (.bkey)</Btn>
+                  <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().forgetIdentity()}>Unut</Btn>
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Btn size="sm" onClick={importKey}>➕ Güvenilen yayıncı ekle (.bkey)</Btn>
+                <span className="text-[11px] text-white/35">{trusted.length} güvenilen anahtar</span>
+              </div>
+              {trusted.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {trusted.map((key) => (
+                    <li key={key.keyId} className="flex items-center gap-2 rounded-lg bg-black/20 px-2 py-1 text-[11px] text-white/60">
+                      <span className="flex-1 truncate">{key.name} <span className="font-mono text-white/30">{key.keyId.slice(0, 16)}…</span></span>
+                      <Btn size="sm" variant="danger" onClick={() => useTrust.getState().revoke(key.keyId)}>Kaldır</Btn>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+
             <Panel title={`Kurulu uygulamalar · ${customApps.length}`}>
               {!customApps.length && <div className="text-[12px] text-white/40">Henüz kurulu uygulama yok. Fabrika'dan üret ya da bir .bapp paketi kur.</div>}
               <div className="space-y-2">
@@ -311,6 +377,7 @@ export function Settings({ win }: { win: WindowState }) {
                       <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
                       <div className="truncate text-[10.5px] text-white/40">
                         {app.source === "package" ? "paket" : "fabrika"} · {app.provider} · /apps/{app.id}.html
+                        {app.signature === "trusted" ? ` · 🔏 güvenilir imza (${app.signer ?? "?"})` : app.signature === "valid" ? ` · 🔏 imzalı (${app.signer ?? "?"})` : ""}
                       </div>
                     </div>
                     <label className="flex items-center gap-1.5 text-[11px] text-white/55">
@@ -318,6 +385,15 @@ export function Settings({ win }: { win: WindowState }) {
                       masaüstü kısayolu
                     </label>
                     <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(`custom:${app.id}`)}>Aç</Btn>
+                    {identity && (
+                      <Btn size="sm" title="Bu uygulamayı yayıncı anahtarınla imzalayıp .bapp indir" onClick={() => {
+                        const pkg = createPackage({ id: app.id, name: app.name, icon: app.icon, html: app.html, desc: app.desc, provider: app.provider });
+                        if (!pkg.ok || !pkg.app) { notify("Paketlenemedi", pkg.error?.message ?? "", "err"); return; }
+                        void signAndDownload(pkg.app, identity).then((signed) => {
+                          notify(signed.ok ? "İmzalı paket indirildi" : "İmzalanamadı", signed.ok ? `${app.name} · ${identity.name}` : signed.error?.message ?? "", "🔏", signed.ok ? "ok" : "err");
+                        });
+                      }}>🔏 .bapp imzala</Btn>
+                    )}
                     <Btn size="sm" variant="danger" onClick={() => { if (confirm(`${app.name} kaldırılsın mı?`)) uninstallPackage(app.id); }}>Kaldır</Btn>
                   </div>
                 ))}

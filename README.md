@@ -128,6 +128,18 @@ Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<scrip
 - Masaüstü kabuğunda her kural eklentisi ayrı bir preload betiği olarak yalnızca `http/https` konuk sayfalarına bağlanır; BabelOS kabuğuna veya `file://` içeriğine girmez. Betik eklentileri `userData/babelos-extensions` altında saklanır ve eklenti yöneticisinden kaldırılınca silinir.
 - Eklentiler imzasız, mağazasız ve bu tarayıcı profilinde geçerlidir. Web demosunda `script` eklentileri güvenlik gerekçesiyle **reddedilir** — kurulum başarısız olur, yanlış güven verilmez.
 
+### Yayıncı imzası ve güven zinciri
+
+Paketler **ECDSA P-256 / SHA-256** ile imzalanabilir. Neden Ed25519 değil: WebCrypto'da P-256 tüm büyük tarayıcılarda tutarlı destekli.
+
+- **Ayarlar → uygulamalar → Yayıncı imzası ve güven**: bir yayıncı adı gir, "Anahtar oluştur". Özel anahtar yalnızca bu tarayıcıda (`localStorage`) durur; "Açık anahtarı indir" yalnızca açık anahtarı içeren bir `.bkey` dosyası üretir.
+- Kurulu bir uygulamada **`.bapp imzala`** → imzalı paket indirilir. İmza, paketin `signature` alanı **hariç** kanonik JSON'u üzerinden hesaplanır; bu yüzden kurulumda içerik yeniden yazılmaz.
+- Başka cihazda **`.bkey`** dosyasını "Güvenilen yayıncı ekle" ile içe aktar. O yayıncının imzalı paketleri **güvenilir** olarak kurulur (onay istemez).
+- İmza geçerli ama yayıncı güvenilmiyorsa kurulum yayıncı adı/anahtar parmak izi gösterilerek **onay** ister. İmza geçersizse (içerik değişmişse) kurulum **reddedilir** ve hiçbir şey yazılmaz.
+- İmzasız paketler eskisi gibi kurulabilir; listede imza durumu açıkça yazar.
+
+Sınırlar: anahtar donanımda korunmaz, anahtar kaybı/çalınması durumunda iptal listesi (revocation) yoktur; imza yalnızca "bu içerik bu anahtarın sahibinden geldi" der, yayıncının niyetini kanıtlamaz.
+
 ### Deneysel kurulum paketi oluşturma
 
 Node.js 26 ile bağımlılıkları yukarıdaki gibi yükledikten sonra Windows üzerinde `npm run package:windows`, Debian/Ubuntu üzerinde `npm run package:linux` çalıştırın. Çıktılar `release/` klasöründedir. Windows kurucusu kullanıcı hesabına kurulum ve Windows masaüstü/Başlat menüsü kısayolu için yapılandırılmıştır; bu, BabelOS içindeki uygulama kısayolları değildir. Linux paketi `.deb` biçimindedir. macOS paketi henüz hazırlanmamıştır.
