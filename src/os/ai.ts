@@ -48,7 +48,7 @@ async function loadPuter() {
 export function providerLabel(id: string): string {
   switch (id) {
     case "puter": return "Puter Cloud (anahtarsız)";
-    case "ollama": return "Ollama · yerel";
+    case "ollama": return "Ollama · sunucu";
     case "openai": return "Uyumlu uç nokta";
     case "local": return "Nucleus · çevrimdışı";
     default: return "Otomatik";
@@ -413,4 +413,21 @@ export function listen(onText: (t: string) => void, onEnd?: () => void): () => v
   return () => {
     try { rec.stop(); } catch { /* yoksay */ }
   };
+}
+
+/** Explicit model discovery; does not download, launch, or verify models. */
+export async function listOllamaModels(cfg: AISettings): Promise<string[]> {
+  const url = (cfg.ollamaUrl || "http://localhost:11434").replace(/\/$/, "") + "/api/tags";
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object" || !Array.isArray((data as { models?: unknown }).models)) {
+    throw new Error("Ollama model listesi geçersiz.");
+  }
+  const models = (data as { models: unknown[] }).models;
+  return [...new Set(models.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const name = (entry as { name?: unknown }).name;
+    return typeof name === "string" && name.trim() === name && name.length > 0 && name.length <= 256 ? [name] : [];
+  }))].slice(0, 200);
 }

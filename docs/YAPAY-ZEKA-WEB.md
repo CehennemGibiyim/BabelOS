@@ -22,3 +22,10 @@ API anahtarı yalnızca açık sekmenin belleğinde tutulur, kalıcı depoya yaz
 ## Sıradaki adımlar
 
 Pages yayını ve tarayıcı matrisi doğrulaması → sandbox ve veri güvenliği → gerçek cihazlarda yerel model bağlantı testleri → sanal makinede tekrarlanabilir Linux ISO ve kurulum testi. Tüm işletim sistemlerinin yerel uygulamalarını çalıştırmak ayrı uyumluluk katmanları gerektirir ve bu depoda henüz uygulanmış değildir.
+
+
+### Sunucuda yüklü modelleri seçme
+
+Ayarlar → Yapay zeka → Ollama (sunucu) → **Sunucudaki modelleri listele** düğmesi, seçili adresin `/api/tags` uç noktasına kullanıcı isteğiyle sorgu yapar; indirme veya model çalıştırma başlatmaz. Seçilen ad ayarlara yazılır. Listenin gelmesi modelin yerel, çevrimdışı, lisanslı veya cihazınıza uygun olduğunu doğrulamaz; uzaktaki sunucu ve bulut modelleri de listelenebilir. Bağlantı kontrolü ayarlar açıldığında ayrıca yapılır. Gerçek Ollama ile doğrulama hâlâ gereklidir; model keşfi testlerinde sahte sunucu yanıtı kullanılmıştır.
+
+Daha geniş platform, VM ve ürün planı: [Çok platformlu ürün ve yerel AI stratejisi](PLATFORM-VE-YEREL-AI-STRATEJISI.md).

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { chatOnce, getPuter, ollamaAlive, providerLabel } from "../os/ai";
+import { useEffect, useRef, useState } from "react";
+import { chatOnce, getPuter, listOllamaModels, ollamaAlive, providerLabel } from "../os/ai";
 import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
 import { CURATED, isLearned, LOCALES } from "../os/i18n";
@@ -16,6 +16,10 @@ export function Settings({ win }: { win: WindowState }) {
   const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
   const [test, setTest] = useState<string>("");
   const [testing, setTesting] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsStatus, setModelsStatus] = useState("");
+  const [modelsBusy, setModelsBusy] = useState(false);
+  const modelRequest = useRef(0);
   const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
   const [persistence, setPersistence] = useState<PersistenceStatus | "loading">("loading");
   const [requestingStorage, setRequestingStorage] = useState(false);
@@ -38,6 +42,31 @@ export function Settings({ win }: { win: WindowState }) {
     void storageEstimate(navigator.storage).then(value => { if (!cancelled) setEstimate(value); });
     return () => { cancelled = true; };
   }, [tab]);
+
+  useEffect(() => {
+    modelRequest.current++;
+    setModels([]);
+    setModelsStatus("");
+    setModelsBusy(false);
+  }, [settings.ai.ollamaUrl]);
+
+  const discoverModels = async () => {
+    const id = ++modelRequest.current;
+    setModelsBusy(true);
+    setModelsStatus("");
+    try {
+      const result = await listOllamaModels(settings.ai);
+      if (id !== modelRequest.current) return;
+      setModels(result);
+      setModelsStatus(result.length ? `${result.length} model listelendi.` : "Sunucuda listelenen model yok.");
+    } catch {
+      if (id !== modelRequest.current) return;
+      setModels([]);
+      setModelsStatus("Model listesi alınamadı. Adresi, sunucuyu ve tarayıcı bağlantı izinlerini kontrol edin.");
+    } finally {
+      if (id === modelRequest.current) setModelsBusy(false);
+    }
+  };
 
   const requestStorage = async () => {
     setRequestingStorage(true);
@@ -77,7 +106,7 @@ export function Settings({ win }: { win: WindowState }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
                   { id: "auto", title: "Otomatik (yerel)", desc: "Önce Ollama denenir. Bağlantı yoksa tarayıcıdaki Nucleus kullanılır." },
-                  { id: "ollama", title: "Ollama (yerel)", desc: "Yerelde çalışır; önce Ollama ve uygun lisanslı model kurulmalı. Donanım ve model indirmesi gerekir." },
+                  { id: "ollama", title: "Ollama (sunucu)", desc: "Yerel sunucu ve uygun yerel modelle çevrimdışı çalışabilir; uzak sunucu veya bulut modeli de seçilebilir." },
                   { id: "local", title: "Nucleus (çevrimdışı)", desc: "Gömülü deterministik motor. Ağ hiç yoksa bile sistem çalışmaya devam eder." },
                   { id: "puter", title: "Puter Cloud", desc: "İsteğe bağlı. Kullanım Puter hesabına ücret olarak yansıyabilir." },
                   { id: "openai", title: "Uyumlu uç nokta", desc: "İsteğe bağlı. Kota ve ücretler seçilen sağlayıcıya göre değişir." },
@@ -113,6 +142,17 @@ export function Settings({ win }: { win: WindowState }) {
                   <>
                     <Field label="Ollama adresi" value={settings.ai.ollamaUrl} onChange={(v) => patchAI({ ollamaUrl: v })} mono />
                     <Field label="Ollama model" value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono />
+                    <div className="sm:col-span-2 space-y-2">
+                      <Btn size="sm" onClick={() => void discoverModels()} disabled={modelsBusy}>{modelsBusy ? "Liste alınıyor…" : "Sunucudaki modelleri listele"}</Btn>
+                      <div role="status" className="text-xs text-white/60">{modelsStatus}</div>
+                      {models.length > 0 && <label className="block text-xs text-white/70">Listeden model seç
+                        <select aria-label="Listeden model seç" value={models.includes(settings.ai.ollamaModel) ? settings.ai.ollamaModel : ""} onChange={e => { if (e.target.value) patchAI({ ollamaModel: e.target.value }); }} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-white">
+                          <option value="">Model seçin</option>
+                          {models.map(model => <option key={model} value={model}>{model}</option>)}
+                        </select>
+                      </label>}
+                      <p className="text-xs text-white/50">Listeleme yalnızca seçili sunucuya sorar; model indirmez veya çalıştırılacağını doğrulamaz. Sunucu uzakta olabilir ve listedeki bazı modeller bulut kullanabilir; model ve sunucuyu kontrol edin.</p>
+                    </div>
                   </>
                 )}
                 {settings.ai.provider === "openai" && (

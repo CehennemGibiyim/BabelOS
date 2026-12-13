@@ -99,7 +99,7 @@ Derleme göreli varlık yolları kullanır; proje kökünde ve GitHub Pages depo
 
 ## 🗺 Yol haritası
 
-**[Karşılaştırma ve öncelik haritası](docs/KARSILASTIRMA-VE-PLAN.md)** · **[docs/ROADMAP.md](docs/ROADMAP.md)** — v0.10 (dünya turu: tam i18n, 25+ yerleşik dil, mobil) → v1.0 Nebula GA (ISO GA, mağaza, ses modu).
+**[Çok platformlu ürün ve yerel AI stratejisi](docs/PLATFORM-VE-YEREL-AI-STRATEJISI.md)** · **[Karşılaştırma ve öncelik haritası](docs/KARSILASTIRMA-VE-PLAN.md)** · **[docs/ROADMAP.md](docs/ROADMAP.md)** — v0.10 (dünya turu: tam i18n, 25+ yerleşik dil, mobil) → v1.0 Nebula GA (ISO GA, mağaza, ses modu).
 
 ## 🤝 Katkı
 
