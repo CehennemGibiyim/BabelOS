@@ -66,3 +66,7 @@ Disk kaydedilmeden önce açılışta kullanılan aynı ağaç doğrulamasından
 ## Kayıt sonuçlarının doğruluğu
 
 Yazar ve terminal başarısız disk yazmasını başarı olarak bildirmez; Yazar metni kopyalanabilmesi için açık tutar. Test Merkezi dosya yazma/silme hatasını başarısızlık sayar. Fabrika uygulamaları ayrı uygulama listesine kurulup sanal diskteki kaynak dosyasına yazılamadığında bu kısmi durum açıkça belirtilir. Görüntü Stüdyosu yalnızca önizleme sunar; sanal diske otomatik kayıt yaptığı iddia edilmez. Bu alanların tümü için bağımsız güvenlik ve gerçek cihaz incelemesi yapılmış değildir.
+
+## Yerel görselin sanal diske kaydı
+
+Görüntü Stüdyosu, Nucleus'un deterministik SVG çıktısını kullanıcı isterse `/home/babel/Gorseller` altına gerçek SVG metni olarak kaydeder; farklı adlarla önceki dosyalar korunur. Başarısız kayıt başarı gibi gösterilmez ve önizleme açık kalır. Bulut sağlayıcısı görsellerinin sanal diske kaydı uygulanmamıştır; mevcut indirme davranışı tarayıcı ve sağlayıcıya bağlıdır. Sanal disk tarayıcı verisidir; harici yedek gereklidir ve sekmeler arası denetim atomik değildir.

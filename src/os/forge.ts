@@ -1,4 +1,4 @@
-import { askJSON, chatOnce, generateImage, type ProviderId2 } from "./ai";
+import { askJSON, chatOnce, type ProviderId2 } from "./ai";
 import { useCustom } from "./custom";
 import { useOS } from "./store";
 import type { AISettings } from "./types";
@@ -211,14 +211,4 @@ export async function forgeApp(prompt: string, cfg: AISettings): Promise<ForgeRe
 export async function removeApp(id: string) {
   useCustom.getState().uninstall(id);
   useOS.getState().deletePath(`/apps/${id}.html`);
-}
-
-/** Görüntü üretimi + diske kayıt. */
-export async function forgeImage(prompt: string, cfg: AISettings): Promise<{ url: string; provider: string; path: string }> {
-  const os = useOS.getState();
-  const { url, provider } = await generateImage(cfg, prompt);
-  const slug = slugify(prompt);
-  os.makeDir("/home/babel/Gorseller");
-  os.writePath(`/home/babel/Gorseller/${slug}.svg`, url);
-  return { url, provider, path: `/home/babel/Gorseller/${slug}.svg` };
 }

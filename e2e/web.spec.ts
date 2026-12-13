@@ -358,3 +358,45 @@ test("forge reports partial installation if app source cannot be saved", async (
   await expect(page.getByRole("status").filter({ hasText: "Kaynak dosyası sanal diske kaydedilemedi" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Kaynağı aç" })).toBeDisabled();
 });
+
+test("local SVG can be explicitly saved twice without overwriting", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="image"]').click();
+  await page.getByRole("button", { name: "✦ Üret" }).click();
+  const save = page.getByRole("button", { name: "💾 Sanal diske kaydet" });
+  await expect(save).toBeVisible();
+  await save.click();
+  await expect(page.getByRole("status").filter({ hasText: "sanal diske kaydedildi:" })).toBeVisible();
+  await save.click();
+  const children = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.home.children.babel.children.Gorseller.children);
+  const names = Object.keys(children);
+  expect(names).toHaveLength(2);
+  expect(names.every(name => /^babel-art-.*\.svg$/.test(name))).toBe(true);
+  for (const name of names) {
+    expect(children[name].content).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    expect(children[name].content).toContain("</svg>");
+  }
+  await page.reload();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.home.children.babel.children.Gorseller.children);
+  expect(Object.keys(stored)).toEqual(names);
+});
+
+test("failed image save preserves preview and does not claim success", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="image"]').click();
+  await page.getByRole("button", { name: "✦ Üret" }).click();
+  const save = page.getByRole("button", { name: "💾 Sanal diske kaydet" });
+  await expect(save).toBeVisible();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "babelos.fs.v1") throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await save.click();
+  await expect(page.getByText("Görsel kaydedilemedi", { exact: true })).toBeVisible();
+  await expect(page.getByText("Görsel kaydedildi", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "üretilen görsel" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "sanal diske kaydedilmedi" })).toBeVisible();
+});
