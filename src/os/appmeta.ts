@@ -21,6 +21,7 @@ export const APPS: AppDefinition[] = [
   { id: "code", name: "Kod Stüdyosu", icon: "⌨", color: "from-emerald-500 to-teal-600", category: "dev", desc: "Yaz, çalıştır, önizle — JS ve HTML sandbox.", w: 940, h: 600, dock: true },
   { id: "forge", name: "Uygulama Fabrikası", icon: "⚗", color: "from-fuchsia-500 to-pink-600", category: "ai", desc: "Tek cümle ile uygulama üret ve kur.", w: 820, h: 600, desktop: true, dock: true },
   { id: "image", name: "Görüntü Stüdyosu", icon: "✦", color: "from-sky-500 to-blue-600", category: "media", desc: "Prompt'tan görsel üret, galeriye kaydet.", w: 860, h: 600, dock: true },
+  { id: "extensions", name: "Eklentiler", icon: "🧩", color: "from-emerald-500 to-cyan-600", category: "net", desc: "Tarayıcı eklentisi kur: .bext, kurallar, aç/kapat.", w: 880, h: 640, desktop: true, dock: true },
   { id: "browser", name: "Babel Web", icon: "◍", color: "from-cyan-500 to-sky-600", category: "net", desc: "Gömülü tarayıcı + okuma modu.", w: 960, h: 620, dock: true },
   { id: "writer", name: "Yazar", icon: "✎", color: "from-rose-400 to-red-500", category: "ai", desc: "Zeka destekli doküman ve metin editörü.", w: 880, h: 600, dock: true },
   { id: "weather", name: "Hava Durumu", icon: "⛅", color: "from-lime-400 to-emerald-500", category: "net", desc: "Open-Meteo ücretsiz API, anahtar yok.", w: 720, h: 540, dock: true },

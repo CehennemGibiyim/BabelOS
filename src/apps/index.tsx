@@ -4,6 +4,7 @@ import { Assistant } from "./Assistant";
 import { Browser } from "./Browser";
 import { CodeStudio } from "./CodeStudio";
 import { Docs } from "./Docs";
+import { Extensions } from "./Extensions";
 import { Files } from "./Files";
 import { Forge } from "./Forge";
 import { ImageStudio } from "./ImageStudio";
@@ -57,6 +58,8 @@ export function renderApp(win: WindowState) {
       return <ImageStudio win={win} />;
     case "browser":
       return <Browser />;
+    case "extensions":
+      return <Extensions win={win} />;
     case "writer":
       return <Writer win={win} />;
     case "weather":

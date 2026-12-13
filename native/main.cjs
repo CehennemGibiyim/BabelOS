@@ -1,9 +1,21 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, ipcMain } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const extensions = require('./extensions.cjs');
+
 const shellFile = path.join(__dirname, '..', 'dist', 'index.html');
 const shellURL = pathToFileURL(shellFile).href;
+
+// Extension management is only reachable from the trusted local shell frame.
+const extensionHandlers = extensions.handlers();
+for (const [channel, handler] of Object.entries(extensionHandlers)) {
+  ipcMain.handle(`babelos-ext:${channel}`, (event, ...args) => {
+    const frame = event.senderFrame;
+    if (!frame || frame.url !== shellURL) return { ok: false, error: 'yetkisiz çağrı' };
+    return handler(...args);
+  });
+}
 function allowedWebURL(value) {
   try {
     const parsed = new URL(value);
@@ -50,6 +62,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  extensions.initExtensions();
   // Device permissions stay denied. Electron uses its save dialog for downloads;
   // downloaded files are never executed automatically.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));

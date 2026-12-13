@@ -1,6 +1,8 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import type { WebviewTag, DidNavigateEvent, DidNavigateInPageEvent, DidFailLoadEvent } from "electron";
 import { parseWebAddress, youtubeVideoEmbed } from "../os/webAddress";
+import { useExtensions } from "../os/extensions";
+import { rulesForAddress } from "../os/extensionPackage";
 import { Btn } from "../ui/kit";
 
 const LINKS = [
@@ -28,6 +30,13 @@ export function Browser() {
   const videoEmbed = youtubeVideoEmbed(url);
   const native = (window as Window & { babelNative?: { webview?: boolean } }).babelNative?.webview === true;
   const activeRead = useRef<AbortController | null>(null);
+  const extensions = useExtensions((s) => s.extensions);
+  // Rule extensions are the part that works in the web demo: inject their CSS into the embedded page document.
+  const pageRules = currentUrl === url ? rulesForAddress(extensions.filter((e) => e.enabled !== false), url) : [];
+  const injectedCss = pageRules.flatMap(({ rule }) => [
+    ...(rule.hide ?? []).length ? [`${rule.hide!.join(", ")} { display: none !important; }`] : [],
+    ...(rule.css ? [rule.css] : []),
+  ]).join("\n");
   let externalAddress: string | null = null;
   try { externalAddress = parseWebAddress(input); } catch { /* wait for a valid address */ }
   useEffect(() => () => activeRead.current?.abort(), []);
@@ -54,7 +63,12 @@ export function Browser() {
     };
     const start = () => setPageLoading(true);
     const stop = () => { setPageLoading(false); updateHistory(); };
+    const injectRules = () => {
+      if (!injectedCss) return;
+      void view.insertCSS(injectedCss).catch(() => undefined);
+    };
     view.addEventListener("dom-ready", ready);
+    view.addEventListener("dom-ready", injectRules);
     view.addEventListener("did-navigate", navigated);
     view.addEventListener("did-navigate-in-page", navigated);
     view.addEventListener("did-fail-load", failed);
@@ -63,13 +77,14 @@ export function Browser() {
     return () => {
       nativeReady.current = false;
       view.removeEventListener("dom-ready", ready);
+      view.removeEventListener("dom-ready", injectRules);
       view.removeEventListener("did-navigate", navigated);
       view.removeEventListener("did-navigate-in-page", navigated);
       view.removeEventListener("did-fail-load", failed);
       view.removeEventListener("did-start-loading", start);
       view.removeEventListener("did-stop-loading", stop);
     };
-  }, [native, mode, revision]);
+  }, [native, mode, revision, injectedCss]);
 
   const cancelRead = () => {
     activeRead.current?.abort();
@@ -132,6 +147,13 @@ export function Browser() {
         <p>{native ? "Yerel görünümde açılır pencereler ve site izinleri kapalıdır. İndirmeler kaydetme onayı ister; dosyalar otomatik çalıştırılmaz." : "Web demosunda siteler çerçevelemeyi engelleyebilir; yerel masaüstü uygulaması ayrı çalışır. Gömülü sayfa adresi her zaman güncellenmez."}</p>
         <p>Metin getirme, son gidilen adresin tamamını üçüncü taraf r.jina.ai servisine gönderir; gizli bağlantılarda kullanmayın.</p>
       </details>
+      {(pageRules.length > 0 || !native) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-1 text-[10.5px] text-white/45">
+          <span className="capitalize">🧩 {extensions.filter((e) => e.enabled).length} eklenti etkin</span>
+          {pageRules.length > 0 && <span className="text-cyan-200/80">{pageRules.length} kural bu sayfaya uygulandı: {pageRules.map(({ rule }) => rule.label).join(", ")}</span>}
+          {!native && <span className="text-white/30">Kurallar gömülü görünümde çalışır; betik eklentileri yerel kabuk ister.</span>}
+        </div>
+      )}
       {native && pageLoading && <div role="status" className="shrink-0 px-3 text-xs text-white/60">Sayfa yükleniyor…</div>}
       {error && <div role="alert" className="shrink-0 px-3 py-2 text-xs text-amber-300">{error}</div>}
       <div className="min-h-0 flex-1 bg-black/40">
