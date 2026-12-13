@@ -5,14 +5,15 @@
 ## ✅ v0.9.x — Temel (şu an buradayız)
 - [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
 - [x] Kalıcı sanal dosya sistemi (aether→**babel-vfs**)
-- [x] Sandbox yürütücü (izole iframe, watchdog)
+- [x] Sandbox yürütücü (izole iframe, en iyi çabayla zaman aşımı; tam güvenlik garantisi değil)
 - [x] Çok sağlayıcılı zeka: Ollama → Puter.js → OpenAI-uyumlu → Nucleus
 - [x] Uygulama Fabrikası: tek cümle → kurulan çalışan uygulama
 - [x] ISO derleme kiti: archiso profili, `babeld`, `babel-install`, CI
 - [x] **babel-core**: 11 yerleşik dil + ~70 dili AI ile öğrenme ve önbellekleme
 - [x] Açılış/kapanış animasyonlu amblem stinger'ları
 - [x] Test Merkezi (gerçek doğrulama)
-- [x] GitHub Pages + ISO CI iş akışları
+- [x] GitHub Pages CI iş akışı
+- [ ] ISO CI ve uçtan uca kurulum doğrulaması (kit deneysel)
 
 ## 🔜 v0.10 — Dünya turu
 - [ ] Tüm uygulama içi metinlerin i18n'e taşınması (şu an sistem kabuğu çevrili)

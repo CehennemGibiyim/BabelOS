@@ -44,6 +44,7 @@ export interface AISettings {
   puterModel: string;
   ollamaUrl: string;
   ollamaModel: string;
+  openaiModel: string;
   baseUrl: string;
   apiKey: string;
   temperature: number;

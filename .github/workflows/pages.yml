@@ -3,6 +3,7 @@ name: Deploy BabelOS Web
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages-deploy' }}
   cancel-in-progress: true
 
 jobs:
@@ -23,20 +24,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci || npm install
-      # Repo alt dizinine (/babelos) yayınlanıyorsa base yolunu yamala.
-      # gh variable set PAGES_BASE --body "/babelos"
-      - name: Patch vite base path (optional)
-        run: |
-          if [ -n "${{ vars.PAGES_BASE }}" ]; then
-            node -e "
-              const fs=require('fs');
-              const f='vite.config.ts';
-              let s=fs.readFileSync(f,'utf8');
-              if(!/base:/.test(s)) s=s.replace('defineConfig({', 'defineConfig({ base: \"${{ vars.PAGES_BASE }}\",');
-              fs.writeFileSync(f,s);
-            "
-          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
       - run: npm run build
       - name: Verify single-file output
         run: |
@@ -48,6 +38,7 @@ jobs:
           path: dist
 
   deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: build
     runs-on: ubuntu-latest
     environment:

@@ -69,9 +69,10 @@ export function Assistant({ win }: { win: WindowState }) {
       const full: ChatMessage[] = [{ role: "system", content: PERSONAS[persona] }, ...history.slice(-12)];
       let acc = "";
       let providerName = "";
+      let failure = "";
       for await (const part of streamChat(ai, full)) {
         if (part.provider) providerName = part.provider;
-        if (part.error && !acc) setMeta({ provider: part.error, model: "hata" });
+        if (part.error) failure = part.error;
         if (part.delta) {
           acc += part.delta;
           setPartial(acc);
@@ -79,7 +80,7 @@ export function Assistant({ win }: { win: WindowState }) {
       }
       setMsgs((m) => [...m, { role: "assistant", content: acc, at: Date.now(), provider: providerName, model: providerName === "puter" ? ai.puterModel : "" }]);
       setPartial("");
-      setMeta({ provider: providerName, model: providerName === "puter" ? ai.puterModel : "" });
+      setMeta(failure ? { provider: failure, model: "hata" } : { provider: providerName, model: providerName === "puter" ? ai.puterModel : "" });
       if (ai.tts && acc) speak(acc);
     } finally {
       setBusy(false);

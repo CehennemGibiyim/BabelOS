@@ -27,8 +27,8 @@ export function Settings({ win }: { win: WindowState }) {
     setTesting(true);
     setTest("");
     const res = await chatOnce(settings.ai, [{ role: "user", content: "Tek cümle: BabelOS çalışıyor mu? Türkçe yanıtla." }]);
-    setTest(`✓ ${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms\n\n${res.text}`);
-    notify("Zeka bağlantısı", `${providerLabel(res.provider)} yanıt verdi`, "🜁", "ok");
+    setTest(`${res.error ? "⚠ " + res.error + "\n" : "✓ "}${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms\n\n${res.text}`);
+    notify("Zeka bağlantısı", res.error || `${providerLabel(res.provider)} yanıt verdi`, "🜁", res.error ? "warn" : "ok");
     setTesting(false);
   };
 
@@ -55,7 +55,7 @@ export function Settings({ win }: { win: WindowState }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
                   { id: "auto", title: "Otomatik (yerel)", desc: "Önce Ollama denenir. Bağlantı yoksa tarayıcıdaki Nucleus kullanılır." },
-                  { id: "ollama", title: "Ollama (yerel)", desc: "Tamamen ücretsiz ve çevrimdışı. `ollama pull llama3.2` ile model indir, daemon 11434'te dinler." },
+                  { id: "ollama", title: "Ollama (yerel)", desc: "Yerelde çalışır; önce Ollama ve uygun lisanslı model kurulmalı. Donanım ve model indirmesi gerekir." },
                   { id: "local", title: "Nucleus (çevrimdışı)", desc: "Gömülü deterministik motor. Ağ hiç yoksa bile sistem çalışmaya devam eder." },
                   { id: "puter", title: "Puter Cloud", desc: "İsteğe bağlı. Kullanım Puter hesabına ücret olarak yansıyabilir." },
                   { id: "openai", title: "Uyumlu uç nokta", desc: "İsteğe bağlı. Kota ve ücretler seçilen sağlayıcıya göre değişir." },
@@ -96,7 +96,7 @@ export function Settings({ win }: { win: WindowState }) {
                 {settings.ai.provider === "openai" && (
                   <>
                     <Field label="Uç nokta (/chat/completions)" value={settings.ai.baseUrl} onChange={(v) => patchAI({ baseUrl: v })} mono placeholder="https://api.groq.com/openai/v1" />
-                    <Field label="Model" value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono placeholder="llama-3.3-70b-versatile" />
+                    <Field label="Model" value={settings.ai.openaiModel} onChange={(v) => patchAI({ openaiModel: v })} mono placeholder="model-kimliği" />
                     <Field label="Anahtar (isteğe bağlı)" value={settings.ai.apiKey} onChange={(v) => patchAI({ apiKey: v })} type="password" mono />
                   </>
                 )}
@@ -107,7 +107,7 @@ export function Settings({ win }: { win: WindowState }) {
                 </label>
               </div>
               <p className="mt-3 text-[11.5px] leading-relaxed text-white/35">
-                Yerel seçenekler bulut hesabı gerektirmez. Bulut hizmetlerini seçersen isteklerin ilgili sağlayıcıya gönderilir.
+                Yerel seçenekler bulut hesabı gerektirmez. Bulut istekleri seçilen sağlayıcıya gönderilir; kota, ücret ve CORS kuralları değişebilir. API anahtarı yalnızca bu sekmenin belleğinde tutulur ve yenilemede silinir.
               </p>
             </Panel>
           </>

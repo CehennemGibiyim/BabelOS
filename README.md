@@ -19,7 +19,7 @@
 
 ## Canlı masaüstü
 
-Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** sahnesini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
+Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve Babel amblemli **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
 
 - Sağ alttaki düğmeler hareketi duraklatır, canlı sahneyi değiştirir ve tam ekran görünümünü açar. Tam ekrandan çıkmak için `Esc` kullan.
 - Üst çubuktaki hoparlör, tarayıcıda üretilen makine sesini açar. Ses başlangıçta kapalıdır.
@@ -60,7 +60,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Terminal** | 40+ komut + doğal dil yönlendirme (`mkdir`, `run x.js`, `forge`, `ps`…) |
 | **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
-| **Test Merkezi** | 10 kontrol; canlı masaüstü testi iki sahnenin karelerini piksel düzeyinde karşılaştırır |
+| **Test Merkezi** | 10 kontrol; canlı masaüstü testi beş sahnenin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
 
 ## Yerel yapay zeka
@@ -68,6 +68,8 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 Varsayılan **Otomatik (yerel)** mod, yapay zeka isteği geldiğinde önce Ollama'yı dener. Ollama yoksa sınırlı, kural tabanlı Nucleus çalışır. Yalnızca tarayıcıyı kullanmak için **Ayarlar > Yapay zeka > Nucleus** seçilebilir.
 
 Puter ve OpenAI uyumlu servisler isteğe bağlıdır. Kullanıcı hesabına ücret yansıyabilir. Ücretsiz ve çevrimdışı kullanım için yerel seçeneklerde kal. Hava durumu ve web uygulamaları ayrıca internet bağlantısı kullanır.
+
+Yerel kurulum, GitHub Pages kaynak izni ve sağlayıcı sınırları: **[Ücretsiz yapay zekâ ve web rehberi](docs/YAPAY-ZEKA-WEB.md)**. API anahtarları artık yalnızca sekme belleğinde tutulur; sayfa yenilenince tekrar girilmelidir.
 
 ## ISO taslağı
 
@@ -79,11 +81,11 @@ Puter ve OpenAI uyumlu servisler isteğe bağlıdır. Kullanıcı hesabına ücr
 2. **Settings → Pages → Source: GitHub Actions**
 3. `https://<kullanıcı>.github.io/<repo>/` hazır
 
-Alt dizin base yolu CI değişkeniyle otomatik yamalanır: `gh variable set PAGES_BASE --body "/<repo>"`
+Derleme göreli varlık yolları kullanır; proje kökünde ve GitHub Pages depo alt dizininde çalışacak şekilde yapılandırılmıştır.
 
 ## 🗺 Yol haritası
 
-**[docs/ROADMAP.md](docs/ROADMAP.md)** — v0.10 (dünya turu: tam i18n, 25+ yerleşik dil, mobil) → v1.0 Nebula GA (ISO GA, mağaza, ses modu).
+**[Karşılaştırma ve öncelik haritası](docs/KARSILASTIRMA-VE-PLAN.md)** · **[docs/ROADMAP.md](docs/ROADMAP.md)** — v0.10 (dünya turu: tam i18n, 25+ yerleşik dil, mobil) → v1.0 Nebula GA (ISO GA, mağaza, ses modu).
 
 ## 🤝 Katkı
 
