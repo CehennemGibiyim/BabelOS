@@ -59,9 +59,10 @@ export function CodeStudio({ win }: { win: WindowState }) {
       const text = res.text.replace(/```[a-z]*\n/g, "").replace(/```/g, "");
       if (mode === "fix") {
         const fence = res.text.match(/```(?:js|javascript)?\n([\s\S]*?)```/);
-        if (fence) setCode(fence[1].trim());
-        writePath(path, fence ? fence[1].trim() : code);
-        notify("AI düzeltmesi uygulandı", path, "⌨", "ok");
+        if (fence && writePath(path, fence[1].trim())) {
+          setCode(fence[1].trim());
+          notify("AI düzeltmesi uygulandı", path, "⌨", "ok");
+        }
       }
       setAiMsg(`${res.provider} · ${res.ms} ms\n\n${text}`);
       setTab("kod");
@@ -96,7 +97,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
           <Btn size="sm" onClick={() => askAI("explain")} disabled={aiBusy}>
             💡 açıkla
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => { writePath(path, code); notify("Kaydedildi", path, "💾", "ok"); }}>
+          <Btn size="sm" variant="ghost" onClick={() => { if (writePath(path, code)) notify("Kaydedildi", path, "💾", "ok"); }}>
             Kaydet
           </Btn>
           <Btn size="sm" variant="primary" onClick={() => void run()} disabled={running}>
@@ -121,8 +122,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === "s") {
                   e.preventDefault();
-                  writePath(path, code);
-                  notify("Kaydedildi", path, "💾", "ok");
+                  if (writePath(path, code)) notify("Kaydedildi", path, "💾", "ok");
                 }
                 if (e.key === "Tab") {
                   e.preventDefault();

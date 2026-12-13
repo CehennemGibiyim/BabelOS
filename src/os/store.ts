@@ -52,7 +52,7 @@ interface OSState {
   makeDir: (path: string) => boolean;
   deletePath: (path: string) => boolean;
   renamePath: (path: string, name: string) => boolean;
-  setFs: (root: FSNode) => void;
+  setFs: (root: FSNode) => boolean;
   patchSettings: (p: Partial<Settings>) => void;
   patchAI: (p: Partial<AISettings>) => void;
   setSpotlight: (v: boolean) => void;
@@ -239,8 +239,11 @@ export const useOS = create<OSState>((set, get) => ({
   writePath: (path, content) => {
     const res = writeFile(get().fs, path, content);
     if (res.ok) {
+      if (!saveDisk(res.root)) {
+        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+        return false;
+      }
       set({ fs: res.root });
-      saveDisk(res.root);
       get().addLog("ok", `yazıldı: ${path}`);
       return true;
     }
@@ -251,8 +254,11 @@ export const useOS = create<OSState>((set, get) => ({
   makeDir: (path) => {
     const res = mkdir(get().fs, path);
     if (res.ok) {
+      if (!saveDisk(res.root)) {
+        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+        return false;
+      }
       set({ fs: res.root });
-      saveDisk(res.root);
       get().addLog("ok", `dizin oluşturuldu: ${path}`);
       return true;
     }
@@ -263,8 +269,11 @@ export const useOS = create<OSState>((set, get) => ({
   deletePath: (path) => {
     const res = fsRemove(get().fs, path);
     if (res.ok) {
+      if (!saveDisk(res.root)) {
+        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+        return false;
+      }
       set({ fs: res.root });
-      saveDisk(res.root);
       get().addLog("warn", `silindi: ${path}`);
       return true;
     }
@@ -274,16 +283,24 @@ export const useOS = create<OSState>((set, get) => ({
   renamePath: (path, name) => {
     const res = fsRename(get().fs, path, name);
     if (res.ok) {
+      if (!saveDisk(res.root)) {
+        get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+        return false;
+      }
       set({ fs: res.root });
-      saveDisk(res.root);
       return true;
     }
+    get().notify("Yeniden adlandırılamadı", res.error, "⚠", "err");
     return false;
   },
 
   setFs: (root) => {
+    if (!saveDisk(root)) {
+      get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; mevcut disk korunuyor.", "⚠", "err");
+      return false;
+    }
     set({ fs: root });
-    saveDisk(root);
+    return true;
   },
 
   patchSettings: (p) =>
@@ -308,7 +325,11 @@ export const useOS = create<OSState>((set, get) => ({
 
   hardReset: () => {
     const root = resetDisk();
-    localStorage.removeItem(SETTINGS_KEY);
+    if (!root) {
+      get().notify("Sıfırlama başarısız", "Disk kaydedilemedi; mevcut dosyalar korunuyor.", "⚠", "err");
+      return;
+    }
+    try { localStorage.removeItem(SETTINGS_KEY); } catch { /* tarayıcı depolaması engellenmiş */ }
     set({ fs: root, settings: loadSettings(), windows: [], processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
   },
 

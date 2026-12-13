@@ -111,19 +111,52 @@ export function loadDisk(): FSNode {
   return seedDisk();
 }
 
-export function saveDisk(root: FSNode) {
+export function saveDisk(root: FSNode): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(root));
+    return true;
   } catch {
-    /* kota dolu */
+    return false;
   }
 }
 
-export function resetDisk(): FSNode {
-  localStorage.removeItem(KEY);
+export function resetDisk(): FSNode | null {
   const root = seedDisk();
-  saveDisk(root);
-  return root;
+  return saveDisk(root) ? root : null;
+}
+
+const reservedNames = new Set(["__proto__", "prototype", "constructor", ".", ".."]);
+function validName(name: string): boolean {
+  return name.length > 0 && name.length <= 255 && !reservedNames.has(name) && !/[\/\\\0]/.test(name);
+}
+function validPath(path: string): boolean {
+  return normalize(path).split("/").filter(Boolean).every(validName);
+}
+const owns = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+
+/** Validate untrusted JSON before replacing the current disk. */
+export function parseDiskBackup(raw: string): FSNode {
+  if (raw.length > 5 * 1024 * 1024) throw new Error("Yedek 5 MB sınırını aşıyor.");
+  let root: unknown;
+  try { root = JSON.parse(raw); } catch { throw new Error("Yedek geçerli JSON değil."); }
+  const stack: Array<{ node: unknown; name: string; depth: number }> = [{ node: root, name: "/", depth: 0 }];
+  let count = 0;
+  while (stack.length) {
+    const { node, name, depth } = stack.pop()!;
+    if (++count > 10000 || depth > 64 || !node || typeof node !== "object" || Array.isArray(node)) throw new Error("Yedek yapısı geçersiz veya çok büyük.");
+    const n = node as Record<string, unknown>;
+    if (n.name !== name || typeof n.modified !== "number" || !Number.isFinite(n.modified)) throw new Error("Yedek düğümü geçersiz.");
+    if (n.type === "file") {
+      if (name === "/" || typeof n.content !== "string" || n.children !== undefined) throw new Error("Yedek dosyası geçersiz.");
+    } else if (n.type === "dir") {
+      if (!n.children || typeof n.children !== "object" || Array.isArray(n.children) || n.content !== undefined) throw new Error("Yedek dizini geçersiz.");
+      for (const [childName, child] of Object.entries(n.children)) {
+        if (!validName(childName)) throw new Error("Yedekte geçersiz bir ad var.");
+        stack.push({ node: child, name: childName, depth: depth + 1 });
+      }
+    } else throw new Error("Yedekte bilinmeyen düğüm türü var.");
+  }
+  return root as FSNode;
 }
 
 /** Yol üzerindeki düğümü bulur. */
@@ -132,7 +165,7 @@ export function getNode(root: FSNode, path: string): FSNode | null {
   if (p === "/") return root;
   let cur: FSNode = root;
   for (const seg of p.split("/").filter(Boolean)) {
-    if (cur.type !== "dir" || !cur.children || !cur.children[seg]) return null;
+    if (cur.type !== "dir" || !cur.children || !owns(cur.children, seg)) return null;
     cur = cur.children[seg];
   }
   return cur;
@@ -143,6 +176,7 @@ function clone(root: FSNode): FSNode {
 }
 
 export function writeFile(root: FSNode, path: string, content: string): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(path) || normalize(path) === "/") return { root, ok: false, error: "geçersiz yol" };
   const next = clone(root);
   const parent = getNode(next, parentOf(path));
   if (!parent || parent.type !== "dir") return { root, ok: false, error: "böyle bir dizin yok" };
@@ -155,12 +189,13 @@ export function writeFile(root: FSNode, path: string, content: string): { root: 
 }
 
 export function mkdir(root: FSNode, path: string): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(path)) return { root, ok: false, error: "geçersiz yol" };
   const next = clone(root);
   const parts = normalize(path).split("/").filter(Boolean);
   let cur: FSNode = next;
   for (const seg of parts) {
     if (!cur.children) cur.children = {};
-    if (!cur.children[seg]) cur.children[seg] = dir(seg);
+    if (!owns(cur.children, seg)) cur.children[seg] = dir(seg);
     else if (cur.children[seg].type === "file") return { root, ok: false, error: "aynı adda dosya var" };
     cur = cur.children[seg];
   }
@@ -168,21 +203,25 @@ export function mkdir(root: FSNode, path: string): { root: FSNode; ok: boolean; 
 }
 
 export function remove(root: FSNode, path: string): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(path) || normalize(path) === "/") return { root, ok: false, error: "geçersiz yol" };
   const next = clone(root);
   const parent = getNode(next, parentOf(path));
   const name = baseName(path);
-  if (!parent || parent.type !== "dir" || !parent.children || !parent.children[name])
+  if (!parent || parent.type !== "dir" || !parent.children || !owns(parent.children, name))
     return { root, ok: false, error: "böyle bir yol yok" };
   delete parent.children[name];
   return { root: next, ok: true };
 }
 
 export function rename(root: FSNode, path: string, newName: string): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(path) || normalize(path) === "/" || !validName(newName)) return { root, ok: false, error: "geçersiz ad" };
   const next = clone(root);
   const parent = getNode(next, parentOf(path));
   const name = baseName(path);
-  if (!parent || parent.type !== "dir" || !parent.children || !parent.children[name])
+  if (!parent || parent.type !== "dir" || !parent.children || !owns(parent.children, name))
     return { root, ok: false, error: "böyle bir yol yok" };
+  if (name === newName) return { root, ok: true };
+  if (owns(parent.children, newName)) return { root, ok: false, error: "hedef zaten var" };
   const node = parent.children[name];
   delete parent.children[name];
   node.name = newName;
@@ -214,7 +253,7 @@ export function diskUsage(root: FSNode): { files: number; dirs: number; bytes: n
     }
   };
   Object.values(root.children || {}).forEach(walk);
-  return { files, dirs: dirs - 1, bytes };
+  return { files, dirs, bytes };
 }
 
 export function formatBytes(n: number): string {

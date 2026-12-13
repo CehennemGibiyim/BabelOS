@@ -37,3 +37,36 @@ test("local AI failure is visible instead of a false success", async ({ page }) 
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.locator("pre").filter({ hasText: "Ollama HTTP 404" })).toBeVisible();
 });
+
+test("disk backup can be restored and invalid backups do not replace it", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "depolama" }).click();
+  const input = page.getByLabel("Yedeği geri yükle");
+  const backup = { name: "/", type: "dir", modified: 1, children: { note: { name: "note", type: "file", content: "yedek içeriği", modified: 1 } } };
+  page.once("dialog", dialog => dialog.accept());
+  await input.setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.getByText("Yedek geri yüklendi")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.note.content)).toBe("yedek içeriği");
+  await input.setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await expect(page.getByText("Yedek yüklenemedi")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.fs.v1")!).children.note.content)).toBe("yedek içeriği");
+});
+
+test("quota failure on restore leaves the old disk intact", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: "depolama" }).click();
+  const before = await page.evaluate(() => localStorage.getItem("babelos.fs.v1"));
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "babelos.fs.v1") throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByLabel("Yedeği geri yükle").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ name: "/", type: "dir", modified: 1, children: {} })) });
+  await expect(page.getByText("Disk kaydedilemedi")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(before);
+});

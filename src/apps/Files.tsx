@@ -114,10 +114,8 @@ export function Files({ win }: { win: WindowState }) {
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !name.trim()) return;
                 const p = normalize(`${cwd}/${name.trim()}`);
-                if (creating === "dir") makeDir(p);
-                else writePath(p, "");
-                setCreating(null);
-                notify("Oluşturuldu", p, "🗂", "ok");
+                const ok = creating === "dir" ? makeDir(p) : writePath(p, "");
+                if (ok) { setCreating(null); notify("Oluşturuldu", p, "🗂", "ok"); }
               }}
               placeholder={creating === "dir" ? "klasör adı" : "dosya adı (ör. not.md)"}
               className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[12.5px]"
@@ -128,9 +126,8 @@ export function Files({ win }: { win: WindowState }) {
               onClick={() => {
                 if (!name.trim()) return;
                 const p = normalize(`${cwd}/${name.trim()}`);
-                if (creating === "dir") makeDir(p);
-                else writePath(p, "");
-                setCreating(null);
+                const ok = creating === "dir" ? makeDir(p) : writePath(p, "");
+                if (ok) setCreating(null);
               }}
             >
               oluştur
@@ -164,7 +161,7 @@ export function Files({ win }: { win: WindowState }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       const nn = prompt("Yeni ad", n.name);
-                      if (nn) renamePath(path, nn);
+                      if (nn && renamePath(path, nn)) setSel(normalize(`${cwd}/${nn}`));
                     }}
                     title="Yeniden adlandır"
                     className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-amber-500/40"

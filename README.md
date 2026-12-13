@@ -63,6 +63,10 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi beş sahnenin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
 
+## Sanal disk yedeği
+
+**Ayarlar → depolama** bölümünden sanal diski JSON olarak yedekleyip geri yükleyebilirsiniz. Geri yükleme mevcut sanal diskin yerini alır; önce yedek alın. Bu yedeğe ayarlar ve ayrı saklanan fabrika uygulamaları dahil değildir. Tarayıcı verilerinin silinmesi veya kota sorunları veri kaybına yol açabileceğinden yedekleri tarayıcı dışında saklayın.
+
 ## Yerel yapay zeka
 
 Varsayılan **Otomatik (yerel)** mod, yapay zeka isteği geldiğinde önce Ollama'yı dener. Ollama yoksa sınırlı, kural tabanlı Nucleus çalışır. Yalnızca tarayıcıyı kullanmak için **Ayarlar > Yapay zeka > Nucleus** seçilebilir.

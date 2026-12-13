@@ -22,7 +22,7 @@ const QUICK = [
 ];
 
 export function Assistant({ win }: { win: WindowState }) {
-  const { settings, patchAI, openApp, notify, writePath, setFs } = useOS();
+  const { settings, patchAI, openApp, notify, writePath } = useOS();
   const ai = settings.ai;
   const [msgs, setMsgs] = useState<ChatMessage[]>([
     {
@@ -218,10 +218,8 @@ export function Assistant({ win }: { win: WindowState }) {
           <button
             onClick={() => {
               const md = msgs.map((m) => `## ${m.role === "user" ? "Soru" : "Babel"}\n\n${m.content}`).join("\n\n");
-              setFs(useOS.getState().fs);
               const p = `/home/babel/Belgeler/sohbet-${Date.now().toString().slice(-6)}.md`;
-              writePath(p, md);
-              notify("Sohbet kaydedildi", p, "💾", "ok");
+              if (writePath(p, md)) notify("Sohbet kaydedildi", p, "💾", "ok");
             }}
             className="hover:text-violet-300"
           >
