@@ -12,8 +12,8 @@
     "test:e2e": "playwright test",
     "desktop": "npm run build && electron native/main.cjs",
     "test:desktop": "playwright test --config=playwright.desktop.config.ts",
-    "package:linux": "npm run build && electron-builder --linux deb",
-    "package:windows": "npm run build && electron-builder --win nsis"
+    "package:linux": "npm run build && electron-builder --linux deb --publish never",
+    "package:windows": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
