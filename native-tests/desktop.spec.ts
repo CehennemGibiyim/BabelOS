@@ -19,7 +19,10 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-  const app = await electron.launch({ args: ['--no-sandbox', 'native/main.cjs'] });
+  const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
+  const app = await electron.launch(packagedExecutable
+    ? { executablePath: packagedExecutable, args: ['--no-sandbox'] }
+    : { args: ['--no-sandbox', 'native/main.cjs'] });
   try {
     const page = await app.firstWindow();
     await page.locator('.dock-button[data-app="browser"]').click();
@@ -41,11 +44,41 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     }, url)).toBe('complete');
     await app.evaluate(async ({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
-      const pos = await guest.executeJavaScript('(() => { const r = document.querySelector("a").getBoundingClientRect(); return {x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2)} })()');
-      guest.sendInputEvent({ type: 'mouseDown', x: pos.x, y: pos.y, button: 'left', clickCount: 1 });
-      guest.sendInputEvent({ type: 'mouseUp', x: pos.x, y: pos.y, button: 'left', clickCount: 1 });
+      // Track trusted input from the guest so CI can distinguish focus from actual delivery.
+      guest.focus();
+      await guest.executeJavaScript(`window.__babelTestEvents = [];
+        for (const name of ['keydown', 'keypress', 'keyup', 'click'])
+          document.addEventListener(name, event => window.__babelTestEvents.push({ type: event.type, key: event.key, trusted: event.isTrusted, target: event.target?.tagName }));
+        document.querySelector("a").focus();`);
     }, url);
-    await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    // In headless CI the renderer can report focus before it accepts input.
+    // Probe with a harmless modifier, then activate the link only after receipt.
+    await expect.poll(async () => app.evaluate(async ({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+      const delivered = await guest.executeJavaScript('window.__babelTestEvents.some(event => event.type === "keydown" && event.key === "Shift" && event.trusted)');
+      if (!delivered) {
+        guest.focus();
+        guest.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+        guest.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      }
+      return delivered;
+    }, url), { timeout: 15_000, intervals: [100, 250, 500] }).toBe(true);
+    await app.evaluate(({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+      guest.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+      guest.sendInputEvent({ type: 'char', keyCode: 'Enter' });
+      guest.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    }, url);
+    try {
+      await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    } catch (error) {
+      const diagnostics = await app.evaluate(async ({ webContents }) => Promise.all(webContents.getAllWebContents().filter(w => w.getType() === 'webview').map(async guest => ({
+        url: guest.getURL(), focused: guest.isFocused(), loading: guest.isLoading(),
+        page: await guest.executeJavaScript('({active: document.activeElement?.outerHTML, focus: document.hasFocus(), visibility: document.visibilityState, events: window.__babelTestEvents})').catch(() => null),
+      }))));
+      console.log('Guest navigation diagnostics:', JSON.stringify(diagnostics));
+      throw error;
+    }
     await expect.poll(async () => app.evaluate(({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected);
       return guest?.navigationHistory.canGoBack() ?? false;

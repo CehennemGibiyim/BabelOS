@@ -1,0 +1,82 @@
+name: Experimental desktop packages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            command: package:linux
+            artifact: release/*.deb
+          - os: windows-latest
+            command: package:windows
+            artifact: release/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron --no
+      - name: Build installer
+        shell: bash
+        run: |
+          npm run ${{ matrix.command }} > package.log 2>&1 || {
+            tail -n 30 package.log
+            message=$(grep -E '⨯|Error|error|ERR_' package.log | tail -n 1 | tr -d '\r' | cut -c1-500)
+            echo "::error::Packaging failed: $message"
+            exit 1
+          }
+          tail -n 30 package.log
+        env:
+          # These are experimental unsigned artifacts, not a published release.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - if: runner.os == 'Linux'
+        run: npx playwright install-deps chromium
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          xvfb-run -a npm run test:desktop > desktop-test.log 2>&1 || {
+            cat desktop-test.log
+            python3 -c "from pathlib import Path; s=Path('desktop-test.log').read_text(errors='replace')[-9000:]; print('::error::' + s.replace('%', '%25').replace(chr(13), '%0D').replace(chr(10), '%0A'))"
+            exit 1
+          }
+          cat desktop-test.log
+        env:
+          BABEL_PACKAGED_EXECUTABLE: ${{ github.workspace }}/release/linux-unpacked/babelos-desktop
+      - name: Install and smoke-test Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          $installDir = Join-Path $env:RUNNER_TEMP 'BabelOS-install'
+          $result = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed: $($result.ExitCode)" }
+          $exe = Join-Path $installDir 'BabelOS.exe'
+          if (-not (Test-Path $exe)) { throw "Installed executable missing: $exe" }
+          $env:BABEL_PACKAGED_EXECUTABLE = $exe
+          try {
+            npm run test:desktop
+            if ($LASTEXITCODE -ne 0) { throw "Installed app smoke test failed: $LASTEXITCODE" }
+          } finally {
+            $uninstaller = Join-Path $installDir 'Uninstall BabelOS.exe'
+            if (Test-Path $uninstaller) {
+              $removed = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+              if ($removed.ExitCode -ne 0) { throw "Uninstaller failed: $($removed.ExitCode)" }
+            } else { throw 'Uninstaller missing' }
+          }
+          if (Test-Path $exe) { throw 'Executable remains after uninstall' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: babelos-experimental-${{ runner.os }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7

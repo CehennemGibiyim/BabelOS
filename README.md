@@ -83,7 +83,13 @@ npx install-electron --no
 npm run desktop
 ```
 
-Bu deneysel kabuk bir kurulum paketi veya gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde site izinleri ve açılır pencereler kapalıdır; indirmelerde kaydetme konumu sorulur, dosyalar otomatik çalıştırılmaz. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; yerel görünümde geri/ileri ve adres eşitleme vardır; web demosunda adres çubuğu gömülü bağlantılarla eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
+Bu deneysel kabuk gerçek işletim sistemi değildir. Uygulama içi web görünümü ayrı, Node erişimi kapalı ve sandbox'lıdır; bu ilk sürümde site izinleri ve açılır pencereler kapalıdır; indirmelerde kaydetme konumu sorulur, dosyalar otomatik çalıştırılmaz. Bazı oturum açma, medya/DRM veya siteler çalışmayabilir; yerel görünümde geri/ileri ve adres eşitleme vardır; web demosunda adres çubuğu gömülü bağlantılarla eşitlenmez. Elektron kendi Chromium ve Node çalışma zamanlarını içerir; proje geliştirme araçları Node 26 kullanır. Bu prototipte bağımsız güvenlik denetimi, gerçek cihazlarda ve gerçek Google/YouTube ile doğrulama henüz yapılmamıştır. Web demo verileri ile yerel uygulama verileri ayrı olabilir; önceden yedek alın.
+
+### Deneysel kurulum paketi oluşturma
+
+Node.js 26 ile bağımlılıkları yukarıdaki gibi yükledikten sonra Windows üzerinde `npm run package:windows`, Debian/Ubuntu üzerinde `npm run package:linux` çalıştırın. Çıktılar `release/` klasöründedir. Windows kurucusu kullanıcı hesabına kurulum ve Windows masaüstü/Başlat menüsü kısayolu için yapılandırılmıştır; bu, BabelOS içindeki uygulama kısayolları değildir. Linux paketi `.deb` biçimindedir. macOS paketi henüz hazırlanmamıştır.
+
+GitHub Actions deneysel paketleri geçici iş çıktısı (artifact) olarak oluşturur; bunlar resmi sürüm değildir, imzalı değildir ve otomatik güncelleme içermez. İşletim sistemi güvenlik uyarısı gösterebilir. Gerçek cihazda kurulum/kaldırma doğrulaması yapılmadan güvenilir üretim paketi olarak kullanılmamalıdır. Paketleme araçları yalnızca geliştirme bağımlılığıdır; güvenlik taramasında bildirilen bağımlılık uyarılarını takip edin. Üçüncü taraf uygulama/eklenti yükleme ve çalıştırma bu işlemle eklenmez.
 
 ## Babel Web ile adres açma
 
