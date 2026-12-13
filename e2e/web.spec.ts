@@ -164,3 +164,27 @@ test("a stale tab cannot overwrite disk changes from another tab", async ({ page
   await expect(other.locator(".disk-conflict")).toHaveCount(0);
   await other.close();
 });
+
+
+test("JavaScript runner blocks network connections while ordinary code runs", async ({ page }) => {
+  let reachedNetwork = false;
+  await page.route("https://sandbox-network-test.invalid/**", route => {
+    reachedNetwork = true;
+    return route.fulfill({ status: 200, body: "unexpected" });
+  });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="code"]').click();
+  await page.locator("textarea").fill(`
+    try {
+      const request = new XMLHttpRequest();
+      request.open('GET', 'https://sandbox-network-test.invalid/check', false);
+      request.send();
+      console.log('connection allowed');
+    } catch (error) { console.log('connection blocked'); }
+    console.log('normal execution works');
+  `);
+  await page.getByRole("button", { name: /Çalıştır/ }).click();
+  await expect(page.getByText("connection blocked", { exact: false })).toBeVisible();
+  await expect(page.getByText("normal execution works", { exact: false })).toBeVisible();
+  expect(reachedNetwork).toBe(false);
+});

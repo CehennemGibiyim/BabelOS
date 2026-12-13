@@ -61,7 +61,10 @@ export function runJS(code: string, timeoutMs = 5000): Promise<RunResult> {
     };
     window.addEventListener("message", onMsg);
 
-    const doc = `<!doctype html><html><body><script>
+    // The JS runner does not need network, subframes, forms or other resource loads.
+    // Inline script and eval remain necessary for this runner's current architecture.
+    // This policy is defense in depth, not a complete hostile-code sandbox.
+    const doc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; form-action 'none'; base-uri 'none'"></head><body><script>
 const post=(m)=>parent.postMessage(Object.assign({__babel:true},m),'*');
 ['log','warn','error','info'].forEach(k=>{
   const orig=console[k].bind(console);
