@@ -73,6 +73,12 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
 
+## Babel Web ile adres açma
+
+Babel Web'e HTTP veya HTTPS adresi yazıp **Git** ile gömülü görünümü deneyebilirsiniz. Pek çok site güvenlik politikası nedeniyle iframe içinde gösterilmeyi veya oturum açmayı engeller; statik GitHub Pages bu kısıtlamaları kaldıramaz. **Normal tarayıcıda aç** yazılan adresi doğrudan yeni sekmede açar. Gömülü sayfada takip edilen bağlantılar adres çubuğuyla eşitlenmeyebilir; tam bir tarayıcı uygulaması veya güvenilir gezinme geçmişi değildir. HTTP sayfaları HTTPS ortamında ayrıca engellenebilir.
+
+İsteğe bağlı **Metni getir (üçüncü taraf)**, son gidilen adresin tamamını r.jina.ai servisine gönderir. Özel, kimlik doğrulamalı veya gizli bağlantılarda kullanmayın; sonuç veya erişim garantisi yoktur. Normal tarayıcıda açma işlemi bu servisi kullanmaz.
+
 ## Sanal disk yedeği
 
 **Ayarlar → depolama** bölümünden sanal diski JSON olarak yedekleyip geri yükleyebilirsiniz. Geri yükleme mevcut sanal diskin yerini alır; önce yedek alın. Bu yedeğe ayarlar ve ayrı saklanan fabrika uygulamaları dahil değildir. Tarayıcı verilerinin silinmesi veya kota sorunları veri kaybına yol açabileceğinden yedekleri tarayıcı dışında saklayın. Aynı diski başka bir sekme değiştirdiğinde eski sekmede kayıt engellenir; açık düzenlemelerinizi kopyalayıp o sekmeyi yenileyin. Bu denetim eşzamanlı yazmalar için atomik kilit değildir; mümkünse tek sekmede çalışın. Disk verisi okunamaz veya desteklenmeyen biçimdeyse kayıt korunur; geçici disk yazılmaz. Uyarıdan ham veriyi indirin ve yalnızca hazır bir yedeğiniz varsa Ayarlar → depolama üzerinden geri yükleyin; geri yükleme özgün verinin yerini alır.
