@@ -291,3 +291,17 @@ test("launcher keeps keyboard focus inside and restores it after dismissal", asy
   await page.keyboard.press("Escape");
   await expect(launcherButton).toBeFocused();
 });
+
+test("excessive folder depth cannot make a saved disk unreadable", async ({ page }) => {
+  await page.goto("./");
+  const before = await page.evaluate(() => localStorage.getItem("babelos.fs.v1"));
+  await page.locator('.dock-button[data-app="terminal"]').click();
+  const terminal = page.getByRole("textbox", { name: "Terminal komutu" });
+  const path = "/" + Array.from({ length: 65 }, (_, i) => `d${i}`).join("/");
+  await terminal.fill(`mkdir ${path}`);
+  await terminal.press("Enter");
+  await expect(page.getByText("Disk sınırı aşıldı", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(before);
+  await page.reload();
+  await expect(page.getByRole("alert").filter({ hasText: "Disk verisi okunamadı" })).toHaveCount(0);
+});

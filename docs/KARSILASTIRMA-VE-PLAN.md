@@ -58,3 +58,7 @@ Kayıtlı disk açılışta doğrulanır. Veri geçersizse veya desteklenen ağa
 ## Uygulama menüsü klavye odağı
 
 Uygulamalar ve hızlı arama pencereleri açıkken arka plan etkileşimsizdir; Tab ve Shift+Tab odağı menü sınırları içinde döndürür. Kapatıldığında odak önceki öğeye döner. Uygulama açılarak çıkıldığında eski odağa zorla dönülmez. Bu, tüm pencereler ve ekran okuyucular için kapsamlı erişilebilirlik doğrulaması anlamına gelmez.
+
+## Disk yapısı sınırları
+
+Disk kaydedilmeden önce açılışta kullanılan aynı ağaç doğrulamasından geçirilir: kök dahil en çok 10.000 düğüm ve en çok 64 seviye derinlik. Sınırı aşan işlem reddedilir ve önceki disk korunur. Geri yükleme dosyası ayrıca 5 MiB ile sınırlıdır; indirilen yedek bu boyutu aşıyorsa uygulama uyarır ve bu dosya mevcut geri yükleme ekranıyla alınamaz. Tarayıcı kotası farklı olabilir.

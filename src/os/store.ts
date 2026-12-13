@@ -255,6 +255,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
         else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
@@ -273,6 +274,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
         else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
@@ -291,6 +293,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
         else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
@@ -308,6 +311,7 @@ export const useOS = create<OSState>((set, get) => ({
       const result = diskSession.save(res.root);
       if (result !== "ok") {
         if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+        else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
         else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
@@ -323,6 +327,7 @@ export const useOS = create<OSState>((set, get) => ({
     const result = diskSession.restore(root);
     if (result !== "ok") {
       if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+      else if (result === "invalid") get().notify("Yedek geçersiz", "Disk yapısı desteklenen sınırları aşıyor; mevcut disk korunuyor.", "⚠", "err");
       else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; mevcut disk korunuyor.", "⚠", "err");
       return false;
     }
