@@ -41,7 +41,9 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     }, url)).toBe('complete');
     await app.evaluate(async ({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
-      await guest.executeJavaScript('document.querySelector("a").click()');
+      const pos = await guest.executeJavaScript('(() => { const r = document.querySelector("a").getBoundingClientRect(); return {x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2)} })()');
+      guest.sendInputEvent({ type: 'mouseDown', x: pos.x, y: pos.y, button: 'left', clickCount: 1 });
+      guest.sendInputEvent({ type: 'mouseUp', x: pos.x, y: pos.y, button: 'left', clickCount: 1 });
     }, url);
     await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
     await expect.poll(async () => app.evaluate(({ webContents }, expected) => {
