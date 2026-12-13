@@ -42,3 +42,7 @@ Bu önlemler güvenilmeyen kod için tam güvenlik veya ağdan tamamen ayrılma 
 ## Klavye erişimi: ilk iyileştirme
 
 Kod düzenleyicisinde Tab ve Shift+Tab artık odağı normal şekilde taşır; girinti ayrı bir düğmeyle eklenebilir. Terminalde de Tab ile alandan çıkılır, komut tamamlama ayrı düğmeyle kullanılabilir. Bu alanlar erişilebilir adlara ve klavye odağı göstergesine sahiptir. Bunlar yalnızca belirli engelleri gideren başlangıç adımlarıdır; tüm uygulamalar, ekran okuyucular ve fiziksel mobil cihazlar henüz kapsamlı şekilde test edilmemiştir.
+
+## Mobil test kapsamı
+
+CI, masaüstü motorlarına ek olarak Playwright ile Pixel 7 benzetiminde Chromium ve iPhone 13 benzetiminde WebKit üzerinde sınırlı dokunma, pencere açma/küçültme/kapatma, kod çalıştırma ve yatay ekran duman testleri yürütür. Bunlar gerçek Android/iOS donanımı, ekran klavyesi, tarayıcı arayüzü veya ekran okuyucu testlerinin yerini tutmaz; diğer uygulamaların mobil uyumu ayrıca incelenmelidir.

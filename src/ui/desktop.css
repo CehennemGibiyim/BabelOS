@@ -570,6 +570,11 @@
     height: auto !important;
   }
   .os-window .handle { display: none; }
+  .os-window .window-titlebar { height: 48px; padding-inline: 8px; gap: 4px; }
+  .window-buttons { gap: 0; }
+  .window-buttons button { width: 44px; height: 44px; }
+  .code-toolbar { max-height: 45%; overflow-y: auto; }
+  .code-actions { width: 100%; margin-inline-start: 0; flex-wrap: wrap; }
   .os-window > div:first-child { cursor: default; }
   .desktop-icons { max-width: 104px; }
   .has-windows:not(.immersive) .scene-controls { display: none; }
