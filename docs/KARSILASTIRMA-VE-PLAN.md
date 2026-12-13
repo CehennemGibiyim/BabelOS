@@ -38,3 +38,7 @@ BabelOS bugün React/Vite ile yazılmış, tarayıcıda çalışan bir masaüst�
 JavaScript çalıştırıcısı ayrı ve `allow-scripts` dışında yetkisi olmayan, opak kökenli bir iframe kullanır. Bu çerçevenin kendi CSP'si bağlantıları ve varsayılan kaynak yüklemelerini engeller; form gönderimi ve base URL de kısıtlanır. JavaScript örneklerinin yürütülmesi için çerçevede inline script ve eval hâlâ gereklidir. Bu politika **yalnızca JavaScript yürütücüsüne** uygulanır: HTML önizlemesi farklı davranır ve harici kaynak/ağ kullanabilir. Ana uygulamaya CSP uygulanmış değildir; AI servisleri, tek HTML derlemesi ve iframe'lerle uyum ayrıca tasarlanmalıdır.
 
 Bu önlemler güvenilmeyen kod için tam güvenlik veya ağdan tamamen ayrılma garantisi değildir. Örneğin iframe kendi konumuna yönlendirilebilir, çalıştırılan kod kendi çıktısını/mesajlarını taklit edebilir ve sonsuz döngü tarayıcıyı kilitleyebilir; zaman aşımı her durumda müdahale edemez. Gizli verilerle bilinmeyen kodu çalıştırmayın. Sunucu tarafı izolasyonu veya bağımsız güvenlik incelemesi yapılmış değildir.
+
+## Klavye erişimi: ilk iyileştirme
+
+Kod düzenleyicisinde Tab ve Shift+Tab artık odağı normal şekilde taşır; girinti ayrı bir düğmeyle eklenebilir. Terminalde de Tab ile alandan çıkılır, komut tamamlama ayrı düğmeyle kullanılabilir. Bu alanlar erişilebilir adlara ve klavye odağı göstergesine sahiptir. Bunlar yalnızca belirli engelleri gideren başlangıç adımlarıdır; tüm uygulamalar, ekran okuyucular ve fiziksel mobil cihazlar henüz kapsamlı şekilde test edilmemiştir.

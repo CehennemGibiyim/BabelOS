@@ -188,3 +188,31 @@ test("JavaScript runner blocks network connections while ordinary code runs", as
   await expect(page.getByText("normal execution works", { exact: false })).toBeVisible();
   expect(reachedNetwork).toBe(false);
 });
+
+test("editor and terminal allow keyboard focus to leave without trapping Tab", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="code"]').click();
+  const editor = page.getByRole("textbox", { name: "Kod düzenleyici" });
+  await editor.fill("abc");
+  await editor.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await expect(editor).not.toBeFocused();
+  await expect(editor).toHaveValue("abc");
+  await page.getByRole("button", { name: "Girinti ekle" }).click();
+  await expect(editor).toHaveValue("abc  ");
+  await expect(editor).toBeFocused();
+  const outline = await editor.evaluate(el => getComputedStyle(el).outlineStyle);
+  expect(outline).not.toBe("none");
+
+  await page.locator('.dock-button[data-app="terminal"]').click();
+  const terminal = page.getByRole("textbox", { name: "Terminal komutu" });
+  await terminal.fill("hel");
+  await terminal.focus();
+  await page.keyboard.press("Tab");
+  const complete = page.getByRole("button", { name: "Komutu tamamla" });
+  await expect(complete).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(terminal).toHaveValue("help");
+  await expect(terminal).toBeFocused();
+});

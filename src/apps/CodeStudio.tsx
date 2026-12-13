@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { chatOnce } from "../os/ai";
 import { getNode } from "../os/fs";
+import { useT } from "../os/i18n";
 import { languageOf, previewHTML, runJS, type RunOutput } from "../os/sandbox";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
@@ -8,6 +9,8 @@ import { Btn, Segmented } from "../ui/kit";
 
 export function CodeStudio({ win }: { win: WindowState }) {
   const { fs, writePath, settings, notify, openApp } = useOS();
+  const t = useT();
+  const editor = useRef<HTMLTextAreaElement>(null);
   const initialPath = (win.props?.path as string) ?? "/home/babel/Projeler/merhaba.js";
   const node = getNode(fs, initialPath);
   const [code, setCode] = useState(node?.type === "file" ? node.content ?? "" : "// yeni dosya\nconsole.log('BabelOS sandbox hazır');\n");
@@ -71,12 +74,20 @@ export function CodeStudio({ win }: { win: WindowState }) {
     }
   };
 
+  const indent = () => {
+    const el = editor.current;
+    if (!el) return;
+    const start = el.selectionStart;
+    setCode(code.slice(0, start) + "  " + code.slice(el.selectionEnd));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + 2, start + 2); });
+  };
   const lines = code.split("\n").length;
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
         <input
+          aria-label={t("code.path")}
           value={path}
           onChange={(e) => setPath(e.target.value)}
           className="w-56 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-[11.5px] text-white/75"
@@ -88,6 +99,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
           options={(isHTML ? [{ value: "kod", label: "kod" }, { value: "önizleme", label: "önizleme" }] : [{ value: "kod", label: "kod" }, { value: "çıktı", label: "çıktı" }]) as { value: string; label: string }[]}
         />
         <div className="ml-auto flex items-center gap-1.5">
+          {tab === "kod" && <Btn size="sm" onClick={indent}>{t("code.indent")}</Btn>}
           <Btn size="sm" onClick={() => askAI("gen")} disabled={aiBusy}>
             ✨ AI'dan üret
           </Btn>
@@ -117,19 +129,14 @@ export function CodeStudio({ win }: { win: WindowState }) {
               ))}
             </div>
             <textarea
+              ref={editor}
+              aria-label={t("code.editor")}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === "s") {
                   e.preventDefault();
                   if (writePath(path, code)) notify("Kaydedildi", path, "💾", "ok");
-                }
-                if (e.key === "Tab") {
-                  e.preventDefault();
-                  const t = e.currentTarget;
-                  const s = t.selectionStart;
-                  setCode(code.slice(0, s) + "  " + code.slice(t.selectionEnd));
-                  requestAnimationFrame(() => t.setSelectionRange(s + 2, s + 2));
                 }
                 if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void run();
               }}
