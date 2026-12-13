@@ -82,14 +82,10 @@ export function Browser() {
       setInput(address);
       setError("");
       setReader("");
-      if (native && mode === "frame" && nativeView.current && nativeReady.current) {
-        void nativeView.current.loadURL(address).catch(() => setError("Sayfa yüklenemedi. Adresi ve internet bağlantısını kontrol edin."));
-      } else {
-        setUrl(address);
-        setCurrentUrl(address);
-        setMode("frame");
-        setRevision(n => n + 1);
-      }
+      setUrl(address);
+      setCurrentUrl(address);
+      setMode("frame");
+      setRevision(n => n + 1);
     } catch (e) { setError(e instanceof Error ? e.message : "Geçersiz adres."); }
   };
 
