@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dir, file, getNode, mkdir, parseDiskBackup, rename, resetDisk, saveDisk, seedDisk, writeFile } from "../src/os/fs";
+import { MAX_DISK_BACKUP_BYTES, dir, file, getNode, mkdir, parseDiskBackup, rename, resetDisk, saveDisk, seedDisk, writeFile } from "../src/os/fs";
 
 test("valid backups round-trip; malformed and unsafe trees are rejected", () => {
   const original = seedDisk();
@@ -109,4 +109,24 @@ test("writes that exceed disk tree limits are rejected without changing the save
   assert.equal(session.restore({} as never), "invalid");
   assert.equal(raw, previous);
   assert.equal(createDiskSession({ getItem: () => raw, setItem: (_, value) => { raw = value; } }).initial.state, "ready");
+});
+
+
+test("backup size is measured in UTF-8 bytes and larger exports remain parseable", () => {
+  const raw = JSON.stringify(dir("/", { a: file("a", "ğ".repeat(3 * 1024 * 1024)) }), null, 2);
+  const bytes = new TextEncoder().encode(raw).byteLength;
+  assert.ok(bytes > 5 * 1024 * 1024 && bytes < MAX_DISK_BACKUP_BYTES);
+  assert.equal(parseDiskBackup(raw).children?.a.content?.length, 3 * 1024 * 1024);
+  assert.doesNotThrow(() => parseDiskBackup(raw, bytes));
+  assert.throws(() => parseDiskBackup(raw, bytes - 1), /boyut sınırını/);
+});
+
+test("failed large restore leaves previous disk intact", async () => {
+  const { createDiskSession } = await import("../src/os/fs");
+  const previous = JSON.stringify(seedDisk());
+  let raw = previous;
+  const disk = createDiskSession({ getItem: () => raw, setItem: () => { throw new Error("quota"); } });
+  const restored = parseDiskBackup(JSON.stringify(dir("/", { a: file("a", "ğ".repeat(3 * 1024 * 1024)) })));
+  assert.equal(disk.restore(restored), "unavailable");
+  assert.equal(raw, previous);
 });

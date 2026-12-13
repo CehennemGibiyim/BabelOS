@@ -61,7 +61,7 @@ Uygulamalar ve hızlı arama pencereleri açıkken arka plan etkileşimsizdir; T
 
 ## Disk yapısı sınırları
 
-Disk kaydedilmeden önce açılışta kullanılan aynı ağaç doğrulamasından geçirilir: kök dahil en çok 10.000 düğüm ve en çok 64 seviye derinlik. Sınırı aşan işlem reddedilir ve önceki disk korunur. Geri yükleme dosyası ayrıca 5 MiB ile sınırlıdır; indirilen yedek bu boyutu aşıyorsa uygulama uyarır ve bu dosya mevcut geri yükleme ekranıyla alınamaz. Tarayıcı kotası farklı olabilir.
+Disk kaydedilmeden önce açılışta kullanılan aynı ağaç doğrulamasından geçirilir: kök dahil en çok 10.000 düğüm ve en çok 64 seviye derinlik. Sınırı aşan işlem reddedilir ve önceki disk korunur. Geri yükleme dosyası 32 MiB UTF-8 bayt ile sınırlıdır; indirilen yedek bu boyutu aşıyorsa uygulama uyarır ve bu dosya mevcut geri yükleme ekranıyla alınamaz. Tarayıcı kotası daha düşük olabilir; başarısız yazmada önceki kayıt korunur. Bu sınır yükseltmesi her diskin geri yüklenebileceğini garanti etmez.
 
 ## Kayıt sonuçlarının doğruluğu
 

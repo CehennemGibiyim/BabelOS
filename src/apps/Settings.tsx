@@ -3,7 +3,7 @@ import { chatOnce, getPuter, ollamaAlive, providerLabel } from "../os/ai";
 import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
 import { CURATED, isLearned, LOCALES } from "../os/i18n";
-import { diskUsage, formatBytes, parseDiskBackup } from "../os/fs";
+import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "../os/fs";
 import { useOS } from "../os/store";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
@@ -172,7 +172,7 @@ export function Settings({ win }: { win: WindowState }) {
                 {diskStatus !== "ready" && <div role="note">Gösterilen disk geçicidir ve kayıtlı verileriniz değildir. Normal yedekleme ve sıfırlama kapalıdır.</div>}
                 <div>{usage.files ?? 0} dosya · {usage.dirs ?? 0} klasör · {formatBytes(usage.bytes ?? 0)}</div>
                 <div>Kaydedilmiş JSON: {storedSize.toLocaleString()} karakter</div>
-                <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır.</div>
+                <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır. Geri yükleme üst sınırı 32 MiB; tarayıcı kotası daha düşük olabilir.</div>
               </div>
               <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs leading-relaxed text-white/70">
                 <div role="status">Depolama kalıcılığı: {{ loading: "kontrol ediliyor", persistent: "kalıcı depolama verildi", "best-effort": "tarayıcı depolamayı gerektiğinde silebilir", unsupported: "bu tarayıcıda desteklenmiyor", error: "durum okunamadı" }[persistence]}</div>
@@ -188,7 +188,7 @@ export function Settings({ win }: { win: WindowState }) {
                   onClick={() => {
                     const dump = JSON.stringify(fs, null, 2);
                     const blob = new Blob([dump], { type: "application/json" });
-                    if (blob.size > 5 * 1024 * 1024) notify("Yedek boyut sınırını aşıyor", "Bu dosya indirilebilir ama uygulamanın 5 MB geri yükleme sınırını aşar. Dosyaları azaltıp yeniden yedekleyin.", "⚠", "warn");
+                    if (blob.size > MAX_DISK_BACKUP_BYTES) notify("Yedek boyut sınırını aşıyor", "Bu dosya indirilebilir ama uygulamanın 32 MiB geri yükleme sınırını aşar. Dosyaları azaltıp yeniden yedekleyin.", "⚠", "warn");
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(blob);
                     a.download = "babel-disk.json";
@@ -206,7 +206,7 @@ export function Settings({ win }: { win: WindowState }) {
                     input.value = "";
                     if (!file) return;
                     try {
-                      if (file.size > 5 * 1024 * 1024) throw new Error("Yedek 5 MB sınırını aşıyor.");
+                      if (file.size > MAX_DISK_BACKUP_BYTES) throw new Error("Yedek 32 MiB sınırını aşıyor.");
                       const root = parseDiskBackup(await file.text());
                       if (!confirm("Mevcut sanal disk yedekle değiştirilecek. Önce mevcut diski yedeklediniz mi?")) return;
                       if (setFs(root)) notify("Yedek geri yüklendi", "Sanal disk değiştirildi.", "💾", "ok");
