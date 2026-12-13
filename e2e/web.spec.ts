@@ -23,7 +23,7 @@ test("local inference is routed to Ollama and streamed response is shown", async
   });
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: /Ollama \(yerel\)/ }).click();
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.getByText("Yerel model test yanıtı")).toBeVisible();
 });
@@ -33,7 +33,7 @@ test("local AI failure is visible instead of a false success", async ({ page }) 
   await page.route("http://localhost:11434/api/chat", route => route.fulfill({ status: 404, body: "model not found", headers: { "access-control-allow-origin": "*" } }));
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: /Ollama \(yerel\)/ }).click();
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.locator("pre").filter({ hasText: "Ollama HTTP 404" })).toBeVisible();
 });
@@ -492,4 +492,23 @@ test("Files supports keyboard selection and opening with named actions", async (
   await file.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Kod düzenleyici" })).toBeVisible();
+});
+
+test("Ollama models are listed only on request and can be selected", async ({ page }) => {
+  let requests = 0;
+  await page.route("http://localhost:11434/api/tags", route => {
+    requests++;
+    return route.fulfill({ json: { models: [{ name: "small:latest" }, { name: "code:1b" }] }, headers: { "access-control-allow-origin": "*" } });
+  });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
+  await expect(page.getByText("Ollama: erişilebilir")).toBeVisible();
+  const before = requests;
+  await expect(page.getByLabel("Listeden model seç")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sunucudaki modelleri listele" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 model listelendi" })).toBeVisible();
+  expect(requests).toBeGreaterThan(before);
+  await page.getByLabel("Listeden model seç").selectOption("code:1b");
+  await expect(page.getByLabel("Ollama model", { exact: true })).toHaveValue("code:1b");
 });

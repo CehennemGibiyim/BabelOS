@@ -122,7 +122,7 @@ export function Assistant({ win }: { win: WindowState }) {
         >
           <option value="auto">Otomatik (yerel)</option>
           <option value="puter">Puter Cloud (ücretli olabilir)</option>
-          <option value="ollama">Ollama (yerel)</option>
+          <option value="ollama">Ollama (sunucu)</option>
           <option value="openai">Uyumlu uç nokta (ücretli olabilir)</option>
           <option value="local">Nucleus (çevrimdışı)</option>
         </select>

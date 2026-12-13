@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOnce, streamChat } from "../src/os/ai";
+import { chatOnce, listOllamaModels, streamChat } from "../src/os/ai";
 import type { AISettings, ChatMessage } from "../src/os/types";
 
 const cfg: AISettings = { provider: "ollama", ollamaUrl: "http://localhost:11434", ollamaModel: "local-model", openaiModel: "remote-model", baseUrl: "https://example.test/v1", apiKey: "", puterModel: "", temperature: .7, tts: false };
@@ -41,5 +41,25 @@ test("partial answer is not silently mixed with fallback", async () => {
     assert.equal(parts.map(p => p.delta ?? "").join(""), "partial");
     assert.match(parts.at(-1)?.error ?? "", /failed/);
     assert.ok(!parts.some(p => p.provider === "local"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("Ollama discovery validates names, reports errors and does not download models", async () => {
+  try {
+    const urls: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      urls.push(String(url));
+      assert.equal(init?.method, undefined);
+      return Response.json({ models: [{ name: "small:latest" }, { name: "small:latest" }, { name: "other:1b" }, { name: "" }, { name: 4 }, null] });
+    };
+    assert.deepEqual(await listOllamaModels(cfg), ["small:latest", "other:1b"]);
+    assert.deepEqual(urls, ["http://localhost:11434/api/tags"]);
+    globalThis.fetch = async () => Response.json({ unexpected: [] });
+    await assert.rejects(listOllamaModels(cfg), /geçersiz/);
+    globalThis.fetch = async () => new Response("", { status: 503 });
+    await assert.rejects(listOllamaModels(cfg), /503/);
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    await assert.rejects(listOllamaModels(cfg), /offline/);
   } finally { globalThis.fetch = originalFetch; }
 });
