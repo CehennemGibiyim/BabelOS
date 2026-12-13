@@ -164,7 +164,7 @@ export function Files({ win }: { win: WindowState }) {
                 <span className="shrink-0 text-[11px] text-white/30">{n.type === "dir" ? "<dizin>" : formatBytes((n.content ?? "").length)}</span>
                 <span className="hidden shrink-0 text-[10.5px] text-white/25 sm:block">{new Date(n.modified).toLocaleDateString("tr-TR")}</span>
                 <div className="file-actions flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-                  <button onClick={(e) => { e.stopPropagation(); openNode(n as never); }} title="Aç" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-violet-500/40">
+                  <button onClick={(e) => { e.stopPropagation(); openNode(n as never); }} title="Aç" aria-label="Aç" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-violet-500/40">
                     ⤢
                   </button>
                   <button
@@ -173,17 +173,17 @@ export function Files({ win }: { win: WindowState }) {
                       const nn = prompt("Yeni ad", n.name);
                       if (nn && renamePath(path, nn)) setSel(normalize(`${cwd}/${nn}`));
                     }}
-                    title="Yeniden adlandır"
+                    title="Yeniden adlandır" aria-label="Yeniden adlandır"
                     className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-amber-500/40"
                   >
                     ✎
                   </button>
                   {n.type === "file" && (
-                    <button onClick={(e) => { e.stopPropagation(); download(path); }} title="İndir" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-sky-500/40">
+                    <button onClick={(e) => { e.stopPropagation(); download(path); }} title="İndir" aria-label="İndir" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-sky-500/40">
                       ⤓
                     </button>
                   )}
-                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSel(null); }} title="Sil" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
+                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSel(null); }} title="Sil" aria-label="Sil" className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
                     ✕
                   </button>
                 </div>
