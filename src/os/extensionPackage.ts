@@ -11,6 +11,8 @@
  *               kabuğunda çalışır. Web demosunda çalıştırılmaz.
  * ------------------------------------------------------------------ */
 
+import type { SignatureBlock } from "./signing";
+
 export const EXTENSION_FORMAT = "babelos.extension";
 export const EXTENSION_VERSION = 1;
 export const MAX_EXTENSION_BYTES = 128 * 1024;
@@ -54,6 +56,8 @@ export interface ExtensionManifest {
   permissionNote?: string;
   provider?: string;
   createdAt?: number;
+  /** İsteğe bağlı yayıncı imzası (bkz. signing.ts). Doğrulama packages.ts ile aynı. */
+  signature?: SignatureBlock;
 }
 
 export type ExtensionErrorCode = "format" | "version" | "fields" | "size" | "json" | "permission" | "rules";
@@ -150,6 +154,10 @@ export function validateExtension(value: unknown): ExtensionResult {
   if (typeof raw.desc === "string" && raw.desc.length > EXT_DESC_MAX) return fail("fields", "Açıklama çok uzun.");
   const kind = raw.kind;
   if (kind !== "rules" && kind !== "script") return fail("fields", "kind alanı \"rules\" veya \"script\" olmalı.");
+  if (raw.signature !== undefined && (typeof raw.signature !== "object" || raw.signature === null || Array.isArray(raw.signature))) {
+    return fail("fields", "İmza bloğu bir nesne olmalı.");
+  }
+  const signature = raw.signature ? (raw.signature as SignatureBlock) : undefined;
 
   if (kind === "rules") {
     if (!Array.isArray(raw.rules) || raw.rules.length === 0) return fail("rules", "Kural eklentisi en az bir kural içermeli.");
@@ -169,6 +177,7 @@ export function validateExtension(value: unknown): ExtensionResult {
       kind, rules: raw.rules as ContentRule[],
       provider: typeof raw.provider === "string" ? raw.provider.slice(0, 60) : "bilinmiyor",
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
+      ...(signature ? { signature } : {}),
     } };
   }
 
@@ -193,6 +202,7 @@ export function validateExtension(value: unknown): ExtensionResult {
     kind, script, matches, permissionNote: raw.permissionNote.trim().slice(0, 300),
     provider: typeof raw.provider === "string" ? raw.provider.slice(0, 60) : "bilinmiyor",
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
+    ...(signature ? { signature } : {}),
   } };
 }
 
@@ -246,6 +256,7 @@ export function createExtensionManifest(input: {
   matches?: string[];
   permissionNote?: string;
   provider?: string;
+  signature?: SignatureBlock;
 }): ExtensionManifest {
   const kind = input.kind ?? (input.script ? "script" : "rules");
   const candidate: ExtensionManifest = {
@@ -262,6 +273,7 @@ export function createExtensionManifest(input: {
     permissionNote: kind === "script" ? input.permissionNote : undefined,
     provider: input.provider ?? "BabelOS",
     createdAt: Date.now(),
+    ...(input.signature ? { signature: input.signature } : {}),
   };
   const checked = validateExtension(candidate);
   if (!checked.ok || !checked.extension) throw new Error(checked.error?.message ?? "Geçersiz eklenti.");

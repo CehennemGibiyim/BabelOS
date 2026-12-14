@@ -126,7 +126,13 @@ Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<scrip
 - Adres filtreleri: `domain` (alt alan adlarıyla), `host` (tam eşleşme), `contains` (adres içinde geçen metin). Yalnızca `http`/`https` eşleşir.
 - Kural CSS'i `@import`, `expression(`, `</style` içeremez; gizleme seçicileri `{ } < >` içeremez. Paket başına en fazla 12 kural, 128 KB.
 - Masaüstü kabuğunda her kural eklentisi ayrı bir preload betiği olarak yalnızca `http/https` konuk sayfalarına bağlanır; BabelOS kabuğuna veya `file://` içeriğine girmez. Betik eklentileri `userData/babelos-extensions` altında saklanır ve eklenti yöneticisinden kaldırılınca silinir.
-- Eklentiler imzasız, mağazasız ve bu tarayıcı profilinde geçerlidir. Web demosunda `script` eklentileri güvenlik gerekçesiyle **reddedilir** — kurulum başarısız olur, yanlış güven verilmez.
+- **İmza ve iptal aynı zinciri kullanır.** `.bext` dosyaları da `.bapp` gibi imzalanabilir: Eklentiler'de **🔏 İmzala** (yayıncı anahtarı gerekir). Kurulumda:
+  - geçersiz imza → reddedilir,
+  - iptal edilmiş anahtar → reddedilir (imza geçerli olsa bile),
+  - güvenilmeyen yayıncı → onay istenir,
+  - imzasız → kurulur ve listede **"imzasız"** yazar.
+  Doğrulama her zaman **ham JSON** üzerinde yapılır; normalleştirme (varsayılan alan ekleme) imzayı bozmaz/bozamaz çünkü sıra: ham metin → doğrula → normalize → kur.
+- Eklentiler mağazasız ve bu tarayıcı profilinde geçerlidir. Web demosunda `script` eklentileri güvenlik gerekçesiyle **reddedilir** — kurulum başarısız olur, yanlış güven verilmez.
 
 ### Yayıncı imzası ve güven zinciri
 

@@ -88,6 +88,20 @@ export function canonical(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
 }
 
+/**
+ * Metni JSON nesnesi olarak okur. İmza doğrulaması HER ZAMAN bu ham nesne
+ * üzerinde yapılmalıdır: doğrulama/normalleştirme sırasında eklenen alanlar
+ * (ör. createdAt, varsayılan provider) imzayı bozar.
+ */
+export function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** İmzalanacak gövde: `signature` alanı hariç tüm paket. */
 export function signedPayload(document: Record<string, unknown>): Uint8Array {
   const { signature: _ignored, ...rest } = document;

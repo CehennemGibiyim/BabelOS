@@ -8,7 +8,7 @@ import { useCustom } from "./custom";
 import { serializeSignedPackage } from "./appPackage";
 import { useOS } from "./store";
 import { getNode, writeFile } from "./fs";
-import { signDocument, type PublisherIdentity, type SignatureBlock, type Verification } from "./signing";
+import { parseJsonObject, signDocument, type PublisherIdentity, type SignatureBlock, type Verification } from "./signing";
 import { verifyWithTrust } from "./trust";
 import {
   createPackage,
@@ -144,13 +144,15 @@ export async function signAndDownload(app: AppPackage, identity: PublisherIdenti
  */
 export async function installFromTextSigned(text: string): Promise<{ result: PackageResult; installedId?: string; verification: Verification; rejected?: string }> {
   const result = parsePackage(text);
-  if (!result.ok || !result.app) {
-    useOS.getState().addLog("err", `paket reddedildi: ${result.error?.code}`);
+  const rawDocument = parseJsonObject(text);
+  if (!result.ok || !result.app || !rawDocument) {
+    useOS.getState().addLog("err", `paket reddedildi: ${result.error?.code ?? "json"}`);
     return { result, verification: { status: "unsigned" } };
   }
   let verification: Verification = { status: "unsigned" };
   try {
-    verification = await verifyWithTrust(result.app as unknown as Record<string, unknown>);
+    // Verify exactly the signed bytes (raw JSON), never the normalized package.
+    verification = await verifyWithTrust(rawDocument);
   } catch {
     verification = { status: "invalid", reason: "İmza doğrulanamadı." };
   }
