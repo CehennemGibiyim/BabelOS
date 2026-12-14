@@ -150,10 +150,9 @@ export function Store({ win }: { win: WindowState }) {
     setBusyId(entry.id);
     try {
       // Route through the same verifier as a manually picked file.
+      // installFromExtensionText already reports success/failure; only add store context on failure.
       const outcome = await installFromExtensionText(entryToManifestJson(entry), entry.manifest.kind === "script");
-      if (outcome.installed) {
-        notify(`${entry.manifest.name} kuruldu`, "Eklentiler listesinde açıp kapatabilirsin.", "🧩", "ok");
-      } else if (!outcome.rejected) {
+      if (!outcome.installed && !outcome.rejected) {
         notify("Eklenti kurulamadı", "Kurulum tamamlanmadı.", "🧩", "err");
       }
     } finally {

@@ -856,7 +856,9 @@ test("the store installs from a verified catalog and refuses a tampered one", as
 
   // Install one entry with the store's one-click button.
   await dialog.getByRole("button", { name: "Kur", exact: true }).first().click();
-  await expect(page.getByText("Temiz Oku kuruldu")).toBeVisible();
+  await expect(page.getByText("Temiz Oku kuruldu").first()).toBeVisible();
+  // Exactly one notification: the store must not duplicate the installer's message.
+  await expect(page.getByText("Temiz Oku kuruldu")).toHaveCount(1);
   await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).toContain("temiz-oku");
 
