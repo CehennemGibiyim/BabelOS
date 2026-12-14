@@ -1,12 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_PACKAGE_VERSION,
   EXTENSION_FORMAT,
   activeRules,
+  comparePackageVersions,
   createExtensionManifest,
   extensionFileName,
   extensionIdFrom,
+  isNewerPackageVersion,
   matchesUrl,
+  mergeRuleEnableStates,
+  packageVersionOf,
   parseExtension,
   rulesForAddress,
   scriptRunsOn,
@@ -73,4 +78,64 @@ test("only enabled rules apply, and filters are re-validated on read", () => {
 test("ids are slugged from Turkish names", () => {
   assert.equal(extensionIdFrom("Çok Güzel Eklenti"), "cok-guzel-eklenti");
   assert.match(extensionIdFrom("é"), /^ext-[a-z0-9]+$/);
+});
+
+test("packageVersion is validated, preserved and never invented during normalization", () => {
+  const ok = validateExtension({ ...base, rules: [rule], packageVersion: "1.2.3" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.extension?.packageVersion, "1.2.3");
+
+  // Kısa biçimler de geçerli (1, 2.3).
+  assert.equal(validateExtension({ ...base, rules: [rule], packageVersion: "2" }).ok, true);
+  assert.equal(validateExtension({ ...base, rules: [rule], packageVersion: "2.3" }).ok, true);
+
+  // Geçersiz biçimler manifesti reddeder.
+  for (const bad of ["v1.2.3", "1.2.3.4", "abc", "1..2", 1.2 as unknown as string, "" ]) {
+    const rejected = validateExtension({ ...base, rules: [rule], packageVersion: bad });
+    assert.equal(rejected.ok, false, `reddedilmeliydi: ${String(bad)}`);
+    assert.equal(rejected.error?.code, "fields");
+  }
+
+  // Alan yoksa normalize sırasında EKLENMEZ: imzalı ham JSON değişmemeli.
+  const plain = validateExtension({ ...base, rules: [rule] });
+  assert.equal(plain.ok, true);
+  assert.equal("packageVersion" in plain.extension!, false);
+});
+
+test("package versions compare numerically and default to 1.0.0", () => {
+  assert.equal(packageVersionOf({}), DEFAULT_PACKAGE_VERSION);
+  assert.equal(packageVersionOf({ packageVersion: "2.0.1" }), "2.0.1");
+
+  assert.equal(comparePackageVersions("1.0.0", "1.0.0"), 0);
+  assert.equal(comparePackageVersions("1.0", "1.0.0"), 0);
+  assert.equal(comparePackageVersions("1.10.0", "1.9.0"), 1);
+  assert.equal(comparePackageVersions("2", "1.9.9"), 1);
+  assert.equal(comparePackageVersions("1.0.0", "1.0.1"), -1);
+
+  assert.equal(isNewerPackageVersion("1.0.1", "1.0.0"), true);
+  assert.equal(isNewerPackageVersion("1.0.0", "1.0.0"), false);
+  // Yükseltme önerisi yalnızca gerçekten yeni sürümde verilir (geri düşüş yok).
+  assert.equal(isNewerPackageVersion("1.0.0", "1.1.0"), false);
+  // Eski kayıtta alan yoksa 1.0.0 sayılır: katalog 1.1.0 taşıyorsa güncelleme önerilir.
+  assert.equal(isNewerPackageVersion("1.1.0", packageVersionOf({})), true);
+});
+
+test("updates keep the user's explicit rule enable choices", () => {
+  const next = [
+    { ...rule, id: "ana" },
+    { id: "yeni", label: "Yeni", urls: [{ type: "domain" as const, value: "example.org" }] },
+  ];
+  // Önceki açık tercih yoksa yeni manifest aynen gelir.
+  assert.deepEqual(mergeRuleEnableStates(undefined, next), next);
+  assert.deepEqual(mergeRuleEnableStates([{ ...rule, id: "ana" }], next), next);
+
+  // Kullanıcı "ana"yı kapatmışsa güncelleme onu kapalı tutar.
+  const merged = mergeRuleEnableStates([{ ...rule, id: "ana", enabled: false }], next);
+  assert.equal(merged.find((r) => r.id === "ana")?.enabled, false);
+  // Yeni kural yayıncının varsayılanını korur.
+  assert.equal(merged.find((r) => r.id === "yeni")?.enabled, undefined);
+
+  // Kullanıcı açıkça açtıysa yayıncının varsayılanı (kapalı) ezilir.
+  const forcedOn = mergeRuleEnableStates([{ ...rule, id: "ana", enabled: true }], [{ ...rule, id: "ana", enabled: false }]);
+  assert.equal(forcedOn.find((r) => r.id === "ana")?.enabled, true);
 });

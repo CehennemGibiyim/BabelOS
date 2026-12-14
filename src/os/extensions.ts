@@ -11,6 +11,8 @@ import { verifyWithTrust, useTrust } from "./trust";
 import { desktopSyncPlan, scriptConsentText, signerKeyIdFrom } from "./extensionPolicy";
 import {
   extensionFileName,
+  mergeRuleEnableStates,
+  packageVersionOf,
   parseExtension,
   validateExtension,
   serializeExtension,
@@ -28,6 +30,8 @@ export interface InstalledExtension extends ExtensionManifest {
   signer?: string;
   /** İmzalayan anahtarın parmak izi: iptal sonradan da uygulanabilsin diye saklanır. */
   signerKeyId?: string;
+  /** Güncellemeyle değiştiğinde ilk kurulum korunur, bu alan güncellenir. */
+  updatedAt?: number;
 }
 
 const KEY = "babelos.extensions.v1";
@@ -117,10 +121,17 @@ export async function installExtension(
   consent = false,
   verification?: Verification,
 ): Promise<{ ok: boolean; message: string }> {
+  // Aynı kimlik zaten kuruluysa bu bir güncellemedir: kullanıcı durumu korunur
+  // (etkinlik, kural tercihleri, ilk kurulum tarihi); içerik yenilenir.
+  const previous = useExtensions.getState().extensions.find((entry) => entry.id === manifest.id);
+  const previousVersion = previous ? packageVersionOf(previous) : undefined;
+  const rules = manifest.kind === "rules" ? mergeRuleEnableStates(previous?.rules, manifest.rules ?? []) : undefined;
   const installed: InstalledExtension = {
     ...manifest,
-    installedAt: Date.now(),
-    enabled: true,
+    ...(rules ? { rules } : {}),
+    installedAt: previous?.installedAt ?? Date.now(),
+    enabled: previous?.enabled ?? true,
+    ...(previous ? { updatedAt: Date.now() } : {}),
     ...(verification && (verification.status === "valid" || verification.status === "trusted")
       ? { signatureState: verification.status, signer: verification.signer, ...(signerKeyIdFrom(verification) ? { signerKeyId: signerKeyIdFrom(verification) } : {}) }
       : {}),
@@ -138,15 +149,29 @@ export async function installExtension(
       .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     if (!res.ok) return { ok: false, message: `Eklenti yüklenemedi: ${res.error ?? "bilinmeyen hata"}` };
     installed.desktopLoaded = true;
+    if (installed.enabled === false) {
+      // Yükleme betiği ana süreçte yeniden kaydeder; kullanıcı kapalı tuttuysa hemen bırakılır.
+      await nativeExtensions()?.setEnabled(installed.id, false).catch(() => undefined);
+    }
   }
   useExtensions.getState().install(installed);
+  const updated = previousVersion !== undefined;
   useOS.getState().addLog(
     verification && verification.status !== "unsigned" ? "ok" : "warn",
-    `eklenti kuruldu: ${manifest.name} (${manifest.kind}) · ${verification?.status ?? "unsigned"}`,
+    updated
+      ? `eklenti güncellendi: ${manifest.name} · v${previousVersion} → v${packageVersionOf(installed)}`
+      : `eklenti kuruldu: ${manifest.name} (${manifest.kind}) · ${verification?.status ?? "unsigned"}`,
   );
   // Exactly one notification per install, regardless of which surface started it.
-  useOS.getState().notify(`${manifest.name} kuruldu`, manifest.kind === "script" ? "Yerel kabuğa yüklendi; yalnızca izin verilen sitelerde çalışır." : "Kural tabanlı eklenti etkin.", "🧩", "ok");
-  return { ok: true, message: `${manifest.name} kuruldu.` };
+  useOS.getState().notify(
+    updated ? `${manifest.name} güncellendi` : `${manifest.name} kuruldu`,
+    updated
+      ? `v${previousVersion} → v${packageVersionOf(installed)} · etkinlik durumu ve kural tercihleri korundu.`
+      : manifest.kind === "script" ? "Yerel kabuğa yüklendi; yalnızca izin verilen sitelerde çalışır." : "Kural tabanlı eklenti etkin.",
+    "🧩",
+    "ok",
+  );
+  return { ok: true, message: updated ? `${manifest.name} güncellendi.` : `${manifest.name} kuruldu.` };
 }
 
 export async function removeExtension(id: string): Promise<void> {

@@ -1075,3 +1075,80 @@ test("revoking a publisher key stops the extension and app installed before the 
   await (await again).setFiles({ name: "iptal-sonrasi-uygulama.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.app)) });
   await expect(page.getByText("Paket reddedildi")).toBeVisible();
 });
+
+test("the store offers an update for a newer catalog version and keeps user state", async ({ page }) => {
+  const baseManifest = {
+    format: "babelos.extension", version: 1, id: "guncellenen", name: "Güncellenen Eklenti", icon: "🔄",
+    desc: "sürüm 1", kind: "rules", provider: "test", packageVersion: "1.0.0",
+    rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }], hide: ["aside"] }],
+  };
+  const newerManifest = { ...baseManifest, desc: "sürüm 2", packageVersion: "1.1.0" };
+  const url = "https://surum.example/katalog.bcatalog";
+  let manifest: typeof baseManifest = baseManifest;
+  await page.route("https://surum.example/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ format: "babelos.catalog", version: 1, name: "Sürüm Kataloğu", entries: [{ id: "guncellenen-kaydi", manifest }] }),
+    headers: { "access-control-allow-origin": "*" },
+  }));
+
+  const openStore = async () => {
+    await page.locator('.dock-button[data-app="store"]').click();
+    const dialog = page.getByRole("dialog", { name: "Mağaza" });
+    await dialog.getByLabel("Katalog adresi").fill(url);
+    await dialog.getByRole("button", { name: /Katalog adresinden getir/ }).click();
+    await expect(dialog.getByText("Güncellenen Eklenti").first()).toBeVisible();
+    return dialog;
+  };
+
+  await page.goto("./");
+
+  // v1 kurulur; katalog aynı sürümü sunuyorsa güncelleme önerilmez.
+  let dialog = await openStore();
+  await expect(dialog.getByText(/v1\.0\.0/).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Kur", exact: true }).click();
+  await expect(page.getByText("Güncellenen Eklenti kuruldu").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]")[0]);
+  expect(before.packageVersion).toBe("1.0.0");
+  await dialog.getByRole("button", { name: "Kapat" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Kullanıcı eklentiyi kapatır: güncelleme bu durumu korumak zorunda.
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const extensions = page.getByRole("dialog", { name: "Eklentiler" });
+  await expect(extensions.getByText("Güncellenen Eklenti").first()).toBeVisible();
+  await extensions.getByRole("checkbox", { name: "etkin" }).uncheck();
+  await expect(extensions.getByText(/0 etkin kural/)).toBeVisible();
+  await extensions.getByRole("button", { name: "Kapat" }).click();
+  await expect(extensions).toHaveCount(0);
+
+  // Katalog 1.1.0 yayınlar: kayıt yükseltilir, durum korunur.
+  manifest = newerManifest;
+  dialog = await openStore();
+  const updateButton = dialog.getByRole("button", { name: "Güncelle", exact: true });
+  await expect(updateButton).toBeVisible();
+  await expect(dialog.getByText(/v1\.0\.0 → v1\.1\.0/).first()).toBeVisible();
+  await updateButton.click();
+  await expect(page.getByText("Güncellenen Eklenti güncellendi").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Güncelle", exact: true })).toHaveCount(0);
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]")[0]);
+  expect(stored.packageVersion).toBe("1.1.0");
+  expect(stored.desc).toBe("sürüm 2");
+  expect(stored.enabled).toBe(false);
+  expect(stored.installedAt).toBe(before.installedAt);
+  expect(typeof stored.updatedAt).toBe("number");
+  // Dock, açık ve aktif pencereye tekrar tıklanınca onu küçültür (inert);
+  // bir sonraki açılış için pencereyi kapat.
+  await dialog.getByRole("button", { name: "Kapat" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Geri düşüş önerilmez: eski sürüm sunan katalog "Güncelle" göstermez.
+  manifest = baseManifest;
+  dialog = await openStore();
+  await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Güncelle", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]")[0].packageVersion)).toBe("1.1.0");
+});
