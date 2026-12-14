@@ -766,7 +766,7 @@ test("revoking a publisher key blocks its previously signed package", async ({ p
     const pkg = {
       format: "babelos.app", version: 1, id: "e2e-iptal", name: "E2E İptal Paketi", icon: "▣",
       desc: "iptal testi", shortcut: false, provider: "test",
-      html: "<!doctype html><html lang=\\"tr\\"><body><h1>iptal</h1></body></html>",
+      html: '<!doctype html><html lang="tr"><body><h1>iptal</h1></body></html>',
     };
     const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(canonical(pkg))));
     return { ...pkg, signature: {
