@@ -32,6 +32,8 @@ export function Browser() {
   const videoEmbed = youtubeVideoEmbed(url);
   const native = (window as Window & { babelNative?: { webview?: boolean } }).babelNative?.webview === true;
   const activeRead = useRef<AbortController | null>(null);
+  const injectedCssId = useRef<string | null>(null);
+  const injectCssQueue = useRef<Promise<void>>(Promise.resolve());
   const extensions = useExtensions((s) => s.extensions);
   const revokedKeys = useTrust((s) => s.revoked);
   // Rule extensions are the part that works in the web demo: inject their CSS into the embedded page document.
@@ -69,9 +71,20 @@ export function Browser() {
     };
     const start = () => setPageLoading(true);
     const stop = () => { setPageLoading(false); updateHistory(); };
+    // Kuyruk, kaldır-ekle işlemlerini sıraya sokar: iptal gibi değişiklikler
+    // sayfa açıkken de anında uygulanır, çift enjeksiyon olmaz.
     const injectRules = () => {
-      if (!injectedCss) return;
-      void view.insertCSS(injectedCss).catch(() => undefined);
+      injectCssQueue.current = injectCssQueue.current
+        .then(async () => {
+          const previous = injectedCssId.current;
+          injectedCssId.current = null;
+          if (previous) {
+            try { await view.removeInsertedCSS(previous); } catch { /* sayfa yenilendi */ }
+          }
+          if (!injectedCss) return;
+          try { injectedCssId.current = await view.insertCSS(injectedCss); } catch { /* sayfa henüz hazır değil */ }
+        })
+        .catch(() => undefined);
     };
     view.addEventListener("dom-ready", ready);
     view.addEventListener("dom-ready", injectRules);
@@ -80,6 +93,8 @@ export function Browser() {
     view.addEventListener("did-fail-load", failed);
     view.addEventListener("did-start-loading", start);
     view.addEventListener("did-stop-loading", stop);
+    // Koşul değiştiğinde (ör. yayıncı anahtarı iptal edildi) açık sayfaya hemen uygula.
+    injectRules();
     return () => {
       nativeReady.current = false;
       view.removeEventListener("dom-ready", ready);

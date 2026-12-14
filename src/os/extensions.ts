@@ -7,8 +7,8 @@
 import { create } from "zustand";
 import { useOS } from "./store";
 import { parseJsonObject, signDocument, type PublisherIdentity, type Verification } from "./signing";
-import { verifyWithTrust } from "./trust";
-import { scriptConsentText, signerKeyIdFrom } from "./extensionPolicy";
+import { verifyWithTrust, useTrust } from "./trust";
+import { desktopSyncPlan, scriptConsentText, signerKeyIdFrom } from "./extensionPolicy";
 import {
   extensionFileName,
   parseExtension,
@@ -95,10 +95,12 @@ export const useExtensions = create<ExtensionState>((set, get) => ({
 export interface NativeExtensionBridge {
   webview?: boolean;
   extensions?: {
-    load: (manifest: ExtensionManifest) => Promise<{ ok: boolean; id?: string; error?: string }>;
+    load: (manifest: ExtensionManifest & { signerKeyId?: string }) => Promise<{ ok: boolean; id?: string; error?: string }>;
     remove: (id: string) => Promise<{ ok: boolean; error?: string }>;
     setEnabled: (id: string, enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
     list: () => Promise<{ ok: boolean; ids?: string[] }>;
+    /** İptal edilmiş anahtar parmak izleri ana sürüme yazılır; açılışta da uygulanır. */
+    setRevokedKeys: (keyIds: string[]) => Promise<{ ok: boolean; error?: string }>;
   };
 }
 
@@ -130,7 +132,10 @@ export async function installExtension(
     }
     if (!consent) return { ok: false, message: "Betik eklentisi için açık izin gerekli." };
     const bridge = nativeExtensions()!;
-    const res = await bridge.load(manifest).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    // Parmak izi de diske yazılır: iptal sonradan da uygulanabilsin diye.
+    const res = await bridge
+      .load({ ...manifest, ...(installed.signerKeyId ? { signerKeyId: installed.signerKeyId } : {}) })
+      .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     if (!res.ok) return { ok: false, message: `Eklenti yüklenemedi: ${res.error ?? "bilinmeyen hata"}` };
     installed.desktopLoaded = true;
   }
@@ -156,6 +161,38 @@ export function setExtensionEnabled(id: string, enabled: boolean): void {
   useExtensions.getState().setEnabled(id, enabled);
   if (ext?.kind === "script") void nativeExtensions()?.setEnabled(id, enabled).catch(() => undefined);
 }
+
+/**
+ * Masaüstü köprüsünü güven deposuyla eşitler:
+ * - iptal listesi ana sürüme yazılır (yeniden başlatmada da uygulanır),
+ * - iptal edilmiş veya kullanıcının kapattığı betik eklentileri bırakılır.
+ * Web demosunda köprü yoktur; iş yapmaz.
+ */
+export function syncDesktopPolicy(): void {
+  const bridge = nativeExtensions();
+  if (!bridge) return;
+  const plan = desktopSyncPlan(
+    useExtensions.getState().extensions,
+    new Set(useTrust.getState().revoked.map((entry) => entry.keyId)),
+  );
+  void bridge.setRevokedKeys(plan.revokedKeyIds).catch(() => undefined);
+  for (const entry of plan.scriptEnabled) {
+    void bridge.setEnabled(entry.id, entry.enabled).catch(() => undefined);
+  }
+}
+
+// Güven deposu değiştiğinde (iptal / iptali geri alma) ve ilk açılışta eşitle:
+// ana süreç ile renderer politikası aynı kalır. Köprü yüzeyiyle uyumsuzluk
+// (eski preload) açılışı durdurmasın diye çağrılar korumalıdır.
+const safeSyncDesktopPolicy = () => {
+  try {
+    syncDesktopPolicy();
+  } catch (error) {
+    console.warn("masaüstü politikası eşitlenemedi:", error);
+  }
+};
+useTrust.subscribe(safeSyncDesktopPolicy);
+safeSyncDesktopPolicy();
 
 export function downloadExtension(manifest: ExtensionManifest): void {
   try {

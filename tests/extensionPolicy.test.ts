@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const {
   activeRuleExtensions,
   appPolicyReason,
+  desktopSyncPlan,
   extensionPolicyReason,
   policyStatusLabel,
   scriptConsentText,
@@ -77,4 +78,33 @@ test("script consent text is identical for the store and the file picker", () =>
 test("policy labels explain why an extension stopped running", () => {
   assert.match(policyStatusLabel("key-revoked"), /iptal/);
   assert.match(policyStatusLabel("signature-missing"), /doğrulanamıyor/);
+});
+
+test("desktop sync plan stops revoked and user-disabled script extensions", () => {
+  const script = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: "script" as const, enabled: true, ...extra });
+  const plan = desktopSyncPlan([
+    script("a", { signatureState: "valid" as const, signerKeyId: REVOKED }),
+    script("b", { enabled: false }),
+    script("c"),
+    // Kural eklentileri köprüye gitmez; plan yalnızca betikleri içerir.
+    { id: "r", kind: "rules" as const, enabled: true, signatureState: "valid" as const, signerKeyId: REVOKED },
+  ], new Set([REVOKED]));
+  assert.deepEqual(plan.revokedKeyIds, [REVOKED]);
+  assert.deepEqual(plan.scriptEnabled, [
+    { id: "a", enabled: false },
+    { id: "b", enabled: false },
+    { id: "c", enabled: true },
+  ]);
+});
+
+test("desktop sync plan fails closed for signed scripts without a fingerprint", () => {
+  const plan = desktopSyncPlan(
+    [{ id: "x", kind: "script" as const, enabled: true, signatureState: "valid" as const }],
+    new Set(),
+  );
+  // Parmak izi yoksa iptal uygulanamaz; eklenti yine de çalıştırılmaz.
+  assert.deepEqual(plan.scriptEnabled, [{ id: "x", enabled: false }]);
+  // İmzasız betik etkilenmez.
+  const unsigned = desktopSyncPlan([{ id: "u", kind: "script" as const, enabled: true }], new Set());
+  assert.deepEqual(unsigned.scriptEnabled, [{ id: "u", enabled: true }]);
 });
