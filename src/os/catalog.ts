@@ -153,3 +153,83 @@ export function entryStatusLabel(verification: Verification): string {
 }
 
 export { parseExtension };
+
+/* ------------------- katalog URL'si ve önbellek ------------------- */
+
+export interface CachedCatalog {
+  url: string;
+  text: string;
+  fetchedAt: number;
+  /** Son getirmede imza doğrulamasının sonucu. */
+  status: Verification["status"];
+  signer?: string;
+  etag?: string;
+}
+
+const CACHE_KEY = "babelos.catalog.cache.v1";
+
+/** Katalog adresi yalnızca HTTPS olabilir; kimlik bilgisi ve alışılmadık bağlantı noktası yasak. */
+export function normalizeCatalogUrl(input: string): string {
+  const value = input.trim();
+  if (!value || value.length > 2048) throw new Error("Katalog adresi boş olamaz.");
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("Geçerli bir adres girin."); }
+  if (url.protocol !== "https:") throw new Error("Katalog yalnızca HTTPS üzerinden getirilebilir.");
+  if (url.username || url.password) throw new Error("Adreste kullanıcı adı veya parola olamaz.");
+  if (url.port && url.port !== "443") throw new Error("Yalnızca 443 bağlantı noktası kullanılabilir.");
+  url.hash = "";
+  return url.href;
+}
+
+export function readCatalogCache(): CachedCatalog | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as CachedCatalog;
+    if (typeof value?.url !== "string" || typeof value?.text !== "string") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCatalogCache(entry: CachedCatalog): void {
+  try {
+    // 1 MB sınırı aynen önbellekte de geçerli.
+    if (entry.text.length > MAX_CATALOG_BYTES) return;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
+  } catch { /* kota dolmuşsa önbellek yazılmaz */ }
+}
+
+export function clearCatalogCache(): void {
+  try { localStorage.removeItem(CACHE_KEY); } catch { /* yoksay */ }
+}
+
+export interface FetchCatalogResult {
+  ok: boolean;
+  message: string;
+  usedCache?: boolean;
+  cacheEntry?: CachedCatalog;
+}
+
+/**
+ * Kataloğu ağdan getirir. Ağ/HTTP hatasında son önbelleği döner ama
+ * bunu açıkça "önbellek" olarak işaretler; imza doğrulaması çağıranda kalır.
+ */
+export async function fetchCatalogText(url: string, options: { signal?: AbortSignal; etag?: string } = {}): Promise<{ ok: true; text: string; etag?: string } | { ok: false; message: string; offline: boolean }> {
+  let normalized: string;
+  try { normalized = normalizeCatalogUrl(url); } catch (error) { return { ok: false, message: error instanceof Error ? error.message : "Geçersiz adres.", offline: false }; }
+  try {
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (options.etag) headers["if-none-match"] = options.etag;
+    const res = await fetch(normalized, { headers, signal: options.signal, credentials: "omit", redirect: "error" });
+    if (res.status === 304) return { ok: false, message: "Katalog değişmedi.", offline: false };
+    if (!res.ok) return { ok: false, message: `Sunucu HTTP ${res.status} döndürdü.`, offline: false };
+    const text = await res.text();
+    if (text.length > MAX_CATALOG_BYTES) return { ok: false, message: "Katalog 1 MB sınırını aşıyor.", offline: false };
+    return { ok: true, text, etag: res.headers.get("etag") ?? undefined };
+  } catch (error) {
+    const offline = error instanceof DOMException ? error.name !== "AbortError" : true;
+    return { ok: false, message: offline ? "Katalog getirilemedi (ağ veya CORS)." : "İstek iptal edildi.", offline };
+  }
+}

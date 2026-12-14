@@ -7,11 +7,16 @@ import {
   useExtensions,
 } from "../os/extensions";
 import {
+  clearCatalogCache,
   entryStatusLabel,
   entryToManifestJson,
+  fetchCatalogText,
+  normalizeCatalogUrl,
   parseCatalog,
+  readCatalogCache,
   trustSets,
   verifyCatalog,
+  writeCatalogCache,
   type Catalog,
   type CatalogEntry,
 } from "../os/catalog";
@@ -138,6 +143,74 @@ export function Store({ win }: { win: WindowState }) {
   };
 
   const [entryVerifications, setEntryVerifications] = useState<Record<string, Verification>>({});
+  const [catalogUrl, setCatalogUrl] = useState("");
+  const [online, setOnline] = useState<"idle" | "loading" | "ok" | "offline">("idle");
+  const [onlineMessage, setOnlineMessage] = useState("");
+
+  /** Ağdan/önbellekten gelen kataloğu doğrular; imza geçersizse hiçbir şey göstermez. */
+  const acceptCatalogText = async (text: string, source: string, cacheMeta?: { url: string; etag?: string }) => {
+    const parsed = parseCatalog(text);
+    if (!parsed.ok) {
+      setState({ kind: "error", message: parsed.error.message });
+      addLog("err", `katalog reddedildi: ${parsed.error.code}`);
+      return false;
+    }
+    const verification = await verifyCatalog(text, trustedKeys, revokedKeys);
+    if (verification.status === "invalid" || verification.status === "revoked") {
+      setState({ kind: "error", message: `Katalog imzası ${verification.status === "revoked" ? "iptal edilmiş bir anahtara ait" : "geçersiz"}: ${verification.reason ?? "içerik değiştirilmiş."}` });
+      addLog("err", `katalog imzası ${verification.status}`);
+      return false;
+    }
+    setState({ kind: "ready", catalog: parsed.catalog, source, verification });
+    void verifyEntries(parsed.catalog);
+    if (cacheMeta) {
+      writeCatalogCache({ url: cacheMeta.url, text, fetchedAt: Date.now(), status: verification.status, signer: verification.signer, etag: cacheMeta.etag });
+    }
+    return true;
+  };
+
+  const loadFromUrl = async (url: string, useCacheOnFailure = true) => {
+    setState({ kind: "loading" });
+    setEntryVerifications({});
+    let normalized: string;
+    try { normalized = normalizeCatalogUrl(url); } catch (error) {
+      setState({ kind: "error", message: error instanceof Error ? error.message : "Geçersiz adres." });
+      return;
+    }
+    setOnline("loading");
+    setOnlineMessage("");
+    const cached = readCatalogCache();
+    const result = await fetchCatalogText(normalized, { etag: cached?.url === normalized ? cached.etag : undefined });
+    if (!result.ok) {
+      setOnline("offline");
+      setOnlineMessage(result.message);
+      if (useCacheOnFailure && cached && cached.url === normalized) {
+        const accepted = await acceptCatalogText(cached.text, `önbellek · ${new Date(cached.fetchedAt).toLocaleString("tr-TR")}`);
+        if (accepted) {
+          setOnlineMessage(`${result.message} Son doğrulanmış katalog önbellekten gösteriliyor.`);
+          return;
+        }
+      }
+      setState({ kind: "error", message: result.message });
+      return;
+    }
+    setOnline("ok");
+    setOnlineMessage("Katalog getirildi.");
+    await acceptCatalogText(result.text, `ağ · ${normalized}`, { url: normalized, etag: result.etag });
+  };
+
+  const openCache = async () => {
+    const cached = readCatalogCache();
+    if (!cached) {
+      setState({ kind: "error", message: "Önbellekte katalog yok." });
+      return;
+    }
+    setCatalogUrl(cached.url);
+    setState({ kind: "loading" });
+    setEntryVerifications({});
+    const accepted = await acceptCatalogText(cached.text, `önbellek · ${new Date(cached.fetchedAt).toLocaleString("tr-TR")}`);
+    if (accepted) setOnlineMessage("Önbellekteki katalog yeniden doğrulandı.");
+  };
 
   /** Kaydın kendi imzasını doğrular (katalog imzasından bağımsız). */
   const verifyEntries = async (catalog: Catalog) => {
@@ -183,9 +256,18 @@ export function Store({ win }: { win: WindowState }) {
             <b className="text-white/80"> kendi imzası, güven durumu ve iptal kaydı</b> yeniden kontrol edilir. İmzası geçersiz ya da anahtarı iptal edilmiş
             kayıtlar kurulmaz; güvenilmeyen yayıncı için onay istenir.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Btn variant="primary" onClick={() => void loadBuiltin()} disabled={state.kind === "loading"}>🏪 Yerleşik mağazayı aç</Btn>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input aria-label="Katalog adresi" value={catalogUrl} onChange={(e) => setCatalogUrl(e.target.value)} placeholder="https://ornek.com/katalog.bcatalog"
+              className="min-w-[14rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
+            <Btn variant="primary" onClick={() => void loadFromUrl(catalogUrl)} disabled={state.kind === "loading" || !catalogUrl.trim()}>
+              {online === "loading" ? "Getiriliyor…" : "🌐 Katalog adresinden getir"}
+            </Btn>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Btn onClick={() => void loadBuiltin()} disabled={state.kind === "loading"}>🏪 Yerleşik mağazayı aç</Btn>
             <Btn onClick={importCatalog} disabled={state.kind === "loading"}>📥 Katalog dosyası yükle (.bcatalog)</Btn>
+            <Btn onClick={() => void openCache()} disabled={state.kind === "loading"}>🕘 Önbellekteki kataloğu aç</Btn>
+            <Btn variant="ghost" onClick={() => { clearCatalogCache(); notify("Önbellek temizlendi", "İndirilmiş katalog metni silindi.", "🛍", "warn"); }}>Önbelleği temizle</Btn>
             <Btn onClick={() => {
               if (state.kind !== "ready") return;
               const blob = new Blob([JSON.stringify(state.catalog, null, 2)], { type: "application/json" });
@@ -200,6 +282,11 @@ export function Store({ win }: { win: WindowState }) {
               notify("Katalog indirildi", "İmzasız örnek katalog.", "🛍", "ok");
             }} disabled={state.kind !== "ready"}>Kataloğu dışa aktar</Btn>
           </div>
+          {onlineMessage && (
+            <div role="status" className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] ${online === "offline" ? "bg-amber-500/10 text-amber-200" : "bg-white/[0.05] text-white/50"}`}>
+              {onlineMessage}
+            </div>
+          )}
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-[11.5px] text-white/45">
             {state.kind === "empty" && "Katalog yüklenmedi. Yerleşik mağaza ağ olmadan çalışır."}
             {state.kind === "loading" && "Katalog hazırlanıyor…"}
