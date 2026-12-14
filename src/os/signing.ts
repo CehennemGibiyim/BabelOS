@@ -25,7 +25,7 @@ export interface SignatureBlock {
   keyId: string;
 }
 
-export type VerificationStatus = "unsigned" | "valid" | "trusted" | "invalid";
+export type VerificationStatus = "unsigned" | "valid" | "trusted" | "invalid" | "revoked";
 
 export interface Verification {
   status: VerificationStatus;
@@ -147,12 +147,15 @@ export async function signDocument(document: Record<string, unknown>, identity: 
 }
 
 /**
- * İmzayı doğrular. `trustedKeys` (keyId listesi) verilirse imza geçerli olduğunda
- * "trusted" döner; aksi halde "valid". Bozuk/eksik imza her zaman "invalid".
+ * İmzayı doğrular.
+ * - `trustedKeys`: imza geçerliyse "trusted" (yoksa "valid")
+ * - `revokedKeys`: imza geçerli olsa bile "revoked" — kurulum reddedilir
+ * Bozuk/eksik imza her zaman "invalid".
  */
 export async function verifyDocument(
   document: Record<string, unknown>,
   trustedKeys: Set<string> = new Set(),
+  revokedKeys: Set<string> = new Set(),
 ): Promise<Verification> {
   const block = document.signature;
   if (block === undefined) return { status: "unsigned" };
@@ -176,6 +179,8 @@ export async function verifyDocument(
     return { status: "invalid", reason: "İmza doğrulanamadı." };
   }
   if (!ok) return { status: "invalid", reason: "İçerik imzalandıktan sonra değiştirilmiş.", keyId, signer: sig.signer };
+  // Revocation wins over trust: a revoked publisher can never produce an installable package again.
+  if (revokedKeys.has(keyId)) return { status: "revoked", reason: "Yayıncı anahtarı iptal edilmiş.", keyId, signer: sig.signer };
   return {
     status: trustedKeys.has(keyId) ? "trusted" : "valid",
     signer: sig.signer,
@@ -235,4 +240,5 @@ export const verifyStatusLabel: Record<VerificationStatus, string> = {
   valid: "imzalı (yayıncıya güvenilmiyor)",
   trusted: "imzalı · güvenilir yayıncı",
   invalid: "imza geçersiz",
+  revoked: "imza geçerli · anahtar İPTAL EDİLMİŞ",
 };

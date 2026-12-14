@@ -154,6 +154,12 @@ export async function installFromTextSigned(text: string): Promise<{ result: Pac
   } catch {
     verification = { status: "invalid", reason: "İmza doğrulanamadı." };
   }
+  // A revoked key blocks installation even though the cryptographic signature is valid.
+  if (verification.status === "revoked") {
+    useOS.getState().addLog("err", `iptal edilmiş anahtar: ${result.app.name}`);
+    notify("Paket reddedildi", `Yayıncı anahtarı iptal edilmiş (${verification.signer ?? "bilinmiyor"}). Kurulum yapılmadı.`, "err");
+    return { result, verification, rejected: verification.reason };
+  }
   if (verification.status === "invalid") {
     useOS.getState().addLog("err", `imza geçersiz: ${result.app.name}`);
     notify("Paket reddedildi", `İmza geçersiz: ${verification.reason ?? "içerik değiştirilmiş olabilir."}`, "err");

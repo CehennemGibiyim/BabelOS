@@ -138,7 +138,18 @@ Paketler **ECDSA P-256 / SHA-256** ile imzalanabilir. Neden Ed25519 değil: WebC
 - İmza geçerli ama yayıncı güvenilmiyorsa kurulum yayıncı adı/anahtar parmak izi gösterilerek **onay** ister. İmza geçersizse (içerik değişmişse) kurulum **reddedilir** ve hiçbir şey yazılmaz.
 - İmzasız paketler eskisi gibi kurulabilir; listede imza durumu açıkça yazar.
 
-Sınırlar: anahtar donanımda korunmaz, anahtar kaybı/çalınması durumunda iptal listesi (revocation) yoktur; imza yalnızca "bu içerik bu anahtarın sahibinden geldi" der, yayıncının niyetini kanıtlamaz.
+Sınırlar: anahtar donanımda korunmaz; imza yalnızca "bu içerik bu anahtarın sahibinden geldi" der, yayıncının niyetini kanıtlamaz.
+
+#### Anahtar iptali (revocation)
+
+Ayarlar → uygulamalar → **İptal edilen anahtarlar**:
+
+- Güvenilen bir yayıncıyı **İptal et** → o anahtarın imzası teknik olarak geçerli olsa bile **kurulum reddedilir** (`revoked`). İptal, güvenden önce gelir; iptal edilen anahtar güven listesinden de otomatik düşer.
+- **Kendi anahtarımı iptal et** → anahtar bu cihazda unutulur ve iptal kaydı kalır.
+- **İmzalı iptal listesi indir (.brev)** → iptal bildirimi kendi anahtarınla imzalanır. Başka cihazda **İptal listesi içe aktar** ile uygulanır; imza doğrulanırsa kaynak raporda belirtilir, doğrulanamazsa yalnızca kullanıcı onayıyla uygulanır (asla "güvenilir" sayılmaz).
+- **İptali geri al** yalnızca iptal kaydını siler; anahtar kendiliğinden yeniden güvenilir olmaz.
+
+Sınır: iptal listesi merkezi değildir; cihazlar arasında ancak `.brev` dosyasını elle aktararak yayılır.
 
 ### Deneysel kurulum paketi oluşturma
 
