@@ -1,5 +1,6 @@
 import { useCustom } from "../os/custom";
-import { useT } from "../os/i18n";
+import { tt } from "../os/i18n";
+import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Assistant } from "./Assistant";
 import { Browser } from "./Browser";
@@ -20,7 +21,7 @@ import { Writer } from "./Writer";
 
 /** Pencere kimliğine göre içerik çizer. `custom:` ön eki Fabrika uygulamalarıdır. */
 export function renderApp(win: WindowState) {
-  const t = useT();
+  const t = (key: string, vars?: Record<string, string | number>) => tt(useOS.getState().settings.locale, key, vars);
   if (win.appId.startsWith("custom:")) {
     const id = win.appId.replace("custom:", "");
     const app = useCustom.getState().apps.find((a) => a.id === id);
