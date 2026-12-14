@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import type { NodeModule } from "node:module";
 
 const requireCjs = createRequire(import.meta.url);
@@ -58,4 +61,21 @@ test("rule preloads only touch style and never execute script", () => {
   const source = native.rulePreloadSource([{ id: "r", urls: [{ type: "domain", value: "example.com" }], hide: ["aside"] }]);
   assert.match(source, /display: none/);
   assert.doesNotMatch(source, /eval|Function\(/);
+});
+
+test("preload exposes a function for every allowlisted bridge channel", () => {
+  // Regresyon: izin listesine eklenen ama expose edilmeyen bir kanal,
+  // renderer'da modül değerlendirmesini çökertir (beyaz ekran).
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = readFileSync(join(here, "..", "native", "preload.cjs"), "utf8");
+  const list = source.match(/const handlers = \[(.*?)\]/);
+  assert.ok(list, "handlers listesi bulunamadı");
+  const channels = [...list[1].matchAll(/'([a-zA-Z]+)'/g)].map((m) => m[1]);
+  assert.ok(channels.length >= 6);
+  for (const channel of channels) {
+    assert.ok(
+      source.includes(`${channel}: (`),
+      `kanal izinli ama expose edilmemiş: ${channel}`,
+    );
+  }
 });

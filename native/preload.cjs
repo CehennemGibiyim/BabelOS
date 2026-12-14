@@ -19,5 +19,7 @@ contextBridge.exposeInMainWorld('babelNative', Object.freeze({
     remove: (id) => call('remove', id),
     setEnabled: (id, enabled) => call('setEnabled', id, enabled),
     list: () => call('list'),
+    digest: (id) => call('digest', id),
+    setRevokedKeys: (keyIds) => call('setRevokedKeys', keyIds),
   }),
 }));

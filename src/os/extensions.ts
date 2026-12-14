@@ -182,9 +182,17 @@ export function syncDesktopPolicy(): void {
 }
 
 // Güven deposu değiştiğinde (iptal / iptali geri alma) ve ilk açılışta eşitle:
-// ana süreç ile renderer politikası aynı kalır.
-useTrust.subscribe(() => syncDesktopPolicy());
-syncDesktopPolicy();
+// ana süreç ile renderer politikası aynı kalır. Köprü yüzeyiyle uyumsuzluk
+// (eski preload) açılışı durdurmasın diye çağrılar korumalıdır.
+const safeSyncDesktopPolicy = () => {
+  try {
+    syncDesktopPolicy();
+  } catch (error) {
+    console.warn("masaüstü politikası eşitlenemedi:", error);
+  }
+};
+useTrust.subscribe(safeSyncDesktopPolicy);
+safeSyncDesktopPolicy();
 
 export function downloadExtension(manifest: ExtensionManifest): void {
   try {
