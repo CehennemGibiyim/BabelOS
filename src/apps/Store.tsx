@@ -20,7 +20,7 @@ import {
   type Catalog,
   type CatalogEntry,
 } from "../os/catalog";
-import { createExtensionManifest } from "../os/extensionPackage";
+import { createExtensionManifest, isNewerPackageVersion, packageVersionOf } from "../os/extensionPackage";
 import { scriptConsentText } from "../os/extensionPolicy";
 import type { Verification } from "../os/signing";
 import { useT } from "../os/i18n";
@@ -46,7 +46,7 @@ export function Store({ win }: { win: WindowState }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const native = canLoadScriptExtensions();
 
-  const installedIds = new Set(installed.map((e) => e.id));
+  const installedById = new Map(installed.map((entry) => [entry.id, entry]));
   const { trustedKeys, revokedKeys } = trustSets(trusted, revoked);
   const filtered = useMemo(() => {
     if (state.kind !== "ready") return [];
@@ -321,8 +321,13 @@ export function Store({ win }: { win: WindowState }) {
             <div className="space-y-2">
               {filtered.map((entry) => {
                 const { manifest } = entry;
-                const already = installedIds.has(manifest.id);
+                const current = installedById.get(manifest.id);
+                const installedVersion = current ? packageVersionOf(current) : null;
+                const availableVersion = packageVersionOf(manifest);
+                // Yükseltme yalnızca katalogdaki sürüm gerçekten daha yeniyse önerilir.
+                const updateAvailable = Boolean(current && installedVersion && isNewerPackageVersion(availableVersion, installedVersion));
                 const scriptBlocked = manifest.kind === "script" && !native;
+                const busy = busyId === entry.id;
                 return (
                   <article key={entry.id} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -335,15 +340,21 @@ export function Store({ win }: { win: WindowState }) {
                         </div>
                         <div className="truncate text-[10.5px] text-white/40">{entry.blurb ?? manifest.desc} · {manifest.provider ?? "bilinmiyor"}</div>
                       </div>
-                      <Btn size="sm" variant={already ? "ghost" : "primary"} disabled={already || scriptBlocked || busyId === entry.id}
-                        title={scriptBlocked ? "Betik eklentileri yalnızca yerel BabelOS kabuğunda kurulur" : undefined}
+                      <Btn size="sm" variant={updateAvailable ? "primary" : current ? "ghost" : "primary"}
+                        disabled={scriptBlocked || busy || Boolean(current && !updateAvailable)}
+                        title={updateAvailable ? `v${installedVersion} → v${availableVersion}` : scriptBlocked ? "Betik eklentileri yalnızca yerel BabelOS kabuğunda kurulur" : undefined}
                         onClick={() => void install(entry)}>
-                        {already ? "Kurulu" : scriptBlocked ? "Yerel kabuk gerekir" : busyId === entry.id ? "Kuruluyor…" : "Kur"}
+                        {scriptBlocked ? "Yerel kabuk gerekir" : busy ? (updateAvailable ? "Güncelleniyor…" : "Kuruluyor…") : updateAvailable ? "Güncelle" : current ? "Kurulu" : "Kur"}
                       </Btn>
                     </div>
                     {manifest.desc && <p className="mt-1 text-[11px] leading-snug text-white/45">{manifest.desc}</p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-white/30">
                       <span className="font-mono">{manifest.id}</span>
+                      <span className={updateAvailable ? "text-amber-200/80" : "text-white/40"}>
+                        {current
+                          ? `v${installedVersion}${updateAvailable ? ` → v${availableVersion}` : ""}`
+                          : `v${availableVersion}`}
+                      </span>
                       <span>· eklenti olarak kurulur</span>
                       {entryVerifications[entry.id] && <span className={entryVerifications[entry.id].status === "trusted" ? "text-emerald-200/80" : entryVerifications[entry.id].status === "invalid" || entryVerifications[entry.id].status === "revoked" ? "text-red-200/80" : "text-white/40"}>
                         {entryStatusLabel(entryVerifications[entry.id])}
@@ -359,6 +370,7 @@ export function Store({ win }: { win: WindowState }) {
         <div className="px-1 text-[10.5px] leading-relaxed text-white/30">
           Mağaza çevrimiçi bir sunucu değildir: katalog dosyasını sen sağlarsın. Katalog imzasızsa kayıtlar yine kendi imzalarıyla değerlendirilir.
           Bir yayıncı anahtarı iptal edilirse, o anahtarla imzalanmış kurulu eklentiler de çalışmayı durdurur.
+          Güncelleme kendiliğinden olmaz: katalogda kurulu sürümden yeni bir <span className="font-mono">packageVersion</span> göründüğünde <b className="text-white/50">Güncelle</b> çıkar, eski sürüm önerilmez.
           {win.props?.seed ? ` Son eylem: ${String(win.props.seed)}` : ""}
         </div>
       </div>

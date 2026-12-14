@@ -56,6 +56,12 @@ export interface ExtensionManifest {
   permissionNote?: string;
   provider?: string;
   createdAt?: number;
+  /**
+   * Paketin kendi yayın sürümü (X.Y.Z) — `version` alanı biçim sürümüdür,
+   * bu alan yayıncının yayınladığı sürümdür. İsteğe bağlıdır; yoksa
+   * `packageVersionOf` ile `1.0.0` sayılır. İmzalı içeriğin parçasıdır.
+   */
+  packageVersion?: string;
   /** İsteğe bağlı yayıncı imzası (bkz. signing.ts). Doğrulama packages.ts ile aynı. */
   signature?: SignatureBlock;
 }
@@ -73,6 +79,54 @@ const EXT_NAME_MAX = 48;
 const EXT_DESC_MAX = 160;
 const SCRIPT_MAX = 64 * 1024;
 const CSS_MAX = 32 * 1024;
+/** 1–3 sayısal bölüm, her bölüm 1–4 hane: "1", "2.3", "1.2.3" gibi. */
+const PACKAGE_VERSION_RE = /^\d{1,4}(?:\.\d{1,4}){0,2}$/;
+
+/** Alan yoksa varsayılan yayın sürümü (karşılaştırma ve mağaza için). */
+export const DEFAULT_PACKAGE_VERSION = "1.0.0";
+
+/** Manifestin yayın sürümünü döner; alan yoksa `1.0.0`. */
+export function packageVersionOf(manifest: { packageVersion?: string }): string {
+  return manifest.packageVersion ?? DEFAULT_PACKAGE_VERSION;
+}
+
+function versionSegments(value: string): [number, number, number] {
+  const parts = value.split(".").map((part) => Number.parseInt(part, 10));
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+}
+
+/** Sayısal sürüm karşılaştırması: -1 (a küçük), 0 (eşit), 1 (a büyük). "1.10" > "1.9". */
+export function comparePackageVersions(a: string, b: string): number {
+  const left = versionSegments(a);
+  const right = versionSegments(b);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] < right[index] ? -1 : 1;
+  }
+  return 0;
+}
+
+/** `candidate`, `current`'ten yeni mi? (Yükseltme önerisi yalnızca bununla verilir.) */
+export function isNewerPackageVersion(candidate: string, current: string): boolean {
+  return comparePackageVersions(candidate, current) > 0;
+}
+
+/**
+ * Güncelleme sırasında kullanıcı durumunu korur: aynı kimlikli kuralların
+ * açıkça seçilmiş etkinlik tercihi yeni manifesti ezer; yeni kurallar
+ * yayıncının varsayılanını taşır.
+ */
+export function mergeRuleEnableStates(
+  previous: ContentRule[] | undefined,
+  next: ContentRule[],
+): ContentRule[] {
+  if (!previous || previous.length === 0) return next;
+  const choices = new Map(previous.filter((rule) => rule.enabled !== undefined).map((rule) => [rule.id, rule.enabled]));
+  if (choices.size === 0) return next;
+  return next.map((rule) => {
+    const chosen = choices.get(rule.id);
+    return chosen === undefined ? rule : { ...rule, enabled: chosen };
+  });
+}
 
 function fail(code: ExtensionErrorCode, message: string): ExtensionResult {
   return { ok: false, error: { code, message } };
@@ -158,6 +212,12 @@ export function validateExtension(value: unknown): ExtensionResult {
     return fail("fields", "İmza bloğu bir nesne olmalı.");
   }
   const signature = raw.signature ? (raw.signature as SignatureBlock) : undefined;
+  // Alan yoksa normalize sırasında EKLENMEZ: imza ham JSON üzerinden
+  // doğrulanır, eklenen alan imzayı bozardı. Yok sayma karşılaştırmada.
+  if (raw.packageVersion !== undefined && (typeof raw.packageVersion !== "string" || !PACKAGE_VERSION_RE.test(raw.packageVersion))) {
+    return fail("fields", "packageVersion alanı X.Y.Z biçiminde olmalı (örn. 1.2.3).");
+  }
+  const packageVersion = typeof raw.packageVersion === "string" ? raw.packageVersion : undefined;
 
   if (kind === "rules") {
     if (!Array.isArray(raw.rules) || raw.rules.length === 0) return fail("rules", "Kural eklentisi en az bir kural içermeli.");
@@ -177,6 +237,7 @@ export function validateExtension(value: unknown): ExtensionResult {
       kind, rules: raw.rules as ContentRule[],
       provider: typeof raw.provider === "string" ? raw.provider.slice(0, 60) : "bilinmiyor",
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
+      ...(packageVersion ? { packageVersion } : {}),
       ...(signature ? { signature } : {}),
     } };
   }
@@ -202,6 +263,7 @@ export function validateExtension(value: unknown): ExtensionResult {
     kind, script, matches, permissionNote: raw.permissionNote.trim().slice(0, 300),
     provider: typeof raw.provider === "string" ? raw.provider.slice(0, 60) : "bilinmiyor",
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
+    ...(packageVersion ? { packageVersion } : {}),
     ...(signature ? { signature } : {}),
   } };
 }
@@ -256,6 +318,7 @@ export function createExtensionManifest(input: {
   matches?: string[];
   permissionNote?: string;
   provider?: string;
+  packageVersion?: string;
   signature?: SignatureBlock;
 }): ExtensionManifest {
   const kind = input.kind ?? (input.script ? "script" : "rules");
@@ -273,6 +336,7 @@ export function createExtensionManifest(input: {
     permissionNote: kind === "script" ? input.permissionNote : undefined,
     provider: input.provider ?? "BabelOS",
     createdAt: Date.now(),
+    ...(input.packageVersion ? { packageVersion: input.packageVersion } : {}),
     ...(input.signature ? { signature: input.signature } : {}),
   };
   const checked = validateExtension(candidate);
