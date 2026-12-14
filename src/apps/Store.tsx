@@ -103,7 +103,9 @@ export function Store({ win }: { win: WindowState }) {
     input.addEventListener("change", () => {
       const file = input.files?.[0];
       if (!file) return;
+      // Clear any previously loaded catalog so a rejected file cannot leave stale entries visible.
       setState({ kind: "loading" });
+      setEntryVerifications({});
       void file.text().then(async (text) => {
         if (text.length > 1024 * 1024) {
           setState({ kind: "error", message: "Katalog 1 MB sınırını aşıyor." });
