@@ -174,6 +174,8 @@ Sınır: iptal listesi merkezi değildir; cihazlar arasında ancak `.brev` dosya
 - İmzasız katalog kabul edilir; her kayıt **kendi imzası, güven durumu ve iptal kaydı** ile ayrıca değerlendirilir (satırda etiket görünür: güvenilir / imzalı-güvenilmiyor / imza geçersiz / iptal).
 - **Kur** düğmesi, elle seçilen dosyayla **aynı** doğrulama kapısından geçer: geçersiz veya iptal edilmiş imza reddedilir; güvenilmeyen yayıncı için onay istenir.
 - Mağaza kaydın adını hata mesajlarına sızdırmaz; reddedilen bir katalogdan geriye kayıt kalmaz (liste temizlenir).
+- **Adresten getirme**: yalnızca **HTTPS** (443), kimlik bilgisi yok, yönlendirme takip edilmez, `credentials: omit`. 1 MB sınırı ve tüm doğrulamalar ağdan gelen içerik için de aynen uygulanır.
+- **Önbellek**: yalnızca **imza doğrulamasından geçen** metin saklanır. Ağ hatasında son doğrulanmış katalog "önbellek" etiketiyle gösterilir; her açılışta **yeniden doğrulanır**, böylece sonradan iptal edilen anahtar eski katalogla geri gelemez. Önbellek kullanıcı tarafından temizlenebilir.
 
 ### Deneysel kurulum paketi oluşturma
 
