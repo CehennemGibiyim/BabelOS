@@ -788,3 +788,57 @@ test("revoking a publisher key blocks its previously signed package", async ({ p
   const installedIds = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id));
   expect(installedIds).not.toContain("e2e-iptal");
 });
+
+test("a signed extension installs as signed and tampering is refused", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await settings.getByLabel("Yayıncı adı").fill("Eklenti Yayıncısı");
+  await settings.getByRole("button", { name: /Anahtar oluştur/ }).click();
+  const identity = await page.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem("babelos.publisher.v1")!);
+    return { name: value.name, publicKey: value.publicKey, keyId: value.keyId, privateKey: value.privateKey };
+  });
+
+  const signed = await page.evaluate(async ({ identity }) => {
+    const canonical = (value: unknown): string => {
+      if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+      if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+      const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+    };
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    const key = await crypto.subtle.importKey("jwk", identity.privateKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const ext = {
+      format: "babelos.extension", version: 1, id: "e2e-imzali-eklenti", name: "E2E İmzalı Eklenti", icon: "🔏",
+      desc: "imzalı", kind: "rules", provider: "test",
+      rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }], hide: ["aside"] }],
+    };
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(canonical(ext))));
+    return { ...ext, signature: {
+      alg: "ecdsa-p256-sha256", publicKey: identity.publicKey, signature: b64(signature),
+      signer: identity.name, signedAt: new Date().toISOString(), keyId: identity.keyId,
+    } };
+  }, { identity });
+
+  // Signed by an untrusted publisher: user must approve explicitly.
+  page.once("dialog", (d) => d.accept());
+  const chooser = page.waitForEvent("filechooser");
+  await settings.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "e2e-imzali-eklenti.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed)) });
+
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const dialog = page.getByRole("dialog", { name: "Eklentiler" });
+  await expect(dialog.getByText("E2E İmzalı Eklenti")).toBeVisible();
+  await expect(dialog.getByText(/imzalı \(Eklenti Yayıncısı\)/)).toBeVisible();
+
+  // Tampering after signing must be refused by the extension gate too.
+  const tampered = { ...signed, id: "e2e-eklenti-tahrif", name: "E2E Tahrif Eklenti", rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "evil.example" }] }] };
+  const chooser2 = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await (await chooser2).setFiles({ name: "e2e-eklenti-tahrif.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
+  await expect(page.getByText("Eklenti reddedildi")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("e2e-eklenti-tahrif");
+});

@@ -6,9 +6,12 @@
 
 import { create } from "zustand";
 import { useOS } from "./store";
+import { signDocument, type PublisherIdentity, type Verification } from "./signing";
+import { verifyWithTrust } from "./trust";
 import {
   extensionFileName,
   parseExtension,
+  validateExtension,
   serializeExtension,
   type ExtensionManifest,
   type ExtensionResult,
@@ -19,9 +22,15 @@ export interface InstalledExtension extends ExtensionManifest {
   enabled: boolean;
   /** Bu eklenti yerel masaüstü kabuğuna yüklendi mi? (yalnızca script modu) */
   desktopLoaded?: boolean;
+  /** Kurulumda imza doğrulamasının sonucu. */
+  signatureState?: ExtensionSignatureState;
+  signer?: string;
 }
 
 const KEY = "babelos.extensions.v1";
+
+/** Kurulumdaki imza durumu (eklenti listesinde gösterilir). */
+export type ExtensionSignatureState = "unsigned" | "valid" | "trusted";
 
 function load(): InstalledExtension[] {
   try {
@@ -98,8 +107,19 @@ export function nativeExtensions(): NativeExtensionBridge["extensions"] | undefi
 export const canLoadScriptExtensions = () => Boolean(nativeExtensions());
 
 /** Kurulum: betik eklentileri yalnızca kullanıcı izniyle ve yerel kabukta yüklenir. */
-export async function installExtension(manifest: ExtensionManifest, consent = false): Promise<{ ok: boolean; message: string }> {
-  const installed: InstalledExtension = { ...manifest, installedAt: Date.now(), enabled: true };
+export async function installExtension(
+  manifest: ExtensionManifest,
+  consent = false,
+  verification?: Verification,
+): Promise<{ ok: boolean; message: string }> {
+  const installed: InstalledExtension = {
+    ...manifest,
+    installedAt: Date.now(),
+    enabled: true,
+    ...(verification && (verification.status === "valid" || verification.status === "trusted")
+      ? { signatureState: verification.status, signer: verification.signer }
+      : {}),
+  };
   if (manifest.kind === "script") {
     if (!canLoadScriptExtensions()) {
       // Web demosunda betik eklentileri çalıştırılmaz; kurulum reddedilir (yanlış güven vermemek için).
@@ -112,7 +132,10 @@ export async function installExtension(manifest: ExtensionManifest, consent = fa
     installed.desktopLoaded = true;
   }
   useExtensions.getState().install(installed);
-  useOS.getState().addLog("ok", `eklenti kuruldu: ${manifest.name} (${manifest.kind})`);
+  useOS.getState().addLog(
+    verification && verification.status !== "unsigned" ? "ok" : "warn",
+    `eklenti kuruldu: ${manifest.name} (${manifest.kind}) · ${verification?.status ?? "unsigned"}`,
+  );
   useOS.getState().notify(`${manifest.name} kuruldu`, manifest.kind === "script" ? "Yerel kabuğa yüklendi; yalnızca izin verilen sitelerde çalışır." : "Kural tabanlı eklenti etkin.", "🧩", "ok");
   return { ok: true, message: `${manifest.name} kuruldu.` };
 }
@@ -144,10 +167,56 @@ export function downloadExtension(manifest: ExtensionManifest): void {
   } catch { /* indirme engelliyse sessizce geç */ }
 }
 
-export function installFromExtensionText(text: string, consent = false): Promise<{ result: ExtensionResult; installed: boolean }> {
+/**
+ * İmza kapısı (paketlerle aynı): geçersiz/iptal edilmiş imza reddedilir,
+ * güvenilmeyen imza onay ister, imzasız eklenti "imzasız" olarak kurulur.
+ */
+export async function installFromExtensionText(
+  text: string,
+  consent = false,
+): Promise<{ result: ExtensionResult; installed: boolean; verification: Verification; rejected?: string }> {
   const result = parseExtension(text);
-  if (!result.ok || !result.extension) return Promise.resolve({ result, installed: false });
-  return installExtension(result.extension, consent).then((r) => ({ result, installed: r.ok }));
+  if (!result.ok || !result.extension) return { result, installed: false, verification: { status: "unsigned" } };
+  let verification: Verification = { status: "unsigned" };
+  try {
+    verification = await verifyWithTrust(result.extension as unknown as Record<string, unknown>);
+  } catch {
+    verification = { status: "invalid", reason: "İmza doğrulanamadı." };
+  }
+  const name = result.extension.name;
+  if (verification.status === "revoked") {
+    useOS.getState().addLog("err", `iptal edilmiş anahtar: eklenti ${name}`);
+    useOS.getState().notify("Eklenti reddedildi", `Yayıncı anahtarı iptal edilmiş (${verification.signer ?? "bilinmiyor"}).`, "🧩", "err");
+    return { result, installed: false, verification, rejected: verification.reason };
+  }
+  if (verification.status === "invalid") {
+    useOS.getState().addLog("err", `geçersiz imza: eklenti ${name}`);
+    useOS.getState().notify("Eklenti reddedildi", `İmza geçersiz: ${verification.reason ?? "içerik değiştirilmiş olabilir."}`, "🧩", "err");
+    return { result, installed: false, verification, rejected: verification.reason };
+  }
+  if (verification.status === "valid") {
+    const ok = window.confirm(`${name}\n\nYayıncı: ${verification.signer ?? "bilinmiyor"}\nAnahtar: ${verification.keyId?.slice(0, 16)}…\n\nBu yayıncı güvenilenler listesinde değil. Eklenti yine de kurulsun mu?`);
+    if (!ok) return { result, installed: false, verification, rejected: "Kullanıcı güvenilmeyen yayıncıyı reddetti." };
+  }
+  const installed = await installExtension(result.extension, consent, verification);
+  return { result, installed: installed.ok, verification, ...(installed.ok ? {} : { rejected: installed.message }) };
+}
+
+/** Eklentiyi yayıncı anahtarıyla imzalar; `.bext` dosyası imzayla birlikte indirilir. */
+export async function signExtension(manifest: ExtensionManifest, identity: PublisherIdentity): Promise<ExtensionManifest> {
+  const unsigned = { ...manifest } as Record<string, unknown>;
+  delete unsigned.signature;
+  const block = await signDocument(unsigned, identity);
+  const signed: ExtensionManifest = { ...manifest, signature: block };
+  const checked = validateExtension(signed);
+  if (!checked.ok || !checked.extension) throw new Error(checked.error?.message ?? "Eklenti doğrulanamadı.");
+  return checked.extension;
+}
+
+export async function signAndDownloadExtension(manifest: ExtensionManifest, identity: PublisherIdentity): Promise<void> {
+  const signed = await signExtension(manifest, identity);
+  downloadExtension(signed);
+  useOS.getState().addLog("ok", `eklenti imzalandı: ${signed.name} (${identity.name})`);
 }
 
 export function pickExtensionFile(onDone?: (installed: boolean) => void): void {
@@ -162,7 +231,7 @@ export function pickExtensionFile(onDone?: (installed: boolean) => void): void {
       onDone?.(false);
       return;
     }
-    void file.text().then((text) => {
+    void file.text().then(async (text) => {
       const parsed = parseExtension(text);
       if (!parsed.ok || !parsed.extension) {
         useOS.getState().notify("Eklenti kurulamadı", parsed.error?.message ?? "Geçersiz eklenti.", "🧩", "err");
@@ -177,10 +246,11 @@ export function pickExtensionFile(onDone?: (installed: boolean) => void): void {
           return;
         }
       }
-      void installExtension(parsed.extension, true).then((r) => {
-        if (!r.ok) useOS.getState().notify("Eklenti kurulamadı", r.message, "🧩", "err");
-        onDone?.(r.ok);
-      });
+      const outcome = await installFromExtensionText(text, true);
+      if (!outcome.installed && !outcome.rejected) {
+        useOS.getState().notify("Eklenti kurulamadı", "Eklenti yüklenemedi.", "🧩", "err");
+      }
+      onDone?.(outcome.installed);
     });
   });
   input.click();

@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useOS } from "../os/store";
+import { useTrust } from "../os/trust";
 import {
   canLoadScriptExtensions,
   downloadExtension,
   installExtension,
+  signAndDownloadExtension,
   pickExtensionFile,
   removeExtension,
   setExtensionEnabled,
@@ -31,6 +33,7 @@ export function Extensions({ win }: { win: WindowState }) {
   const [busy, setBusy] = useState(false);
   const [testAddress, setTestAddress] = useState(TEST_ADDRESS);
   const native = canLoadScriptExtensions();
+  const identity = useTrust((s) => s.identity);
 
   const matched = useMemo(() => rulesForAddress(installed.filter((e) => e.enabled), testAddress), [installed, testAddress]);
   // Disabled extensions must not inflate the active rule count.
@@ -74,7 +77,7 @@ export function Extensions({ win }: { win: WindowState }) {
           </div>
           <div className={`mt-3 rounded-xl border p-2.5 text-[11.5px] ${native ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200" : "border-amber-400/25 bg-amber-500/10 text-amber-200"}`}>
             {native
-              ? "Yerel kabuk algılandı: betik eklentileri açık izinle ve yerel eklenti klasörüne yüklenebilir."
+              ? "Yerel kabuk algılandı: betik eklentileri açık izinle yüklenebilir; imza kontrolü paketlerle aynıdır."
               : "Web demosu: yalnızca kural eklentileri etkin. Betik eklentileri deneysel masaüstü kabuğunda çalışır."}
           </div>
         </Panel>
@@ -101,6 +104,7 @@ export function Extensions({ win }: { win: WindowState }) {
                       <div className="truncate text-[12.5px] font-semibold text-white/90">{extension.name}</div>
                       <div className="truncate text-[10.5px] text-white/40">
                         {extension.kind === "script" ? "betik" : "kural"} · {extension.provider ?? "bilinmiyor"} · {rules.length} kural
+                        {extension.signatureState === "trusted" ? ` · 🔏 güvenilir imza (${extension.signer ?? "?"})` : extension.signatureState === "valid" ? ` · 🔏 imzalı (${extension.signer ?? "?"})` : " · imzasız"}
                         {extension.kind === "script" && !extension.desktopLoaded ? " · masaüstüne yüklenmedi" : ""}
                       </div>
                     </div>
@@ -109,6 +113,13 @@ export function Extensions({ win }: { win: WindowState }) {
                       etkin
                     </label>
                     <Btn size="sm" variant="ghost" onClick={() => { downloadExtension(extension); notify("Eklenti indirildi", `${extension.id}.bext`, "🧩", "ok"); }}>Dışa aktar</Btn>
+                    {identity && (
+                      <Btn size="sm" title="Yayıncı anahtarınla imzala ve .bext indir" onClick={() => {
+                        void signAndDownloadExtension(extension, identity)
+                          .then(() => notify("İmzalı eklenti indirildi", `${extension.name} · ${identity.name}`, "🔏", "ok"))
+                          .catch((e: unknown) => notify("İmzalanamadı", e instanceof Error ? e.message : "Bilinmeyen hata", "err"));
+                      }}>🔏 İmzala</Btn>
+                    )}
                     <Btn size="sm" variant="danger" onClick={() => void remove(extension)}>Kaldır</Btn>
                   </div>
                   {extension.desc && <p className="mt-1 text-[11px] text-white/45">{extension.desc}</p>}
