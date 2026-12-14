@@ -842,3 +842,59 @@ test("a signed extension installs as signed and tampering is refused", async ({ 
   await expect(page.getByText("Eklenti reddedildi").first()).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("e2e-eklenti-tahrif");
 });
+
+test("the store installs from a verified catalog and refuses a tampered one", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  await expect(dialog.getByText("Eklenti Mağazası")).toBeVisible();
+
+  await dialog.getByRole("button", { name: /Yerleşik mağazayı aç/ }).click();
+  await expect(dialog.getByText("BabelOS Örnek Mağazası", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Temiz Oku").first()).toBeVisible();
+  await expect(dialog.getByText(/3 kayıt · kaynak: yerleşik/)).toBeVisible();
+
+  // Install one entry with the store's one-click button.
+  await dialog.getByRole("button", { name: "Kur", exact: true }).first().click();
+  await expect(page.getByText("Temiz Oku kuruldu").first()).toBeVisible();
+  // Exactly one notification: the store must not duplicate the installer's message.
+  await expect(page.getByText("Temiz Oku kuruldu")).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).toContain("temiz-oku");
+
+  // An unsigned catalog is accepted (entries are re-checked individually), but its
+  // entry with a bogus signature must be flagged and refused on install.
+  const bogus = await page.evaluate(() => ({
+    format: "babelos.catalog", version: 1, name: "İmzasız Mağaza",
+    entries: [{
+      id: "sahte",
+      manifest: {
+        format: "babelos.extension", version: 1, id: "sahte", name: "Sahte Kayıt", icon: "🧩",
+        desc: "bozuk imza", kind: "rules", provider: "x",
+        rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
+        signature: {
+          alg: "ecdsa-p256-sha256", publicKey: "B".repeat(87) + "=", signature: "A".repeat(86) + "==",
+          signer: "sahte", signedAt: new Date().toISOString(), keyId: "0".repeat(32),
+        },
+      },
+    }],
+  }));
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
+  await (await chooser).setFiles({ name: "imzasiz.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bogus)) });
+  await expect(dialog.getByText("Sahte Kayıt").first()).toBeVisible();
+  await expect(dialog.getByText(/imza geçersiz/).first()).toBeVisible();
+
+  // Installing it is refused: the entry's own signature does not verify.
+  await dialog.getByRole("button", { name: "Kur", exact: true }).click();
+  await expect(page.getByText("Eklenti reddedildi").first()).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("sahte");
+
+  // A catalog that carries a broken top-level signature is refused entirely.
+  const tamperedCatalog = { ...bogus, name: "Tahrif Edilmiş Mağaza", signature: bogus.entries[0].manifest.signature };
+  const chooser2 = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
+  await (await chooser2).setFiles({ name: "tahrif.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tamperedCatalog)) });
+  await expect(dialog.getByText(/Katalog imzası geçersiz/)).toBeVisible();
+  await expect(dialog.getByText("Sahte Kayıt")).toHaveCount(0);
+});

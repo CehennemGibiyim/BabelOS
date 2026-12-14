@@ -136,6 +136,7 @@ export async function installExtension(
     verification && verification.status !== "unsigned" ? "ok" : "warn",
     `eklenti kuruldu: ${manifest.name} (${manifest.kind}) · ${verification?.status ?? "unsigned"}`,
   );
+  // Exactly one notification per install, regardless of which surface started it.
   useOS.getState().notify(`${manifest.name} kuruldu`, manifest.kind === "script" ? "Yerel kabuğa yüklendi; yalnızca izin verilen sitelerde çalışır." : "Kural tabanlı eklenti etkin.", "🧩", "ok");
   return { ok: true, message: `${manifest.name} kuruldu.` };
 }

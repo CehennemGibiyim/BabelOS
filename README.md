@@ -71,6 +71,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Uygulama Fabrikası** | tek cümle → `/apps`'e kurulan, dock'a düşen çalışan uygulama; sonucu `.bapp` olarak indirme |
 | **Uygulama kurma** | Ayarlar → uygulamalar: `.bapp` paketi seç, kur, masaüstü kısayolu edin |
 | **Eklentiler** | `.bext` tarayıcı eklentisi kur: CSS kural eklentileri her yerde, betik eklentileri yerel kabukta |
+| **Mağaza** | İmzalı eklenti kataloğu (`.bcatalog`): incele, tek tıkla kur, kaynağı doğrula |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
@@ -156,6 +157,23 @@ Ayarlar → uygulamalar → **İptal edilen anahtarlar**:
 - **İptali geri al** yalnızca iptal kaydını siler; anahtar kendiliğinden yeniden güvenilir olmaz.
 
 Sınır: iptal listesi merkezi değildir; cihazlar arasında ancak `.brev` dosyasını elle aktararak yayılır.
+
+### Eklenti mağazası (`.bcatalog`)
+
+**Mağaza** uygulaması çevrimiçi bir sunucu değildir: bir katalog dosyası yükler veya ağ olmadan çalışan yerleşik örneği açar.
+
+```json
+{ "format": "babelos.catalog", "version": 1, "name": "Mağazam", "publisher": "BabelOS",
+  "entries": [{ "id": "temiz-oku", "tags": ["okuma"], "blurb": "kısa tanıtım",
+    "manifest": { "format": "babelos.extension", "version": 1, "id": "temiz-oku", "name": "Temiz Oku",
+      "kind": "rules", "rules": [ … ], "signature": { … } } }] }
+```
+
+- **Katalog imzası üst düzeydedir.** Bir kaydın manifestindeki `signature` o eklentiyi imzalar, kataloğu **imzalamaz**; bu ayrım testle korunuyor.
+- Üst düzey imza **geçersizse katalog bütünüyle reddedilir** ve kayıtları hiç gösterilmez. İmza iptal edilmiş anahtara aitse o da reddedilir.
+- İmzasız katalog kabul edilir; her kayıt **kendi imzası, güven durumu ve iptal kaydı** ile ayrıca değerlendirilir (satırda etiket görünür: güvenilir / imzalı-güvenilmiyor / imza geçersiz / iptal).
+- **Kur** düğmesi, elle seçilen dosyayla **aynı** doğrulama kapısından geçer: geçersiz veya iptal edilmiş imza reddedilir; güvenilmeyen yayıncı için onay istenir.
+- Mağaza kaydın adını hata mesajlarına sızdırmaz; reddedilen bir katalogdan geriye kayıt kalmaz (liste temizlenir).
 
 ### Deneysel kurulum paketi oluşturma
 
