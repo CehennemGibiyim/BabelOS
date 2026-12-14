@@ -127,6 +127,8 @@ Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<scrip
 - Adres filtreleri: `domain` (alt alan adlarıyla), `host` (tam eşleşme), `contains` (adres içinde geçen metin). Yalnızca `http`/`https` eşleşir.
 - Kural CSS'i `@import`, `expression(`, `</style` içeremez; gizleme seçicileri `{ } < >` içeremez. Paket başına en fazla 12 kural, 128 KB.
 - Masaüstü kabuğunda her kural eklentisi ayrı bir preload betiği olarak yalnızca `http/https` konuk sayfalarına bağlanır; BabelOS kabuğuna veya `file://` içeriğine girmez. Betik eklentileri `userData/babelos-extensions` altında saklanır ve eklenti yöneticisinden kaldırılınca silinir.
+- **İptal masaüstünde de uygulanır.** İmzalı kurulumun parmak izi eklenti kaydıyla birlikte diske yazılır; iptal listesi `userData/babelos-policy/revoked-keys.json` dosyasında durur. Ana süreç açılışta bu dosyayı okur ve iptal edilmiş eklentileri **hiç yüklemez** — iptal ile açılış arasında yarış penceresi yoktur. Kullanıcının kapattığı eklentiler de kalıcıdır; yeniden başlatmada geri açılmaz. Betik eklentisi yalnızca izin verdiği `matches` adres kalıplarında çalışır (ör. `example.com` ve alt alanları); kalıpta olmayan hiçbir sayfada çalışmaz.
+  Sınırlar: iptal anında **zaten açık** bir sayfada betik daha önce çalışmıştır; o sayfadaki etkisi yeniden yüklenene kadar sürer (kural CSS'i ise iptalde açık sayfadan hemen kaldırılır). İptal dosyası bu cihaza özeldir; başka cihaza elle taşınır.
 - **İmza ve iptal aynı zinciri kullanır.** `.bext` dosyaları da `.bapp` gibi imzalanabilir: Eklentiler'de **🔏 İmzala** (yayıncı anahtarı gerekir). Kurulumda:
   - geçersiz imza → reddedilir,
   - iptal edilmiş anahtar → reddedilir (imza geçerli olsa bile),

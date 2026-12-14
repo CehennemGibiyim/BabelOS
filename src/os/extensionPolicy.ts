@@ -76,3 +76,26 @@ export function policyStatusLabel(reason: ExtensionPolicyReason): string {
     ? "yayıncı anahtarı iptal edildi"
     : "imzalı kurulum doğrulanamıyor";
 }
+
+/**
+ * Yerel masaüstü köprüsüne gönderilecek senkronizasyon planı (saf):
+ * - `revokedKeyIds`: ana süreç kalıcı olarak yasaklar; yeniden başlatmada
+ *   da iptal edilmiş betik eklentileri yüklenmez (açılış yarışı kapatılır).
+ * - `scriptEnabled`: betik eklentilerinin köprüdeki nihai etkinlik durumu;
+ *   kullanıcıların kapattığı eklentiler yeniden başlatmada da kapalı kalır.
+ * Kural eklentileri köprüye gitmez (CSS'i kabuk tarafında uygulanır).
+ */
+export function desktopSyncPlan<T extends PolicyExtension & { id: string; enabled?: boolean }>(
+  extensions: readonly T[],
+  revokedKeyIds: ReadonlySet<string>,
+): { revokedKeyIds: string[]; scriptEnabled: { id: string; enabled: boolean }[] } {
+  return {
+    revokedKeyIds: [...revokedKeyIds],
+    scriptEnabled: extensions
+      .filter((extension) => extension.kind === "script")
+      .map((extension) => ({
+        id: extension.id,
+        enabled: extension.enabled !== false && extensionPolicyReason(extension, revokedKeyIds) === null,
+      })),
+  };
+}

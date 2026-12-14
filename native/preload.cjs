@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
  * Yalnızca sabit kanallarla, dar bir yüzey sunar. Konuk (webview) sayfaları
  * bu köprüyü ALMAZ; yalnızca BabelOS kabuğu kullanabilir.
  */
-const handlers = ['load', 'remove', 'setEnabled', 'list', 'digest'];
+const handlers = ['load', 'remove', 'setEnabled', 'list', 'digest', 'setRevokedKeys'];
 
 function call(channel, ...args) {
   if (!handlers.includes(channel)) throw new Error('bilinmeyen köprü kanalı');
