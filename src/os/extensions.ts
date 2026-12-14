@@ -6,7 +6,7 @@
 
 import { create } from "zustand";
 import { useOS } from "./store";
-import { signDocument, type PublisherIdentity, type Verification } from "./signing";
+import { parseJsonObject, signDocument, type PublisherIdentity, type Verification } from "./signing";
 import { verifyWithTrust } from "./trust";
 import {
   extensionFileName,
@@ -176,10 +176,12 @@ export async function installFromExtensionText(
   consent = false,
 ): Promise<{ result: ExtensionResult; installed: boolean; verification: Verification; rejected?: string }> {
   const result = parseExtension(text);
-  if (!result.ok || !result.extension) return { result, installed: false, verification: { status: "unsigned" } };
+  const rawDocument = parseJsonObject(text);
+  if (!result.ok || !result.extension || !rawDocument) return { result, installed: false, verification: { status: "unsigned" } };
   let verification: Verification = { status: "unsigned" };
   try {
-    verification = await verifyWithTrust(result.extension as unknown as Record<string, unknown>);
+    // Verify the document exactly as it was signed, before normalization adds fields.
+    verification = await verifyWithTrust(rawDocument);
   } catch {
     verification = { status: "invalid", reason: "İmza doğrulanamadı." };
   }

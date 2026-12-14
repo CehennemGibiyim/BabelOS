@@ -67,3 +67,26 @@ test("a signature block with a malformed type is refused by the extension valida
   assert.equal(bad.ok, false);
   assert.equal(bad.error?.code, "fields");
 });
+
+test("verification must use the raw document, not the normalized manifest", async () => {
+  // Regression: parseExtension() fills defaults (createdAt, provider, icon).
+  // Verifying the normalized object invalidates a signature made over the raw JSON.
+  const identity = await generatePublisherIdentity("Ham JSON");
+  const raw = {
+    format: "babelos.extension", version: 1, id: "ham-json", name: "Ham JSON", kind: "rules",
+    rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
+  } as Record<string, unknown>;
+  const signedRaw = await sign(raw, identity);
+  const text = JSON.stringify(signedRaw);
+
+  const parsed = parseExtension(text);
+  assert.equal(parsed.ok, true);
+  // Normalization added fields the signature never covered…
+  assert.notDeepEqual(Object.keys(parsed.extension!).sort(), Object.keys(signedRaw).sort());
+  // …so verifying the normalized object fails…
+  assert.equal((await verifyDocument(parsed.extension as unknown as Record<string, unknown>)).status, "invalid");
+  // …while the raw document verifies. Install code must therefore verify raw JSON.
+  const { parseJsonObject } = await import("../src/os/signing");
+  const rawDocument = parseJsonObject(text)!;
+  assert.equal((await verifyDocument(rawDocument)).status, "valid");
+});
