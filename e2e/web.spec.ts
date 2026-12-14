@@ -831,14 +831,14 @@ test("a signed extension installs as signed and tampering is refused", async ({ 
   const chooser = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({ name: "e2e-imzali-eklenti.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed)) });
-  await expect(dialog.getByText("E2E İmzalı Eklenti")).toBeVisible();
-  await expect(dialog.getByText(/imzalı \(Eklenti Yayıncısı\)/)).toBeVisible();
+  await expect(dialog.getByText("E2E İmzalı Eklenti").first()).toBeVisible();
+  await expect(dialog.getByText(/imzalı \(Eklenti Yayıncısı\)/).first()).toBeVisible();
 
   // Tampering after signing must be refused by the extension gate too.
   const tampered = { ...signed, id: "e2e-eklenti-tahrif", name: "E2E Tahrif Eklenti", rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "evil.example" }] }] };
   const chooser2 = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
   await (await chooser2).setFiles({ name: "e2e-eklenti-tahrif.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
-  await expect(page.getByText("Eklenti reddedildi")).toBeVisible();
+  await expect(page.getByText("Eklenti reddedildi").first()).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("e2e-eklenti-tahrif");
 });
