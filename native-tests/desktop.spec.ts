@@ -169,6 +169,7 @@ test('a revoked publisher key stops a desktop script extension, and the state su
     // --- Yayıncı anahtarı oluştur ---
     await page.locator('.dock-button[data-app="settings"]').click();
     const settings = page.getByRole('dialog', { name: 'Ayarlar', exact: true });
+    await settings.getByRole('button', { name: 'uygulamalar', exact: true }).click();
     await settings.getByLabel('Yayıncı adı').fill('Politika Test Yayıncısı');
     await settings.getByRole('button', { name: /Anahtar oluştur/ }).click();
     await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('babelos.publisher.v1')))).toBe(true);
@@ -251,6 +252,7 @@ test('a revoked publisher key stops a desktop script extension, and the state su
 
     // --- İmzalayan anahtarı iptal et ---
     await page.locator('.dock-button[data-app="settings"]').click();
+    await settings.getByRole('button', { name: 'uygulamalar', exact: true }).click();
     await settings.getByRole('button', { name: /Kendi anahtarımı iptal et/ }).click();
     await expect(settings.getByText(/İptal edilen anahtarlar · 1/)).toBeVisible();
     await closeWindow(page, 'Ayarlar');
