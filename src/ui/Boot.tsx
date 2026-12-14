@@ -21,6 +21,7 @@ const BIOS_LINES: string[] = [
 /** Faz 1 — firmware ekranı. */
 export function BIOS() {
   const setPhase = useOS((s) => s.setPhase);
+  const t = useT();
   const [n, setN] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setN((v) => v + 1), 170);
@@ -42,7 +43,7 @@ export function BIOS() {
           </div>
         ))}
         <span className="caret inline-block h-3.5 w-2 bg-teal-400 align-middle" />
-        <div className="mt-10 text-[11px] text-white/25">atlamak için herhangi bir yere tıkla</div>
+        <div className="mt-10 text-[11px] text-white/25">{t("bios.hint")}</div>
       </div>
     </div>
   );
@@ -51,6 +52,7 @@ export function BIOS() {
 /** Faz 2 — dil seçimi. Yerleşik paket yoksa çekirdek dili AI ile öğrenir. */
 export function LanguageSelect() {
   const { setPhase, patchSettings, settings, notify } = useOS();
+  const t = useT();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -64,10 +66,10 @@ export function LanguageSelect() {
       const ok = await learnLocale(code);
       setBusy(null);
       if (ok) {
-        setNote(`✓ "${name}" — babel-core tarafından öğrenildi ve önbelleğe alındı`);
+        setNote(t("l.note.learned", { name }));
       } else {
-        setNote(`⚠ "${name}" öğrenilemedi (ağ/sağlayıcı kapalı) — İngilizce pakete düşülüyor`);
-        notify("Babel Core", "Dil öğrenilemedi → English", "🜁", "warn");
+        setNote(t("l.note.failed", { name }));
+        notify("Babel Core", t("l.note.notify"), "🜁", "warn");
       }
     }
     patchSettings({ locale: code });
@@ -84,17 +86,14 @@ export function LanguageSelect() {
           <img src={emblem} alt="BabelOS" className="h-14 w-14 rounded-2xl object-cover shadow-2xl shadow-teal-900/40" />
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white/95">
-              Dilini seç · <span className="font-light text-white/55">Choose your language</span>
+              {t("l.title")} · <span className="font-light text-white/55">Choose your language</span>
             </h1>
-            <p className="mt-1 max-w-xl text-[13px] text-white/50">
-              BabelOS her dili konuşur. <b className="text-teal-300">Yerleşik</b> paketler çevrimdışı çalışır; diğer dilleri çekirdek{" "}
-              <b className="text-amber-300">yapay zeka ile öğrenir</b> ve bir daha sormaz.
-            </p>
+            <p className="mt-1 max-w-xl text-[13px] text-white/50">{t("l.sub")}</p>
           </div>
           <div className="ml-auto hidden text-right font-mono text-[10.5px] uppercase tracking-widest text-white/30 md:block">
             babel-core
             <br />
-            {LOCALES.length} dil
+            {t("l.count", { count: LOCALES.length })}
           </div>
         </div>
 
@@ -102,7 +101,7 @@ export function LanguageSelect() {
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="dil ara… / search languages…"
+          placeholder={`${t("l.search")} / search languages…`}
           className="mt-6 w-full max-w-md rounded-xl border border-white/12 bg-black/50 px-4 py-2.5 text-sm text-white placeholder-white/30 backdrop-blur focus:border-teal-400/60"
         />
         {note && <div className="anim-in mt-3 rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2 text-[12px] text-teal-200">{note}</div>}
@@ -132,14 +131,14 @@ export function LanguageSelect() {
                     <span className={`block text-[10px] ${curated ? "text-teal-300/80" : learnedAlready ? "text-amber-300/80" : "text-white/30"}`}>
                       {busy === l.code ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <Spinner className="h-2.5 w-2.5" /> öğreniliyor…
+                          <Spinner className="h-2.5 w-2.5" /> {t("l.learning")}
                         </span>
                       ) : curated ? (
-                        "yerleşik · çevrimdışı"
+                        t("l.curated.offline")
                       ) : learnedAlready ? (
-                        "AI ile öğrenildi"
+                        t("l.learned")
                       ) : (
-                        "AI ile öğrenilecek"
+                        t("l.willlearn")
                       )}
                     </span>
                   </span>
@@ -151,7 +150,7 @@ export function LanguageSelect() {
         </div>
 
         <div className="flex items-center justify-between pt-4 font-mono text-[10.5px] text-white/30">
-          <span>ağ yokken: yerleşik paketler + İngilizce yedek</span>
+          <span>{t("l.offline.hint")}</span>
           <span>babel-kernel 0.9.2 · nebula</span>
         </div>
       </div>
@@ -196,7 +195,7 @@ export function Boot() {
           <div className="text-[38px] font-black tracking-tight">
             <span className="bg-gradient-to-r from-sky-200 via-white to-violet-200 bg-clip-text text-transparent">BabelOS</span>
           </div>
-          <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.42em] text-white/40">her dili konuşan yapay zeka işletim sistemi</div>
+          <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.42em] text-white/40">{t("boot.slogan")}</div>
         </div>
         <div className="w-full max-w-2xl font-mono text-[11.5px] leading-relaxed text-teal-300/85">
           {KEYS.slice(0, n).map((k, i) => (
@@ -209,7 +208,7 @@ export function Boot() {
         <div className="mt-9 h-1 w-full max-w-2xl overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-violet-400 transition-all duration-200" style={{ width: `${pct}%` }} />
         </div>
-        <div className="mt-3 font-mono text-[11px] text-white/35">{pct}% · babeld aktif · {settings.locale}</div>
+        <div className="mt-3 font-mono text-[11px] text-white/35">{t("boot.status", { pct, locale: settings.locale })}</div>
       </div>
     </div>
   );
@@ -258,7 +257,7 @@ export function Login() {
         </div>
         <div className="absolute bottom-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4 font-mono text-[10.5px] uppercase tracking-widest text-white/30">
           <span>babel-kernel 0.9.2</span>
-          <span>babeld · zeka aktif</span>
+          <span>{t("login.zeka")}</span>
           <span>babel-core · {settings.locale}</span>
           <button onClick={() => setPhase("lang")} className="normal-case tracking-normal text-white/65 underline decoration-dotted hover:text-white/90">
             {t("set.lang")}
@@ -302,7 +301,7 @@ export function Off() {
       {done && (
         <div className="anim-in flex flex-col items-center">
           <img src={emblem} alt="BabelOS" className="h-14 w-14 rounded-2xl object-cover opacity-25 grayscale" />
-          <div className="mt-5 font-mono text-[11px] uppercase tracking-[0.4em] text-white/25">güç kapalı</div>
+          <div className="mt-5 font-mono text-[11px] uppercase tracking-[0.4em] text-white/25">{t("p.off.small")}</div>
           <button
             onClick={() => setPhase("bios")}
             className="mt-7 rounded-xl border border-white/15 bg-white/[0.06] px-6 py-2.5 text-sm font-medium text-white/80 transition hover:border-teal-300/50 hover:bg-white/[0.12]"

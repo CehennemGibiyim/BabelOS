@@ -29,7 +29,7 @@ export function Terminal({ win }: { win: WindowState }) {
   const [cwd, setCwd] = useState("/home/babel");
   const [lines, setLines] = useState<Line[]>([
     { text: "BabelOS 0.9.2 (Nebula) · babel-shell", kind: "ok" },
-    { text: "Gerçek sanal dosya sistemi + sandbox yürütücü aktif. 'help' ile başla.", kind: "dim" },
+    { text: t("term.welcome"), kind: "dim" },
     { text: "", kind: "out" },
   ]);
   const [input, setInput] = useState("");
@@ -77,7 +77,7 @@ export function Terminal({ win }: { win: WindowState }) {
         ))}
         {busy && (
           <div className="mt-1 flex items-center gap-2 text-teal-300/70">
-            <span className="spin-slow">◌</span> yürütülüyor...
+            <span className="spin-slow">◌</span> {t("term.running")}
           </div>
         )}
         <div className="mt-2 flex items-center gap-2">
@@ -136,8 +136,8 @@ export function Terminal({ win }: { win: WindowState }) {
               {s.length > 30 ? s.slice(0, 30) + "…" : s}
             </button>
           ))}
-          <button onClick={() => notify("Terminal", "Komutu tamamla düğmesini kullan, ↑ geçmişi gezdir", "❯_", "info")} className="rounded-md px-2 py-1 text-[10.5px] text-white/30 hover:text-white/60">
-            ipucu
+          <button onClick={() => notify(t("term.tip.t"), t("term.tip.b"), "❯_", "info")} className="rounded-md px-2 py-1 text-[10.5px] text-white/30 hover:text-white/60">
+            {t("term.tip")}
           </button>
         </div>
       </div>

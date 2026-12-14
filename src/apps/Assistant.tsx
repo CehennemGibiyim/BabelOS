@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen, providerLabel, speak, stopSpeaking, streamChat } from "../os/ai";
+import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import type { ChatMessage, WindowState } from "../os/types";
 import { Btn, Markdown, Panel } from "../ui/kit";
@@ -13,22 +14,16 @@ const PERSONAS = {
 
 type Persona = keyof typeof PERSONAS;
 
-const QUICK = [
-  "BabelOS'u Windows'tan ayıran şey nedir? Maddeler halinde açıkla.",
-  "Bana çalışan bir JavaScript fonksiyonu yaz: dizi gruplama.",
-  "ISO nasıl derlenir? Adım adım komutları ver.",
-  "Bu sistemi GitHub Pages'e nasıl yayınlarım?",
-  "Ollama'yı yerel makinede kurup bu OS'a bağlamanın yolu nedir?",
-];
+const QUICK_KEYS = ["asst.quick.1", "asst.quick.2", "asst.quick.3", "asst.quick.4", "asst.quick.5"] as const;
 
 export function Assistant({ win }: { win: WindowState }) {
+  const t = useT();
   const { settings, patchAI, openApp, notify, writePath } = useOS();
   const ai = settings.ai;
   const [msgs, setMsgs] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      content:
-        "🜁 **Babel Zeka** çevrimiçi.\n\nBen bu işletim sisteminin çekirdek bileşeniyim: dosya işlemleri, kod üretimi, uygulama fabrikası ve sistem ayarları benim üzerinden yürür.\n\nAşağıdaki hızlı isteklerden birini seç ya da kendi sorunuzu yaz. Ağ yoksa bile **Nucleus** yerel motoruyla yanıt veririm.",
+      content: t("asst.welcome"),
       at: Date.now(),
       provider: "babeld",
     },
@@ -111,7 +106,7 @@ export function Assistant({ win }: { win: WindowState }) {
         >
           {(Object.keys(PERSONAS) as Persona[]).map((p) => (
             <option key={p} value={p}>
-              {p === "genel" ? "genel asistan" : p === "kodlayıcı" ? "kodlayıcı" : p === "sistem" ? "sistem yöneticisi" : "yazar"}
+              {t(`asst.persona.${p}`)}
             </option>
           ))}
         </select>
@@ -120,11 +115,11 @@ export function Assistant({ win }: { win: WindowState }) {
           onChange={(e) => patchAI({ provider: e.target.value as typeof ai.provider })}
           className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-[11.5px] text-white/80"
         >
-          <option value="auto">Otomatik (yerel)</option>
-          <option value="puter">Puter Cloud (ücretli olabilir)</option>
-          <option value="ollama">Ollama (sunucu)</option>
-          <option value="openai">Uyumlu uç nokta (ücretli olabilir)</option>
-          <option value="local">Nucleus (çevrimdışı)</option>
+          <option value="auto">{t("set.prov.auto.t")}</option>
+          <option value="puter">{t("asst.prov.puter")}</option>
+          <option value="ollama">{t("set.prov.ollama.t")}</option>
+          <option value="openai">{t("asst.prov.openai")}</option>
+          <option value="local">{t("set.prov.local.t")}</option>
         </select>
         {ai.provider === "puter" && (
           <input
@@ -134,10 +129,10 @@ export function Assistant({ win }: { win: WindowState }) {
           />
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          <Btn size="sm" onClick={voiceToggle} title="Tarayıcı tanıma (ücretsiz)">
-            {listening ? "● dinliyor" : "🎙 ses"}
+          <Btn size="sm" onClick={voiceToggle} title={t("asst.voice.title")}>
+            {listening ? t("asst.listening") : t("asst.voice")}
           </Btn>
-          <Btn size="sm" onClick={() => patchAI({ tts: !ai.tts })} title="Yanıtları seslendir">
+          <Btn size="sm" onClick={() => patchAI({ tts: !ai.tts })} title={t("asst.tts.title")}>
             {ai.tts ? "🔊" : "🔈"}
           </Btn>
           {ai.tts && (
@@ -174,7 +169,7 @@ export function Assistant({ win }: { win: WindowState }) {
         )}
         {busy && !partial && (
           <div className="flex items-center gap-2 text-[12px] text-white/45">
-            <span className="spin-slow">◌</span> babeld yanıt üretiyor...
+            <span className="spin-slow">◌</span> {t("asst.thinking")}
           </div>
         )}
         {meta?.model === "hata" && <Panel className="border-amber-400/25 text-[12px] text-amber-200">{meta.provider}</Panel>}
@@ -183,11 +178,14 @@ export function Assistant({ win }: { win: WindowState }) {
       {/* hızlı istekler */}
       {msgs.length < 3 && (
         <div className="flex max-h-24 shrink-0 flex-wrap gap-2 overflow-y-auto px-4 pb-2">
-          {QUICK.map((q) => (
-            <button key={q} onClick={() => void send(q)} className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] text-white/60 hover:border-violet-400/40 hover:text-white/90">
+          {QUICK_KEYS.map((key) => {
+            const q = t(key);
+            return (
+            <button key={key} onClick={() => void send(q)} className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] text-white/60 hover:border-violet-400/40 hover:text-white/90">
               {q.length > 46 ? q.slice(0, 46) + "…" : q}
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -204,29 +202,29 @@ export function Assistant({ win }: { win: WindowState }) {
               }
             }}
             rows={2}
-            placeholder="İsteğini yaz... (Enter gönder, Shift+Enter alt satır)"
+            placeholder={t("asst.input.ph")}
             className="max-h-32 min-h-[46px] flex-1 rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-[13.5px] text-white placeholder-white/25 focus:border-violet-400/60"
           />
           <Btn variant="primary" onClick={() => void send(input)} disabled={busy || !input.trim()}>
-            {busy ? "◌" : "Gönder"}
+            {busy ? "◌" : t("asst.send")}
           </Btn>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[10.5px] text-white/30">
           <button onClick={() => openApp("forge", { seed: input })} className="hover:text-violet-300">
-            ⚗ bunu uygulamaya çevir
+            {t("asst.toApp")}
           </button>
           <button
             onClick={() => {
-              const md = msgs.map((m) => `## ${m.role === "user" ? "Soru" : "Babel"}\n\n${m.content}`).join("\n\n");
+              const md = msgs.map((m) => `## ${m.role === "user" ? t("asst.mdQ") : "Babel"}\n\n${m.content}`).join("\n\n");
               const p = `/home/babel/Belgeler/sohbet-${Date.now().toString().slice(-6)}.md`;
-              if (writePath(p, md)) notify("Sohbet kaydedildi", p, "💾", "ok");
+              if (writePath(p, md)) notify(t("asst.saved.t"), p, "💾", "ok");
             }}
             className="hover:text-violet-300"
           >
-            💾 sohbeti diske kaydet
+            {t("asst.save")}
           </button>
           <span>·</span>
-          <span>çevrimdışı mod otomatik devreye girer</span>
+          <span>{t("asst.offlineNote")}</span>
         </div>
       </div>
     </div>

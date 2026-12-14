@@ -123,6 +123,7 @@ function Notices() {
 }
 
 export function Desktop() {
+  const t = useT();
   const windows = useOS(s => s.windows);
   const settings = useOS(s => s.settings);
   const diskConflict = useOS(s => s.diskConflict);
@@ -192,18 +193,18 @@ export function Desktop() {
         <div className="desktop-background" inert={launcher || spotlight}>
         <MenuBar />
         {!diskConflict && diskStatus !== "ready" && <div className="disk-conflict" role="alert">
-          <span><strong>{diskStatus === "damaged" ? "Disk verisi okunamadı veya desteklenmiyor." : "Tarayıcı depolaması okunamıyor."}</strong> {diskStatus === "damaged" ? "Özgün veri korunuyor; geçici disk kaydedilemez. Ham veriyi indirin, ardından Ayarlar → depolama bölümünden bir yedek geri yükleyebilirsiniz." : "Geçici disk kaydedilemez. Tarayıcı izinlerini kontrol edip sayfayı yenileyin."}</span>
+          <span><strong>{diskStatus === "damaged" ? t("disk.damaged.t") : t("disk.unavailable.t")}</strong> {diskStatus === "damaged" ? t("disk.damaged.b") : t("disk.unavailable.b")}</span>
           {damagedDiskRaw !== null && <button type="button" onClick={() => {
             const url = URL.createObjectURL(new Blob([damagedDiskRaw], { type: "application/json" }));
             const a = document.createElement("a"); a.href = url; a.download = "babel-disk-ham-veri.json"; a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1500);
-          }}>Ham veriyi indir</button>}
+          }}>{t("disk.raw")}</button>}
         </div>}
         {diskConflict && <div className="disk-conflict" role="alert">
-          <span><strong>Disk başka bir sekmede değişti.</strong> Bu sekmeden kaydetmeden önce açık düzenlemelerinizi başka yere kopyalayın ve sayfayı yenileyin.</span>
+          <span><strong>{t("disk.conflict.t")}</strong> {t("disk.conflict.b")}</span>
           <button type="button" onClick={() => {
-            if (window.confirm("Sayfa yenilenecek; kaydedilmemiş düzenlemeler kaybolabilir. Devam edilsin mi?")) window.location.reload();
-          }}>Yenile</button>
+            if (window.confirm(t("disk.confirm"))) window.location.reload();
+          }}>{t("disk.reload")}</button>
         </div>}
         {settings.showClock && <Clock />}
         {settings.showIcons && <DesktopIcons />}

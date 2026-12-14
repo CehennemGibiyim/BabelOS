@@ -5,6 +5,7 @@ import { useExtensions } from "../os/extensions";
 import { useTrust } from "../os/trust";
 import { activeRuleExtensions } from "../os/extensionPolicy";
 import { rulesForAddress } from "../os/extensionPackage";
+import { useT } from "../os/i18n";
 import { Btn } from "../ui/kit";
 
 const LINKS = [
@@ -15,6 +16,7 @@ const LINKS = [
 ];
 
 export function Browser() {
+  const t = useT();
   const [url, setUrl] = useState("https://tr.wikipedia.org/wiki/Yapay_zek%C3%A2");
   const [input, setInput] = useState(url);
   const [mode, setMode] = useState<"frame" | "reader">("frame");
@@ -67,7 +69,7 @@ export function Browser() {
       updateHistory();
     };
     const failed = (event: DidFailLoadEvent) => {
-      if (event.isMainFrame && event.errorCode !== -3) setError("Sayfa yüklenemedi. Adresi ve internet bağlantısını kontrol edin.");
+      if (event.isMainFrame && event.errorCode !== -3) setError(t("br.loadFail"));
     };
     const start = () => setPageLoading(true);
     const stop = () => { setPageLoading(false); updateHistory(); };
@@ -124,7 +126,7 @@ export function Browser() {
       setCurrentUrl(address);
       setMode("frame");
       setRevision(n => n + 1);
-    } catch (e) { setError(e instanceof Error ? e.message : "Geçersiz adres."); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("br.invalid")); }
   };
 
   const read = async () => {
@@ -143,7 +145,7 @@ export function Browser() {
       if (!text.trim()) throw new Error("Boş yanıt");
       if (activeRead.current === controller) setReader(text.slice(0, 40000));
     } catch {
-      if (activeRead.current === controller && !controller.signal.aborted) setError("Okuma servisi yanıt vermedi veya sayfayı getiremedi. Normal tarayıcıda açmayı deneyin.");
+      if (activeRead.current === controller && !controller.signal.aborted) setError(t("br.readFail"));
     } finally {
       if (activeRead.current === controller) { activeRead.current = null; setLoading(false); }
     }
@@ -152,39 +154,39 @@ export function Browser() {
   return (
     <div className="flex h-full flex-col">
       <form onSubmit={e => { e.preventDefault(); go(input); }} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-2">
-        {native && <><Btn size="sm" onClick={() => nativeView.current?.goBack()} disabled={mode !== "frame" || !canBack} title="Geri">← Geri</Btn><Btn size="sm" onClick={() => nativeView.current?.goForward()} disabled={mode !== "frame" || !canForward} title="İleri">İleri →</Btn></>}
-        <input aria-label="Web adresi" value={input} onChange={e => { editingAddress.current = true; setInput(e.target.value); setError(""); }} placeholder="https://ornek.com" className="min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
-        <button type="submit" className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs text-white hover:bg-violet-500">Git</button>
-        <Btn size="sm" onClick={() => { if (native && mode === "frame" && nativeReady.current) nativeView.current?.reload(); else go(currentUrl); }} title="Geçerli adresi yeniden yükle">⟳ Yenile</Btn>
-        {!native && (externalAddress ? <a href={externalAddress} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/25">Normal tarayıcıda aç ↗</a> : <span aria-disabled="true" className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-white/40">Normal tarayıcıda aç ↗</span>)}
+        {native && <><Btn size="sm" onClick={() => nativeView.current?.goBack()} disabled={mode !== "frame" || !canBack} title={t("br.back")}>{t("br.backBtn")}</Btn><Btn size="sm" onClick={() => nativeView.current?.goForward()} disabled={mode !== "frame" || !canForward} title={t("br.forward")}>{t("br.forwardBtn")}</Btn></>}
+        <input aria-label={t("br.address")} value={input} onChange={e => { editingAddress.current = true; setInput(e.target.value); setError(""); }} placeholder="https://ornek.com" className="min-w-[12rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
+        <button type="submit" className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs text-white hover:bg-violet-500">{t("br.go")}</button>
+        <Btn size="sm" onClick={() => { if (native && mode === "frame" && nativeReady.current) nativeView.current?.reload(); else go(currentUrl); }} title={t("br.reloadTitle")}>{t("br.reload")}</Btn>
+        {!native && (externalAddress ? <a href={externalAddress} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/25">{t("br.openExternal")}</a> : <span aria-disabled="true" className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-white/40">{t("br.openExternal")}</span>)}
       </form>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.07] px-3 py-1.5">
         {LINKS.map(l => <button key={l.url} onClick={() => go(l.url)} className="rounded-md bg-white/[0.05] px-2 py-1 text-[10.5px] text-white/60 hover:bg-white/15">{l.label}</button>)}
-        {mode === "reader" && <Btn size="sm" onClick={() => { cancelRead(); if (native) { setUrl(currentUrl); setRevision(n => n + 1); } setMode("frame"); setError(""); }}>Gömülü görünüme dön</Btn>}
-        <Btn size="sm" onClick={() => void read()} disabled={loading}>{loading ? "Metin alınıyor…" : "Metni getir (adres üçüncü tarafa gider)"}</Btn>
+        {mode === "reader" && <Btn size="sm" onClick={() => { cancelRead(); if (native) { setUrl(currentUrl); setRevision(n => n + 1); } setMode("frame"); setError(""); }}>{t("br.backToFrame")}</Btn>}
+        <Btn size="sm" onClick={() => void read()} disabled={loading}>{loading ? t("br.fetching") : t("br.fetchText")}</Btn>
       </div>
       <details className="shrink-0 border-b border-white/[0.07] px-3 py-1 text-[11px] leading-relaxed text-white/65">
-        <summary className="cursor-pointer">Bilgi ve gizlilik</summary>
-        <p>{native ? "Yerel görünümde açılır pencereler ve site izinleri kapalıdır. İndirmeler kaydetme onayı ister; dosyalar otomatik çalıştırılmaz." : "Web demosunda siteler çerçevelemeyi engelleyebilir; yerel masaüstü uygulaması ayrı çalışır. Gömülü sayfa adresi her zaman güncellenmez."}</p>
-        <p>Metin getirme, son gidilen adresin tamamını üçüncü taraf r.jina.ai servisine gönderir; gizli bağlantılarda kullanmayın.</p>
+        <summary className="cursor-pointer">{t("br.info")}</summary>
+        <p>{native ? t("br.privacy.native") : t("br.privacy.web")}</p>
+        <p>{t("br.privacy.reader")}</p>
       </details>
       {(pageRules.length > 0 || !native) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-1 text-[10.5px] text-white/45">
-          <span className="capitalize">🧩 {extensions.filter((e) => e.enabled).length} eklenti etkin</span>
-          {pageRules.length > 0 && <span className="text-cyan-200/80">{pageRules.length} kural bu sayfaya uygulandı: {pageRules.map(({ rule }) => rule.label).join(", ")}</span>}
-          {!native && <span className="text-white/30">Kurallar gömülü görünümde çalışır; betik eklentileri yerel kabuk ister.</span>}
+          <span className="capitalize">🧩 {t("br.extCount", { count: extensions.filter((e) => e.enabled).length })}</span>
+          {pageRules.length > 0 && <span className="text-cyan-200/80">{t("br.rulesApplied", { count: pageRules.length, labels: pageRules.map(({ rule }) => rule.label).join(", ") })}</span>}
+          {!native && <span className="text-white/30">{t("br.rulesNote")}</span>}
         </div>
       )}
-      {native && pageLoading && <div role="status" className="shrink-0 px-3 text-xs text-white/60">Sayfa yükleniyor…</div>}
+      {native && pageLoading && <div role="status" className="shrink-0 px-3 text-xs text-white/60">{t("br.loading")}</div>}
       {error && <div role="alert" className="shrink-0 px-3 py-2 text-xs text-amber-300">{error}</div>}
       <div className="min-h-0 flex-1 bg-black/40">
         {mode === "frame" ? (
           native ? createElement("webview", { key: revision, ref: nativeView, src: url, title: "babel-web-native", className: "h-full w-full" }) :
           <iframe key={revision} title="babel-web" src={videoEmbed ?? url} className="h-full w-full" sandbox="allow-scripts allow-forms allow-popups allow-presentation" allow={videoEmbed ? "encrypted-media; picture-in-picture; fullscreen" : undefined} allowFullScreen={!!videoEmbed} referrerPolicy={videoEmbed ? "strict-origin-when-cross-origin" : "no-referrer"} />
         ) : loading ? (
-          <div role="status" className="flex h-full items-center justify-center text-white/60">Metin alınıyor…</div>
+          <div role="status" className="flex h-full items-center justify-center text-white/60">{t("br.fetching")}</div>
         ) : (
-          <pre className="h-full overflow-y-auto whitespace-pre-wrap px-5 py-4 font-sans text-[13px] leading-relaxed text-slate-300">{reader || "İçerik gösterilemiyor."}</pre>
+          <pre className="h-full overflow-y-auto whitespace-pre-wrap px-5 py-4 font-sans text-[13px] leading-relaxed text-slate-300">{reader || t("br.noContent")}</pre>
         )}
       </div>
     </div>

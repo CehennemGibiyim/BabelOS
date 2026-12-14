@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { generateImage } from "../os/ai";
+import { useT } from "../os/i18n";
 import { getNode } from "../os/fs";
 import { localSvgForDisk } from "../os/imageStorage";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
 
-const STYLES = ["sinematik ışık", "izometrik 3B", "aquarell suluboya", "neon cyberpunk", "minimal line-art", "retro pixel-art"];
+const STYLE_KEYS = ["img.style.1", "img.style.2", "img.style.3", "img.style.4", "img.style.5", "img.style.6"] as const;
 
 export function ImageStudio({ win }: { win: WindowState }) {
+  const t = useT();
   const { settings, notify } = useOS();
   const [prompt, setPrompt] = useState((win.props?.prompt as string) ?? "yapay zeka çekirdeğinin içinde parlayan bir sistem, koyu arka plan, ışık ipleri");
   const [style, setStyle] = useState("");
@@ -31,12 +33,12 @@ export function ImageStudio({ win }: { win: WindowState }) {
     setProvider("");
     const t0 = performance.now();
     try {
-      const full = style ? `${prompt}, ${style}, yüksek detay` : prompt;
+      const full = style ? `${prompt}, ${style}, ${t("img.detail")}` : prompt;
       const res = await generateImage(settings.ai, full);
       setUrl(res.url);
       setProvider(res.provider);
       setMs(Math.round(performance.now() - t0));
-      notify("Görsel üretildi", `${res.provider} · henüz diske kaydedilmedi`, "✦", "info");
+      notify(t("img.generated.t"), `${res.provider} · ${t("img.generated.b")}`, "✦", "info");
     } finally {
       setBusy(false);
     }
@@ -48,7 +50,7 @@ export function ImageStudio({ win }: { win: WindowState }) {
     const os = useOS.getState();
     const folder = "/home/babel/Gorseller";
     if (!os.makeDir(folder)) {
-      notify("Görsel kaydedilemedi", "Görseller klasörü oluşturulamadı; önizleme açık kalır.", "⚠", "err");
+      notify(t("img.saveFail.t"), t("img.saveFail.b1"), "⚠", "err");
       return;
     }
     const stamp = Date.now();
@@ -56,18 +58,18 @@ export function ImageStudio({ win }: { win: WindowState }) {
     let suffix = 0;
     while (getNode(useOS.getState().fs, path) && suffix < 1000) path = `${folder}/babel-art-${stamp}-${++suffix}.svg`;
     if (getNode(useOS.getState().fs, path) || !os.writePath(path, svg)) {
-      notify("Görsel kaydedilemedi", "Dosya oluşturulamadı; önizleme açık kalır.", "⚠", "err");
+      notify(t("img.saveFail.t"), t("img.saveFail.b2"), "⚠", "err");
       return;
     }
     setSavedPath(path);
-    notify("Görsel kaydedildi", path, "✦", "ok");
+    notify(t("img.saved.t"), path, "✦", "ok");
   };
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="shrink-0 border-b border-white/[0.07] px-4 py-3">
-        <h2 className="text-[15px] font-semibold text-white/90">✦ Görüntü Stüdyosu</h2>
-        <p className="text-[12px] text-white/45">Nucleus, metninden yerel olarak SVG oluşturur. İsteğe bağlı bulut üretimi ücretli olabilir.</p>
+        <h2 className="text-[15px] font-semibold text-white/90">✦ {t("app.image")}</h2>
+        <p className="text-[12px] text-white/45">{t("img.about")}</p>
       </div>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[1fr_1.2fr]">
@@ -77,24 +79,27 @@ export function ImageStudio({ win }: { win: WindowState }) {
             onChange={(e) => setPrompt(e.target.value)}
             rows={4}
             className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-[13px] text-white placeholder-white/25 focus:border-sky-400/60"
-            placeholder="Ne görmek istiyorsun?"
+            placeholder={t("img.prompt.ph")}
           />
           <div className="flex flex-wrap gap-1.5">
-            {STYLES.map((s) => (
+            {STYLE_KEYS.map((key) => {
+              const s = t(key);
+              return (
               <button
-                key={s}
+                key={key}
                 onClick={() => setStyle(style === s ? "" : s)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] transition ${style === s ? "border-sky-400/60 bg-sky-500/20 text-white" : "border-white/10 bg-white/[0.04] text-white/50 hover:text-white/80"}`}
               >
                 {s}
               </button>
-            ))}
+              );
+            })}
           </div>
           <div className="flex items-center gap-2">
             <Btn variant="primary" onClick={() => void generate()} disabled={busy}>
-              {busy ? "◌ üretiliyor..." : "✦ Üret"}
+              {busy ? t("img.busy") : t("img.generate")}
             </Btn>
-            {svg && <Btn onClick={saveToDisk}>💾 Sanal diske kaydet</Btn>}
+            {svg && <Btn onClick={saveToDisk}>{t("img.save")}</Btn>}
             {url && (
               <Btn
                 onClick={() => {
@@ -104,21 +109,21 @@ export function ImageStudio({ win }: { win: WindowState }) {
                   a.click();
                 }}
               >
-                ⤓ indir
+                {t("ui.download")}
               </Btn>
             )}
           </div>
           {provider && (
             <div role="status" className="text-[11px] text-white/60">
-              {provider} · {ms} ms · {savedPath ? `sanal diske kaydedildi: ${savedPath}` : "yalnızca önizleme; sanal diske kaydedilmedi"}
-              {!svg && " · Bulut görsellerini sanal diske kaydetme henüz desteklenmiyor."}
+              {provider} · {ms} ms · {savedPath ? t("img.savedPath", { path: savedPath }) : t("img.previewOnly")}
+              {!svg && ` · ${t("img.cloudNote")}`}
             </div>
           )}
-          <Panel title="Nasıl çalışır">
+          <Panel title={t("how.panel")}>
             <ul className="space-y-1.5 text-[12px] text-white/50">
-              <li>• **Puter Cloud** bağlıysa gerçek üretken görsel modeli kullanılır (anahtar gerekmez).</li>
-              <li>• Ağ yoksa **Nucleus** prompt'tan türetilen deterministik SVG üretir — sistem her koşulda çalışır.</li>
-              <li>• Yerel SVG, düğmeyle sanal diske kaydedilebilir; otomatik kayıt yapılmaz. Bulut görselleri henüz desteklenmez; indirme sağlayıcıya ve tarayıcıya bağlıdır.</li>
+              <li>{t("img.how.1")}</li>
+              <li>{t("img.how.2")}</li>
+              <li>{t("img.how.3")}</li>
             </ul>
           </Panel>
         </div>
@@ -127,14 +132,14 @@ export function ImageStudio({ win }: { win: WindowState }) {
           {busy ? (
             <div className="text-center text-white/45">
               <div className="spin-slow mx-auto mb-3 h-8 w-8 rounded-full border-2 border-white/20 border-t-sky-400" />
-              görsel sentezleniyor...
+              {t("img.synth")}
             </div>
           ) : url ? (
-            <img src={url} alt="üretilen görsel" className="max-h-full max-w-full rounded-xl shadow-2xl" />
+            <img src={url} alt={t("img.alt")} className="max-h-full max-w-full rounded-xl shadow-2xl" />
           ) : (
             <div className="text-center text-white/30">
               <div className="mb-2 text-4xl opacity-40">✦</div>
-              henüz görsel yok
+              {t("img.none")}
             </div>
           )}
         </div>

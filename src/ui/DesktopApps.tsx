@@ -31,10 +31,10 @@ export function DesktopIcons() {
         </button>
       ))}
       {hidden > 0 && (
-        <button className="desktop-shortcut" title={`${hidden} kurulu uygulama daha`}
+        <button className="desktop-shortcut" title={t("desk.more", { count: hidden })}
           onClick={() => useOS.setState({ launcher: true })}>
           <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-[13px]">⋯</span>
-          <span className="shortcut-text">+{hidden} uygulama</span>
+          <span className="shortcut-text">{t("desk.apps", { count: hidden })}</span>
         </button>
       )}
     </nav>
@@ -107,7 +107,7 @@ export function Launcher({ quick }: { quick: boolean }) {
   const text = query.trim();
   const term = text.replace(/^[>!]\s*/, "").toLocaleLowerCase();
   const all = [
-    ...APPS.map(a => ({ id: a.id, name: t(`app.${a.id}`), desc: a.desc })),
+    ...APPS.map(a => ({ id: a.id, name: t(`app.${a.id}`), desc: t(`app.desc.${a.id}`) })),
     ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name, desc: a.desc })),
   ];
   const results = all.filter(a => `${a.name} ${a.id}`.toLocaleLowerCase().includes(term));

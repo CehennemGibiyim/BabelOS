@@ -19,13 +19,15 @@ import {
   type ExtensionManifest,
 } from "../os/extensionSamples";
 import { activeRules, rulesForAddress } from "../os/extensionPackage";
-import { extensionPolicyReason, policyStatusLabel, scriptConsentText } from "../os/extensionPolicy";
+import { extensionPolicyReason, scriptConsentText } from "../os/extensionPolicy";
+import { useT } from "../os/i18n";
 import { Btn, Panel } from "../ui/kit";
 import type { WindowState } from "../os/types";
 
 const TEST_ADDRESS = "https://example.com/haberler";
 
 export function Extensions({ win }: { win: WindowState }) {
+  const t = useT();
   const installed = useExtensions((s) => s.extensions);
   const setRuleEnabled = useExtensions((s) => s.setRuleEnabled);
   const notify = useOS((s) => s.notify);
@@ -63,45 +65,39 @@ export function Extensions({ win }: { win: WindowState }) {
 
   const installSample = async (sample: ExtensionManifest) => {
     const result = await installExtension(sample, sample.kind === "script" ? window.confirm(scriptConsentText(sample.name, sample.permissionNote)) : false);
-    if (!result.ok) notify("Eklenti kurulamadı", result.message, "🧩", "err");
+    if (!result.ok) notify(t("store.failed.t"), result.message, "🧩", "err");
     else addLog("ok", `örnek eklenti kuruldu: ${sample.name}`);
   };
 
   const remove = async (extension: InstalledExtension) => {
-    if (!window.confirm(`${extension.name} kaldırılsın mı?`)) return;
+    if (!window.confirm(t("ext.removeConfirm", { name: extension.name }))) return;
     await removeExtension(extension.id);
-    notify(`${extension.name} kaldırıldı`, "Eklenti ve kuralları devre dışı bırakıldı.", "🧩", "warn");
+    notify(t("ext.removed.t", { name: extension.name }), t("ext.removed.b"), "🧩", "warn");
   };
 
   return (
     <div className="h-full overflow-y-auto p-4">
       <div className="mx-auto max-w-3xl space-y-3">
-        <Panel title="Tarayıcı eklentileri">
-          <p className="text-[12px] leading-relaxed text-white/55">
-            Windows'taki eklenti mağazası gibi: bir <b className="text-white/80">.bext</b> dosyası indir, kur, aç/kapat.
-            <b className="text-white/80"> Kural eklentileri</b> yalnızca CSS gizler/değiştirir, ağ erişimi yoktur ve web demosunda da çalışır.
-            <b className="text-white/80"> Betik eklentileri</b> sayfaya kod enjekte ettiği için yalnızca açık izinle ve yerel masaüstü kabuğunda çalışır.
-          </p>
+        <Panel title={t("ext.panel")}>
+          <p className="text-[12px] leading-relaxed text-white/55">{t("ext.intro")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Btn variant="primary" onClick={importFile} disabled={busy}>{busy ? "Seçiliyor…" : "⬇ .bext dosyası seç ve kur"}</Btn>
-            <Btn onClick={() => { const sample = createSampleExtension(); downloadExtension(sample); notify("Örnek eklenti indirildi", "Ayarlar → eklentiler üzerinden kurabilirsin.", "🧩", "ok"); }}>
-              🧩 Örnek kural eklentisi indir
+            <Btn variant="primary" onClick={importFile} disabled={busy}>{busy ? t("ext.picking") : t("ext.pick")}</Btn>
+            <Btn onClick={() => { const sample = createSampleExtension(); downloadExtension(sample); notify(t("ext.sampleDl.t"), t("ext.sampleDl.b"), "🧩", "ok"); }}>
+              {t("ext.sampleDl")}
             </Btn>
-            <Btn onClick={() => { const demo = createExtensionsDemo(); demo.forEach((e) => downloadExtension(e)); notify("Üç eklenti indirildi", "Temiz Oku, Koyu Mod ve Zamanlayıcı .bext dosyaları indirildi.", "🧩", "ok"); }}>
-              ⬇ Üç örnek paketi indir
+            <Btn onClick={() => { const demo = createExtensionsDemo(); demo.forEach((e) => downloadExtension(e)); notify(t("ext.three.t"), t("ext.three.b"), "🧩", "ok"); }}>
+              {t("ext.threeDl")}
             </Btn>
           </div>
           <div className={`mt-3 rounded-xl border p-2.5 text-[11.5px] ${native ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200" : "border-amber-400/25 bg-amber-500/10 text-amber-200"}`}>
-            {native
-              ? "Yerel kabuk algılandı: betik eklentileri açık izinle yüklenebilir; imza kontrolü paketlerle aynıdır."
-              : "Web demosu: yalnızca kural eklentileri etkin. Betik eklentileri deneysel masaüstü kabuğunda çalışır."}
+            {native ? t("ext.native.ok") : t("ext.native.web")}
           </div>
         </Panel>
 
-        <Panel title={`Kurulu eklentiler · ${installed.length} (${totalRules} etkin kural, ${scriptCount} betik${blocked.length ? `, ${blocked.length} durduruldu` : ""})`}>
+        <Panel title={t("ext.title", { count: installed.length, rules: totalRules, scripts: scriptCount, blocked: blocked.length ? t("ext.blocked", { count: blocked.length }) : "" })}>
           {!installed.length && (
             <div className="space-y-2 text-[12px] text-white/45">
-              <p>Henüz eklenti yok. Yukarıdan bir <b>.bext</b> seç ya da hazır örneklerden birini kur:</p>
+              <p>{t("ext.empty")}</p>
               <div className="flex flex-wrap gap-2">
                 {EXAMPLE_RULES.slice(0, 3).map((rule, index) => (
                   <Btn key={rule.id} size="sm" onClick={() => { const sample = createSampleExtension(index); void installSample(sample); }}>{rule.label}</Btn>
@@ -120,39 +116,37 @@ export function Extensions({ win }: { win: WindowState }) {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[12.5px] font-semibold text-white/90">{extension.name}</div>
                       <div className="truncate text-[10.5px] text-white/40">
-                        {extension.kind === "script" ? "betik" : "kural"} · {extension.provider ?? "bilinmiyor"} · {rules.length} kural
-                        {extension.signatureState === "trusted" ? ` · 🔏 güvenilir imza (${extension.signer ?? "?"})` : extension.signatureState === "valid" ? ` · 🔏 imzalı (${extension.signer ?? "?"})` : " · imzasız"}
-                        {extension.kind === "script" && !extension.desktopLoaded ? " · masaüstüne yüklenmedi" : ""}
-                        {blockedReason ? ` · ⛔ ${policyStatusLabel(blockedReason)} — çalışmıyor` : ""}
+                        {extension.kind === "script" ? t("store.kind.script") : t("store.kind.rule")} · {extension.provider ?? t("store.unknown")} · {t("ext.rules", { count: rules.length })}
+                        {extension.signatureState === "trusted" ? ` · ${t("ext.sig.trusted", { signer: extension.signer ?? "?" })}` : extension.signatureState === "valid" ? ` · ${t("ext.sig.valid", { signer: extension.signer ?? "?" })}` : ` · ${t("ext.sig.unsigned")}`}
+                        {extension.kind === "script" && !extension.desktopLoaded ? ` · ${t("ext.notLoaded")}` : ""}
+                        {blockedReason ? ` · ⛔ ${blockedReason === "key-revoked" ? t("ext.policy.revoked") : t("ext.policy.unverified")} — ${t("ext.notRunning")}` : ""}
                       </div>
                       {blockedReason && (
                         <div role="alert" className="mt-1 text-[10.5px] leading-snug text-red-200/80">
-                          {blockedReason === "key-revoked"
-                            ? "Bu eklentiyi imzalayan yayıncı anahtarı iptal edildi. Eklenti listede kalır ama kuralları uygulanmaz; yeniden kurulum da reddedilir."
-                            : "İmzalı olarak kurulmuş ama anahtar parmak izi kayıtlı değil; güvenli taraf için çalıştırılmıyor. Kaldırıp yeniden kur."}
+                          {blockedReason === "key-revoked" ? t("ext.blockedRevoked") : t("ext.blockedFingerprint")}
                         </div>
                       )}
                     </div>
                     <label className="flex items-center gap-1.5 text-[11px] text-white/60">
                       <input type="checkbox" checked={extension.enabled} onChange={(e) => setExtensionEnabled(extension.id, e.target.checked)} />
-                      etkin
+                      {t("ext.enabled")}
                     </label>
-                    <Btn size="sm" variant="ghost" onClick={() => { downloadExtension(extension); notify("Eklenti indirildi", `${extension.id}.bext`, "🧩", "ok"); }}>Dışa aktar</Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => { downloadExtension(extension); notify(t("ext.exported.t"), `${extension.id}.bext`, "🧩", "ok"); }}>{t("ext.export")}</Btn>
                     {identity && (
-                      <Btn size="sm" title="Yayıncı anahtarınla imzala ve .bext indir" onClick={() => {
+                      <Btn size="sm" title={t("ext.sign.title")} onClick={() => {
                         void signAndDownloadExtension(extension, identity)
-                          .then(() => notify("İmzalı eklenti indirildi", `${extension.name} · ${identity.name}`, "🔏", "ok"))
-                          .catch((e: unknown) => notify("İmzalanamadı", e instanceof Error ? e.message : "Bilinmeyen hata", "err"));
-                      }}>🔏 İmzala</Btn>
+                          .then(() => notify(t("ext.signed.t"), `${extension.name} · ${identity.name}`, "🔏", "ok"))
+                          .catch((e: unknown) => notify(t("ext.signFailed.t"), e instanceof Error ? e.message : t("ext.signFailed.b"), "err"));
+                      }}>{t("ext.sign")}</Btn>
                     )}
-                    <Btn size="sm" variant="danger" onClick={() => void remove(extension)}>Kaldır</Btn>
+                    <Btn size="sm" variant="danger" onClick={() => void remove(extension)}>{t("ext.remove")}</Btn>
                   </div>
                   {extension.desc && <p className="mt-1 text-[11px] text-white/45">{extension.desc}</p>}
                   {rules.length > 0 && (
                     <ul className="mt-2 space-y-1">
                       {rules.map((rule) => (
                         <li key={rule.id} className="flex items-center gap-2 rounded-lg bg-black/20 px-2 py-1 text-[11px] text-white/60">
-                          <input type="checkbox" aria-label={`${rule.label} kuralı`} checked={rule.enabled !== false}
+                          <input type="checkbox" aria-label={t("ext.ruleAria", { label: rule.label })} checked={rule.enabled !== false}
                             onChange={(e) => setRuleEnabled(extension.id, rule.id, e.target.checked)} />
                           <span className="flex-1 truncate">{rule.label} <span className="text-white/30">· {rule.urls.map((f) => `${f.type}:${f.value}`).join(", ")}</span></span>
                         </li>
@@ -165,30 +159,30 @@ export function Extensions({ win }: { win: WindowState }) {
           </div>
         </Panel>
 
-        <Panel title="Kural testi">
-          <p className="mb-2 text-[11.5px] text-white/45">Bir adres yaz; hangi kural ve gizleme seçicilerinin uygulanacağını gör. Bu adres ağa gönderilmez.</p>
-          <input aria-label="Test adresi" value={testAddress} onChange={(e) => setTestAddress(e.target.value)}
+        <Panel title={t("ext.test.panel")}>
+          <p className="mb-2 text-[11.5px] text-white/45">{t("ext.test.hint")}</p>
+          <input aria-label={t("ext.test.address")} value={testAddress} onChange={(e) => setTestAddress(e.target.value)}
             className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
           <div className="mt-2 space-y-1 text-[11.5px]">
-            {!matched.length && <div className="text-white/35">Bu adres için etkin kural yok.</div>}
+            {!matched.length && <div className="text-white/35">{t("ext.test.none")}</div>}
             {matched.map(({ extension, rule }) => (
               <div key={`${extension.id}:${rule.id}`} className="rounded-lg border border-cyan-300/20 bg-cyan-500/10 px-2 py-1 text-cyan-100">
                 <b>{extension.name}</b> · {rule.label}
-                {!!rule.hide?.length && <span className="text-cyan-200/70"> · {rule.hide.join(", ")} gizlenir</span>}
+                {!!rule.hide?.length && <span className="text-cyan-200/70">{` · ${t("ext.test.hidden", { sels: rule.hide.join(", ") })}`}</span>}
               </div>
             ))}
           </div>
           <div className="mt-3 text-[11px] text-white/35">
-            Kural biçimi Chromium bildirimsel kural dilinin bir alt kümesidir: <code>urls</code> için <code>domain</code>, <code>host</code>, <code>contains</code>; ek olarak <code>hide</code> (seçici listesi) ve <code>css</code>.
+            {t("ext.test.format")}
           </div>
           <div className="mt-2">
-            <Btn size="sm" onClick={() => openApp("browser")}>Babel Web'i aç ve dene</Btn>
+            <Btn size="sm" onClick={() => openApp("browser")}>{t("ext.test.open")}</Btn>
           </div>
         </Panel>
 
         <div className="px-1 text-[10.5px] leading-relaxed text-white/30">
-          Eklentiler imzasız ve mağazasız. Kural eklentileri konuk sayfaya yalnızca bir <code>&lt;style&gt;</code> ekler; betik eklentileri tam sayfa erişimi demektir, yalnızca güvendiğin eklentileri kur.
-          {win.props?.seed ? ` Son eylem: ${String(win.props.seed)}` : ""}
+          {t("ext.footer")}
+          {win.props?.seed ? ` ${t("store.lastAction", { seed: String(win.props.seed) })}` : ""}
         </div>
       </div>
     </div>

@@ -8,7 +8,6 @@ import {
 } from "../os/extensions";
 import {
   clearCatalogCache,
-  entryStatusLabel,
   entryToManifestJson,
   fetchCatalogText,
   normalizeCatalogUrl,
@@ -40,6 +39,7 @@ export function Store({ win }: { win: WindowState }) {
   const trusted = useTrust((s) => s.trusted);
   const revoked = useTrust((s) => s.revoked);
   const notify = useOS((s) => s.notify);
+  const locale = useOS((s) => s.settings.locale);
   const addLog = useOS((s) => s.addLog);
   const [state, setState] = useState<CatalogState>({ kind: "empty" });
   const [query, setQuery] = useState("");
@@ -98,7 +98,7 @@ export function Store({ win }: { win: WindowState }) {
       return;
     }
     const verification = await verifyCatalog(text, trustedKeys, revokedKeys);
-    setState({ kind: "ready", catalog: parsed.catalog, source: "yerleşik", verification });
+    setState({ kind: "ready", catalog: parsed.catalog, source: t("store.src.builtin"), verification });
     void verifyEntries(parsed.catalog);
   };
 
@@ -114,7 +114,7 @@ export function Store({ win }: { win: WindowState }) {
       setEntryVerifications({});
       void file.text().then(async (text) => {
         if (text.length > 1024 * 1024) {
-          setState({ kind: "error", message: "Katalog 1 MB sınırını aşıyor." });
+          setState({ kind: "error", message: t("store.err.size") });
           return;
         }
         const parsed = parseCatalog(text);
@@ -127,17 +127,17 @@ export function Store({ win }: { win: WindowState }) {
         if (verification.status === "invalid") {
           // A catalog carrying a signature block must verify; otherwise it is refused.
           // Never show entries from a tampered catalog.
-          setState({ kind: "error", message: `Katalog imzası geçersiz: ${verification.reason ?? "içerik değiştirilmiş."}` });
+          setState({ kind: "error", message: t("store.err.sigInvalid", { reason: verification.reason ?? t("store.err.tampered") }) });
           addLog("err", "katalog imzası geçersiz");
           return;
         }
         if (verification.status === "revoked") {
-          setState({ kind: "error", message: "Katalog, iptal edilmiş bir anahtarla imzalanmış." });
+          setState({ kind: "error", message: t("store.err.revoked") });
           return;
         }
         setState({ kind: "ready", catalog: parsed.catalog, source: file.name, verification });
         void verifyEntries(parsed.catalog);
-        notify("Katalog yüklendi", `${parsed.catalog.entries.length} eklenti · ${entryStatusLabel(verification)}`, "🛍", "ok");
+        notify(t("store.loaded.t"), t("store.loaded.b", { count: parsed.catalog.entries.length, status: entryLabel(verification) }), "🛍", "ok");
       });
     });
     input.click();
@@ -158,7 +158,9 @@ export function Store({ win }: { win: WindowState }) {
     }
     const verification = await verifyCatalog(text, trustedKeys, revokedKeys);
     if (verification.status === "invalid" || verification.status === "revoked") {
-      setState({ kind: "error", message: `Katalog imzası ${verification.status === "revoked" ? "iptal edilmiş bir anahtara ait" : "geçersiz"}: ${verification.reason ?? "içerik değiştirilmiş."}` });
+      setState({ kind: "error", message: verification.status === "revoked"
+        ? t("store.err.revokedSig", { reason: verification.reason ?? t("store.err.tampered") })
+        : t("store.err.sigInvalid", { reason: verification.reason ?? t("store.err.tampered") }) });
       addLog("err", `katalog imzası ${verification.status}`);
       return false;
     }
@@ -175,7 +177,7 @@ export function Store({ win }: { win: WindowState }) {
     setEntryVerifications({});
     let normalized: string;
     try { normalized = normalizeCatalogUrl(url); } catch (error) {
-      setState({ kind: "error", message: error instanceof Error ? error.message : "Geçersiz adres." });
+      setState({ kind: "error", message: error instanceof Error ? error.message : t("store.err.url") });
       return;
     }
     setOnline("loading");
@@ -186,9 +188,9 @@ export function Store({ win }: { win: WindowState }) {
       setOnline("offline");
       setOnlineMessage(result.message);
       if (useCacheOnFailure && cached && cached.url === normalized) {
-        const accepted = await acceptCatalogText(cached.text, `önbellek · ${new Date(cached.fetchedAt).toLocaleString("tr-TR")}`);
+        const accepted = await acceptCatalogText(cached.text, `${t("store.src.cache")} · ${new Date(cached.fetchedAt).toLocaleString(locale)}`);
         if (accepted) {
-          setOnlineMessage(`${result.message} Son doğrulanmış katalog önbellekten gösteriliyor.`);
+          setOnlineMessage(`${result.message} ${t("store.cacheShown")}`);
           return;
         }
       }
@@ -196,21 +198,21 @@ export function Store({ win }: { win: WindowState }) {
       return;
     }
     setOnline("ok");
-    setOnlineMessage("Katalog getirildi.");
-    await acceptCatalogText(result.text, `ağ · ${normalized}`, { url: normalized, etag: result.etag });
+    setOnlineMessage(t("store.fetched"));
+    await acceptCatalogText(result.text, `${t("store.src.net")} · ${normalized}`, { url: normalized, etag: result.etag });
   };
 
   const openCache = async () => {
     const cached = readCatalogCache();
     if (!cached) {
-      setState({ kind: "error", message: "Önbellekte katalog yok." });
+      setState({ kind: "error", message: t("store.err.noCache") });
       return;
     }
     setCatalogUrl(cached.url);
     setState({ kind: "loading" });
     setEntryVerifications({});
-    const accepted = await acceptCatalogText(cached.text, `önbellek · ${new Date(cached.fetchedAt).toLocaleString("tr-TR")}`);
-    if (accepted) setOnlineMessage("Önbellekteki katalog yeniden doğrulandı.");
+    const accepted = await acceptCatalogText(cached.text, `${t("store.src.cache")} · ${new Date(cached.fetchedAt).toLocaleString(locale)}`);
+    if (accepted) setOnlineMessage(t("store.cacheRevalidated"));
   };
 
   /** Kaydın kendi imzasını doğrular (katalog imzasından bağımsız). */
@@ -229,7 +231,7 @@ export function Store({ win }: { win: WindowState }) {
     if (entry.manifest.kind === "script") {
       const note = entry.manifest.permissionNote ?? "Bu eklenti sayfalara kod enjekte eder.";
       if (!window.confirm(scriptConsentText(entry.manifest.name, note))) {
-        notify("Kurulum iptal edildi", "Betik eklentisi için izin verilmedi.", "🧩", "warn");
+        notify(t("store.cancelled.t"), t("store.cancelled.b"), "🧩", "warn");
         return;
       }
     }
@@ -239,12 +241,19 @@ export function Store({ win }: { win: WindowState }) {
       // installFromExtensionText already reports success/failure; only add store context on failure.
       const outcome = await installFromExtensionText(entryToManifestJson(entry), entry.manifest.kind === "script");
       if (!outcome.installed && !outcome.rejected) {
-        notify("Eklenti kurulamadı", "Kurulum tamamlanmadı.", "🧩", "err");
+        notify(t("store.failed.t"), t("store.failed.b"), "🧩", "err");
       }
     } finally {
       setBusyId(null);
     }
   };
+
+  const entryLabel = (verification: Verification) =>
+    verification.status === "trusted" ? t("store.v.trusted", { signer: verification.signer ?? "?" })
+      : verification.status === "valid" ? t("store.v.valid", { signer: verification.signer ?? "?" })
+      : verification.status === "revoked" ? t("store.v.revoked")
+      : verification.status === "invalid" ? t("store.v.invalid")
+      : t("store.v.unsigned");
 
   const statusBadge = (verification: Verification) => {
     const tone = verification.status === "trusted"
@@ -254,30 +263,26 @@ export function Store({ win }: { win: WindowState }) {
         : verification.status === "unsigned"
           ? "bg-white/[0.06] text-white/45"
           : "bg-red-500/15 text-red-200";
-    return <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${tone}`}>{entryStatusLabel(verification)}</span>;
+    return <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${tone}`}>{entryLabel(verification)}</span>;
   };
 
   return (
     <div className="h-full overflow-y-auto p-4">
       <div className="mx-auto max-w-3xl space-y-3">
-        <Panel title="Eklenti Mağazası">
-          <p className="text-[12px] leading-relaxed text-white/55">
-            Mağaza bir <b className="text-white/80">katalog dosyasıdır</b> (`.bcatalog`). Kayıtlar yalnızca öneridir: kurulumda her eklentinin
-            <b className="text-white/80"> kendi imzası, güven durumu ve iptal kaydı</b> yeniden kontrol edilir. İmzası geçersiz ya da anahtarı iptal edilmiş
-            kayıtlar kurulmaz; güvenilmeyen yayıncı için onay istenir.
-          </p>
+        <Panel title={t("store.panel")}>
+          <p className="text-[12px] leading-relaxed text-white/55">{t("store.intro")}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input aria-label="Katalog adresi" value={catalogUrl} onChange={(e) => setCatalogUrl(e.target.value)} placeholder="https://ornek.com/katalog.bcatalog"
+            <input aria-label={t("store.url")} value={catalogUrl} onChange={(e) => setCatalogUrl(e.target.value)} placeholder="https://ornek.com/katalog.bcatalog"
               className="min-w-[14rem] flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
             <Btn variant="primary" onClick={() => void loadFromUrl(catalogUrl)} disabled={state.kind === "loading" || !catalogUrl.trim()}>
-              {online === "loading" ? "Getiriliyor…" : "🌐 Katalog adresinden getir"}
+              {online === "loading" ? t("store.fetching") : t("store.fetch")}
             </Btn>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Btn onClick={() => void loadBuiltin()} disabled={state.kind === "loading"}>🏪 Yerleşik mağazayı aç</Btn>
-            <Btn onClick={importCatalog} disabled={state.kind === "loading"}>📥 Katalog dosyası yükle (.bcatalog)</Btn>
-            <Btn onClick={() => void openCache()} disabled={state.kind === "loading"}>🕘 Önbellekteki kataloğu aç</Btn>
-            <Btn variant="ghost" onClick={() => { clearCatalogCache(); notify("Önbellek temizlendi", "İndirilmiş katalog metni silindi.", "🛍", "warn"); }}>Önbelleği temizle</Btn>
+            <Btn onClick={() => void loadBuiltin()} disabled={state.kind === "loading"}>{t("store.builtin")}</Btn>
+            <Btn onClick={importCatalog} disabled={state.kind === "loading"}>{t("store.import")}</Btn>
+            <Btn onClick={() => void openCache()} disabled={state.kind === "loading"}>{t("store.cache")}</Btn>
+            <Btn variant="ghost" onClick={() => { clearCatalogCache(); notify(t("store.cleared.t"), t("store.cleared.b"), "🛍", "warn"); }}>{t("store.clearCache")}</Btn>
             <Btn onClick={() => {
               if (state.kind !== "ready") return;
               const blob = new Blob([JSON.stringify(state.catalog, null, 2)], { type: "application/json" });
@@ -289,8 +294,8 @@ export function Store({ win }: { win: WindowState }) {
               a.click();
               a.remove();
               setTimeout(() => URL.revokeObjectURL(href), 4000);
-              notify("Katalog indirildi", "İmzasız örnek katalog.", "🛍", "ok");
-            }} disabled={state.kind !== "ready"}>Kataloğu dışa aktar</Btn>
+              notify(t("store.exported.t"), t("store.exported.b"), "🛍", "ok");
+            }} disabled={state.kind !== "ready"}>{t("store.export")}</Btn>
           </div>
           {onlineMessage && (
             <div role="status" className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] ${online === "offline" ? "bg-amber-500/10 text-amber-200" : "bg-white/[0.05] text-white/50"}`}>
@@ -298,26 +303,26 @@ export function Store({ win }: { win: WindowState }) {
             </div>
           )}
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-[11.5px] text-white/45">
-            {state.kind === "empty" && "Katalog yüklenmedi. Yerleşik mağaza ağ olmadan çalışır."}
-            {state.kind === "loading" && "Katalog hazırlanıyor…"}
+            {state.kind === "empty" && t("store.empty")}
+            {state.kind === "loading" && t("store.loading")}
             {state.kind === "error" && <span role="alert" className="text-red-200">{state.message}</span>}
             {state.kind === "ready" && (
               <span className="flex flex-wrap items-center gap-2">
                 <b className="text-white/70">{state.catalog.name}</b>
-                <span>· {state.catalog.entries.length} kayıt · kaynak: {state.source}</span>
+                <span>{t("store.records", { count: state.catalog.entries.length, source: state.source })}</span>
                 {statusBadge(state.verification)}
-                {!native && <span className="text-amber-200/80">Betik eklentileri yalnızca yerel kabukta kurulur.</span>}
+                {!native && <span className="text-amber-200/80">{t("store.scriptLocal")}</span>}
               </span>
             )}
           </div>
         </Panel>
 
         {state.kind === "ready" && (
-          <Panel title={`Kayıtlar · ${filtered.length}/${state.catalog.entries.length}`} right={
+          <Panel title={t("store.entries", { shown: filtered.length, total: state.catalog.entries.length })} right={
             <input aria-label={t("store.search")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("store.search")}
               className="w-40 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1 text-[11.5px] text-white/75" />
           }>
-            {!filtered.length && <div className="text-[12px] text-white/40">Aramayla eşleşen kayıt yok.</div>}
+            {!filtered.length && <div className="text-[12px] text-white/40">{t("store.noMatch")}</div>}
             <div className="space-y-2">
               {filtered.map((entry) => {
                 const { manifest } = entry;
@@ -335,16 +340,16 @@ export function Store({ win }: { win: WindowState }) {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-[12.5px] font-semibold text-white/90">{manifest.name}</span>
-                          <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/45">{manifest.kind === "script" ? "betik" : "kural"}</span>
+                          <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/45">{manifest.kind === "script" ? t("store.kind.script") : t("store.kind.rule")}</span>
                           {(entry.tags ?? []).map((tag) => <span key={tag} className="rounded-full bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200/70">{tag}</span>)}
                         </div>
-                        <div className="truncate text-[10.5px] text-white/40">{entry.blurb ?? manifest.desc} · {manifest.provider ?? "bilinmiyor"}</div>
+                        <div className="truncate text-[10.5px] text-white/40">{entry.blurb ?? manifest.desc} · {manifest.provider ?? t("store.unknown")}</div>
                       </div>
                       <Btn size="sm" variant={updateAvailable ? "primary" : current ? "ghost" : "primary"}
                         disabled={scriptBlocked || busy || Boolean(current && !updateAvailable)}
-                        title={updateAvailable ? `v${installedVersion} → v${availableVersion}` : scriptBlocked ? "Betik eklentileri yalnızca yerel BabelOS kabuğunda kurulur" : undefined}
+                        title={updateAvailable ? `v${installedVersion} → v${availableVersion}` : scriptBlocked ? t("store.needShell.title") : undefined}
                         onClick={() => void install(entry)}>
-                        {scriptBlocked ? "Yerel kabuk gerekir" : busy ? (updateAvailable ? "Güncelleniyor…" : "Kuruluyor…") : updateAvailable ? "Güncelle" : current ? "Kurulu" : "Kur"}
+                        {scriptBlocked ? t("store.needShell") : busy ? (updateAvailable ? t("store.updating") : t("store.installing")) : updateAvailable ? t("store.update") : current ? t("store.installed") : t("store.install")}
                       </Btn>
                     </div>
                     {manifest.desc && <p className="mt-1 text-[11px] leading-snug text-white/45">{manifest.desc}</p>}
@@ -355,9 +360,9 @@ export function Store({ win }: { win: WindowState }) {
                           ? `v${installedVersion}${updateAvailable ? ` → v${availableVersion}` : ""}`
                           : `v${availableVersion}`}
                       </span>
-                      <span>· eklenti olarak kurulur</span>
+                      <span>{t("store.asExtension")}</span>
                       {entryVerifications[entry.id] && <span className={entryVerifications[entry.id].status === "trusted" ? "text-emerald-200/80" : entryVerifications[entry.id].status === "invalid" || entryVerifications[entry.id].status === "revoked" ? "text-red-200/80" : "text-white/40"}>
-                        {entryStatusLabel(entryVerifications[entry.id])}
+                        {entryLabel(entryVerifications[entry.id])}
                       </span>}
                     </div>
                   </article>
@@ -368,10 +373,8 @@ export function Store({ win }: { win: WindowState }) {
         )}
 
         <div className="px-1 text-[10.5px] leading-relaxed text-white/30">
-          Mağaza çevrimiçi bir sunucu değildir: katalog dosyasını sen sağlarsın. Katalog imzasızsa kayıtlar yine kendi imzalarıyla değerlendirilir.
-          Bir yayıncı anahtarı iptal edilirse, o anahtarla imzalanmış kurulu eklentiler de çalışmayı durdurur.
-          Güncelleme kendiliğinden olmaz: katalogda kurulu sürümden yeni bir <span className="font-mono">packageVersion</span> göründüğünde <b className="text-white/50">Güncelle</b> çıkar, eski sürüm önerilmez.
-          {win.props?.seed ? ` Son eylem: ${String(win.props.seed)}` : ""}
+          {t("store.footer", { update: t("store.update") })}
+          {win.props?.seed ? ` ${t("store.lastAction", { seed: String(win.props.seed) })}` : ""}
         </div>
       </div>
     </div>
