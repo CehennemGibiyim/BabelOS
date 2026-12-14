@@ -90,3 +90,19 @@ test("publisher key files round-trip and detect a mismatched fingerprint", async
   assert.equal(parsePublisherKeyFile(JSON.stringify({ ...file, publicKey: "AAAA" })).ok, false);
   assert.equal((await keyIdFor(b64ToBytes(identity.publicKey)!)).length, 32);
 });
+
+test("a revoked key still fails verification even with a valid signature", async () => {
+  const identity = await generatePublisherIdentity("İptal Edilen");
+  const doc = { html: "x" } as Record<string, unknown>;
+  const signed = { ...doc, signature: await signDocument(doc, identity) };
+  const revoked = new Set([identity.keyId]);
+  const result = await verifyDocument(signed, new Set([identity.keyId]), revoked);
+  assert.equal(result.status, "revoked");
+  assert.equal(result.signer, "İptal Edilen");
+  assert.match(result.reason ?? "", /iptal/i);
+  // Revocation must win over trust, and other keys stay unaffected.
+  const other = await generatePublisherIdentity("Başka");
+  const otherSigned = { ...doc, signature: await signDocument(doc, other) };
+  assert.equal((await verifyDocument(signed, new Set(), revoked)).status, "revoked");
+  assert.equal((await verifyDocument(otherSigned, new Set(), revoked)).status, "valid");
+});

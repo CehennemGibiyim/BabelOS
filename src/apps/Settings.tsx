@@ -11,7 +11,15 @@ import { Btn, Field, Panel, Segmented } from "../ui/kit";
 import { useCustom } from "../os/custom";
 import { pickPackageFile, uninstallPackage, downloadPackage, signAndDownload } from "../os/packages";
 import { createPackage } from "../os/appPackage";
-import { importTrustedKey, useTrust, downloadPublisherKey } from "../os/trust";
+import {
+  createRevocationFile,
+  downloadPublisherKey,
+  downloadRevocationFile,
+  importRevocationFile,
+  importTrustedKey,
+  signRevocationFile,
+  useTrust,
+} from "../os/trust";
 
 type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "hakkinda";
 
@@ -33,6 +41,7 @@ export function Settings({ win }: { win: WindowState }) {
   const setShortcut = useCustom((s) => s.setShortcut);
   const identity = useTrust((s) => s.identity);
   const trusted = useTrust((s) => s.trusted);
+  const revoked = useTrust((s) => s.revoked);
   const [publisherName, setPublisherName] = useState("");
   const [signingBusy, setSigningBusy] = useState(false);
   const importKey = () => {
@@ -360,11 +369,66 @@ export function Settings({ win }: { win: WindowState }) {
                   {trusted.map((key) => (
                     <li key={key.keyId} className="flex items-center gap-2 rounded-lg bg-black/20 px-2 py-1 text-[11px] text-white/60">
                       <span className="flex-1 truncate">{key.name} <span className="font-mono text-white/30">{key.keyId.slice(0, 16)}…</span></span>
-                      <Btn size="sm" variant="danger" onClick={() => useTrust.getState().revoke(key.keyId)}>Kaldır</Btn>
+                      <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().revoke(key.keyId)}>Güveni kaldır</Btn>
+                      <Btn size="sm" variant="danger" onClick={() => {
+                        if (!confirm(`${key.name} anahtarı İPTAL edilsin mi?\n\nBu anahtarın imzaladığı tüm paketler artık kurulamaz.`)) return;
+                        const result = useTrust.getState().revokeKey(key);
+                        notify(result.ok ? "Anahtar iptal edildi" : "İptal edilemedi", result.message, result.ok ? "warn" : "err");
+                      }}>İptal et</Btn>
                     </li>
                   ))}
                 </ul>
               )}
+            </Panel>
+
+            <Panel title={`İptal edilen anahtarlar · ${revoked.length}`}>
+              <p className="mb-2 text-[12px] leading-snug text-white/50">
+                İptal edilen bir anahtarın imzası teknik olarak geçerli olsa bile <b className="text-white/75">kurulum reddedilir</b>.
+                Kendi anahtarını iptal edip imzalı bir <b className="text-white/75">.brev</b> listesi indirebilir, başka cihazlara aktarabilirsin.
+              </p>
+              {!revoked.length && <div className="text-[11.5px] text-white/35">İptal edilmiş anahtar yok.</div>}
+              <ul className="space-y-1">
+                {revoked.map((entry) => (
+                  <li key={entry.keyId} className="flex flex-wrap items-center gap-2 rounded-lg border border-red-400/25 bg-red-500/10 px-2 py-1 text-[11px] text-red-100">
+                    <span className="flex-1 truncate">{entry.name} <span className="font-mono text-red-200/50">{entry.keyId.slice(0, 16)}…</span></span>
+                    <span className="text-red-200/50">{entry.source === "imported" ? "içe aktarıldı" : "yerel"}</span>
+                    <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().unrevoke(entry.keyId)}>İptali geri al</Btn>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {identity && revoked.length > 0 && (
+                  <Btn size="sm" onClick={() => {
+                    const keys = revoked.map((entry) => ({ keyId: entry.keyId, name: entry.name }));
+                    void signRevocationFile(createRevocationFile(identity, keys), identity)
+                      .then((file) => { downloadRevocationFile(file); notify("İptal listesi indirildi", `${file.keys.length} anahtar · imzalı .brev`, "🚫", "ok"); })
+                      .catch(() => notify("İptal listesi oluşturulamadı", "Anahtar imzalanamadı.", "err"));
+                  }}>🚫 İmzalı iptal listesi indir (.brev)</Btn>
+                )}
+                <Btn size="sm" onClick={() => {
+                  const input = document.createElement("input");
+                  input.type = "file";
+                  input.accept = ".brev,application/json";
+                  input.addEventListener("change", () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    void file.text().then(async (text) => {
+                      if (!confirm("İçe aktarılan iptal listesi bu cihazda anahtarları iptal edecek. Devam edilsin mi?")) return;
+                      const result = await importRevocationFile(text);
+                      notify(result.ok ? "İptal listesi işlendi" : "İptal listesi reddedildi", result.message, result.ok ? (result.added ? "warn" : "ok") : "err");
+                    });
+                  });
+                  input.click();
+                }}>➕ İptal listesi içe aktar (.brev)</Btn>
+                {identity && !revoked.some((entry) => entry.keyId === identity.keyId) && (
+                  <Btn size="sm" variant="danger" onClick={() => {
+                    if (!confirm(`${identity.name} anahtarını iptal edilsin mi?\n\nBu anahtarla imzalanmış paketler artık kurulamaz.`)) return;
+                    const result = useTrust.getState().revokeKey({ keyId: identity.keyId, name: identity.name });
+                    if (result.ok) useTrust.getState().forgetIdentity();
+                    notify(result.ok ? "Kendi anahtarın iptal edildi" : "İptal edilemedi", result.message, result.ok ? "warn" : "err");
+                  }}>🔐 Kendi anahtarımı iptal et</Btn>
+                )}
+              </div>
             </Panel>
 
             <Panel title={`Kurulu uygulamalar · ${customApps.length}`}>

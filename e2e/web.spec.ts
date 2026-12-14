@@ -739,3 +739,52 @@ test("a signed package installs as trusted and a tampered copy is refused", asyn
   await expect(page.getByText("Paket reddedildi")).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("e2e-tahrif");
 });
+
+test("revoking a publisher key blocks its previously signed package", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const dialog = page.getByRole("dialog", { name: "Ayarlar" });
+  await dialog.getByRole("button", { name: "uygulamalar", exact: true }).click();
+
+  await dialog.getByLabel("Yayıncı adı").fill("İptal Yayıncısı");
+  await dialog.getByRole("button", { name: /Anahtar oluştur/ }).click();
+  const identity = await page.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem("babelos.publisher.v1")!);
+    return { name: value.name, publicKey: value.publicKey, keyId: value.keyId, privateKey: value.privateKey };
+  });
+
+  const signedPackage = await page.evaluate(async ({ identity }) => {
+    const canonical = (value: unknown): string => {
+      if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+      if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+      const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+    };
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    const key = await crypto.subtle.importKey("jwk", identity.privateKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const pkg = {
+      format: "babelos.app", version: 1, id: "e2e-iptal", name: "E2E İptal Paketi", icon: "▣",
+      desc: "iptal testi", shortcut: false, provider: "test",
+      html: "<!doctype html><html lang=\\"tr\\"><body><h1>iptal</h1></body></html>",
+    };
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(canonical(pkg))));
+    return { ...pkg, signature: {
+      alg: "ecdsa-p256-sha256", publicKey: identity.publicKey, signature: b64(signature),
+      signer: identity.name, signedAt: new Date().toISOString(), keyId: identity.keyId,
+    } };
+  }, { identity });
+
+  // Revoke the publisher key, then try to install its (still validly signed) package.
+  page.once("dialog", (d) => d.accept());
+  await dialog.getByRole("button", { name: /Kendi anahtarımı iptal et/ }).click();
+  await expect(dialog.getByText("İptal edilmiş anahtar yok.")).toHaveCount(0);
+  await expect(dialog.getByText(/İptal Yayıncısı/).first()).toBeVisible();
+
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "e2e-iptal.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signedPackage)) });
+  await expect(page.getByText("Paket reddedildi")).toBeVisible();
+  const installedIds = await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id));
+  expect(installedIds).not.toContain("e2e-iptal");
+});
