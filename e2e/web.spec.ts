@@ -898,3 +898,55 @@ test("the store installs from a verified catalog and refuses a tampered one", as
   await expect(dialog.getByText(/Katalog imzası geçersiz/)).toBeVisible();
   await expect(dialog.getByText("Sahte Kayıt")).toHaveCount(0);
 });
+
+test("store fetches a catalog URL, caches it and falls back to cache when offline", async ({ page }) => {
+  const manifest = {
+    format: "babelos.extension", version: 1, id: "ag-eklentisi", name: "Ağ Eklentisi", icon: "🌐",
+    desc: "ağdan gelen katalog", kind: "rules", provider: "test",
+    rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
+  };
+  const catalog = { format: "babelos.catalog", version: 1, name: "Ağ Kataloğu", entries: [{ id: "ag-kaydi", manifest }] };
+  const url = "https://katalog.example/liste.bcatalog";
+  let online = true;
+  await page.route("https://katalog.example/**", (route) => online
+    ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(catalog), headers: { "access-control-allow-origin": "*" } })
+    : route.abort());
+
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  await dialog.getByLabel("Katalog adresi").fill(url);
+  await dialog.getByRole("button", { name: /Katalog adresinden getir/ }).click();
+  await expect(dialog.getByText("Katalog getirildi.")).toBeVisible();
+  await expect(dialog.getByText("Ağ Eklentisi").first()).toBeVisible();
+
+  // The verified text was cached and can be re-opened later, offline.
+  online = false;
+  await dialog.getByLabel("Katalog adresi").fill(url);
+  await dialog.getByRole("button", { name: /Katalog adresinden getir/ }).click();
+  await expect(dialog.getByText(/önbellekten gösteriliyor/)).toBeVisible();
+  await expect(dialog.getByText("Ağ Eklentisi").first()).toBeVisible();
+
+  // Cache survives a reload and is re-verified when opened.
+  await page.reload();
+  await page.locator('.dock-button[data-app="store"]').click();
+  const reopened = page.getByRole("dialog", { name: "Mağaza" });
+  await reopened.getByRole("button", { name: /Önbellekteki kataloğu aç/ }).click();
+  await expect(reopened.getByText(/yeniden doğrulandı/)).toBeVisible();
+  await expect(reopened.getByText("Ağ Eklentisi").first()).toBeVisible();
+});
+
+test("store refuses non-HTTPS and credentialed catalog addresses before any request", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  for (const [address, reason] of [
+    ["http://example.com/k", /yalnızca HTTPS/],
+    ["https://user:pass@example.com/k", /kullanıcı adı veya parola/],
+    ["https://example.com:8443/k", /443/],
+  ] as const) {
+    await dialog.getByLabel("Katalog adresi").fill(address);
+    await dialog.getByRole("button", { name: /Katalog adresinden getir/ }).click();
+    await expect(dialog.getByText(reason)).toBeVisible();
+  }
+});
