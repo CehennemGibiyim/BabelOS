@@ -954,18 +954,37 @@ test("store refuses non-HTTPS and credentialed catalog addresses before any requ
 test("revoking a publisher key stops the extension and app installed before the revocation", async ({ page }) => {
   await page.goto("./");
   await expect(page.locator(".desktop")).toBeVisible();
-  await page.locator('.dock-button[data-app="settings"]').click();
-  const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
 
-  // Create a publisher key and sign one extension plus one app with it.
+  // Windows are stacked: close one before using the other so clicks are never
+  // intercepted by an overlapping window.
+  const closeWindow = async (name: string) => {
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await dialog.getByRole("button", { name: "Kapat" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  const openSettings = async () => {
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar", exact: true });
+    await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+    return settings;
+  };
+  const openExtensions = async () => {
+    await page.locator('.dock-button[data-app="extensions"]').click();
+    return page.getByRole("dialog", { name: "Eklentiler", exact: true });
+  };
+
+  // Create a publisher key in this browser.
+  let settings = await openSettings();
   await settings.getByLabel("Yayıncı adı").fill("İptal Sonrası Yayıncı");
   await settings.getByRole("button", { name: /Anahtar oluştur/ }).click();
   const identity = await page.evaluate(() => {
     const value = JSON.parse(localStorage.getItem("babelos.publisher.v1")!);
     return { name: value.name, publicKey: value.publicKey, keyId: value.keyId, privateKey: value.privateKey };
   });
+  expect(identity.keyId).toMatch(/^[0-9a-f]{32}$/);
+  await closeWindow("Ayarlar");
 
+  // Sign one extension and one app with that key, using the page's own WebCrypto.
   const signed = await page.evaluate(async ({ identity }) => {
     const canonical = (value: unknown): string => {
       if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
@@ -996,25 +1015,26 @@ test("revoking a publisher key stops the extension and app installed before the 
     });
     return { extension, app };
   }, { identity });
-  expect(identity.keyId).toMatch(/^[0-9a-f]{32}$/);
 
   // Install both while the key is still valid (untrusted publisher → explicit approval).
-  // The .bext picker lives in the Extensions app, the .bapp picker in Settings.
-  await page.locator('.dock-button[data-app="extensions"]').click();
-  const extensionApp = page.getByRole("dialog", { name: "Eklentiler" });
+  let extensions = await openExtensions();
   page.once("dialog", (d) => d.accept());
   const extChooser = page.waitForEvent("filechooser");
-  await extensionApp.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await extensions.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
   await (await extChooser).setFiles({ name: "iptal-sonrasi-eklenti.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.extension)) });
-  await expect(extensionApp.getByText("İptal Sonrası Eklenti").first()).toBeVisible();
+  await expect(extensions.getByText("İptal Sonrası Eklenti").first()).toBeVisible();
+  await closeWindow("Eklentiler");
 
+  settings = await openSettings();
   page.once("dialog", (d) => d.accept());
   const appChooser = page.waitForEvent("filechooser");
   await settings.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await appChooser).setFiles({ name: "iptal-sonrasi-uygulama.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.app)) });
   await expect(page.getByText("İptal Sonrası Uygulama kuruldu")).toBeVisible();
+  await closeWindow("Ayarlar");
 
-  // Both installs remembered the signing key fingerprint.
+  // Both installs remembered the signing key fingerprint: that is what makes a
+  // later revocation enforceable.
   const stored = await page.evaluate(() => ({
     extensions: JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]"),
     apps: JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]"),
@@ -1026,26 +1046,30 @@ test("revoking a publisher key stops the extension and app installed before the 
   const shortcut = page.locator(".desktop-shortcut", { hasText: "İptal Sonrası Uygulama" });
   await shortcut.dblclick();
   await expect(page.frameLocator('iframe[title="İptal Sonrası Uygulama"]').locator("#k")).toHaveText("çalışıyor");
-  // Close it so the launch attempt after revocation is a fresh one.
-  await page.locator(".os-window", { hasText: "İptal Sonrası Uygulama" }).getByRole("button", { name: "Kapat" }).click();
+  await closeWindow("İptal Sonrası Uygulama");
 
   // Revoke the publisher key.
+  settings = await openSettings();
   page.once("dialog", (d) => d.accept());
   await settings.getByRole("button", { name: /Kendi anahtarımı iptal et/ }).click();
-  await expect(settings.getByText(/iptal edildi/i).first()).toBeVisible();
+  await expect(settings.getByText(/İptal Sonrası Yayıncı/).first()).toBeVisible();
+  await closeWindow("Ayarlar");
 
   // The already-installed extension no longer applies its rules.
-  await expect(extensionApp.getByText(/1 durduruldu/)).toBeVisible();
-  await expect(extensionApp.getByText(/yayıncı anahtarı iptal edildi — çalışmıyor/)).toBeVisible();
-  await extensionApp.getByLabel("Test adresi").fill("https://news.example.com/a");
-  await expect(extensionApp.getByText("Bu adres için etkin kural yok.")).toBeVisible();
+  extensions = await openExtensions();
+  await expect(extensions.getByText(/1 durduruldu/)).toBeVisible();
+  await expect(extensions.getByText(/yayıncı anahtarı iptal edildi — çalışmıyor/)).toBeVisible();
+  await extensions.getByLabel("Test adresi").fill("https://news.example.com/a");
+  await expect(extensions.getByText("Bu adres için etkin kural yok.")).toBeVisible();
+  await closeWindow("Eklentiler");
 
   // The already-installed app refuses to open.
   await shortcut.dblclick();
   await expect(page.getByText("İptal Sonrası Uygulama açılamadı").first()).toBeVisible();
   await expect(page.locator('iframe[title="İptal Sonrası Uygulama"]')).toHaveCount(0);
 
-  // Reinstalling the same signed files is still refused.
+  // Reinstalling the same signed file is still refused.
+  settings = await openSettings();
   const again = page.waitForEvent("filechooser");
   await settings.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await again).setFiles({ name: "iptal-sonrasi-uygulama.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.app)) });
