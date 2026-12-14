@@ -19,6 +19,7 @@ import {
   type ExtensionManifest,
 } from "../os/extensionSamples";
 import { activeRules, rulesForAddress } from "../os/extensionPackage";
+import { extensionPolicyReason, policyStatusLabel, scriptConsentText } from "../os/extensionPolicy";
 import { Btn, Panel } from "../ui/kit";
 import type { WindowState } from "../os/types";
 
@@ -34,10 +35,25 @@ export function Extensions({ win }: { win: WindowState }) {
   const [testAddress, setTestAddress] = useState(TEST_ADDRESS);
   const native = canLoadScriptExtensions();
   const identity = useTrust((s) => s.identity);
+  const revokedKeys = useTrust((s) => s.revoked);
+  const revokedKeyIds = useMemo(() => new Set(revokedKeys.map((entry) => entry.keyId)), [revokedKeys]);
 
-  const matched = useMemo(() => rulesForAddress(installed.filter((e) => e.enabled), testAddress), [installed, testAddress]);
-  // Disabled extensions must not inflate the active rule count.
-  const totalRules = installed.reduce((sum, e) => sum + (e.enabled ? activeRules(e).length : 0), 0);
+  /**
+   * Disabled extensions must not inflate the active rule count, and neither must
+   * extensions whose publisher key was revoked after installation: they stay
+   * listed (so the user can see why) but they no longer run.
+   */
+  const [matched, blocked] = useMemo(() => {
+    const runs: typeof installed = [];
+    const stopped: { extension: (typeof installed)[number]; reason: NonNullable<ReturnType<typeof extensionPolicyReason>> }[] = [];
+    for (const extension of installed) {
+      const reason = extensionPolicyReason(extension, revokedKeyIds);
+      if (reason) stopped.push({ extension, reason });
+      else runs.push(extension);
+    }
+    return [rulesForAddress(runs.filter((e) => e.enabled), testAddress), stopped] as const;
+  }, [installed, testAddress, revokedKeyIds]);
+  const totalRules = installed.reduce((sum, e) => sum + (e.enabled && !extensionPolicyReason(e, revokedKeyIds) ? activeRules(e).length : 0), 0);
   const scriptCount = installed.filter((e) => e.kind === "script").length;
 
   const importFile = () => {
@@ -46,7 +62,7 @@ export function Extensions({ win }: { win: WindowState }) {
   };
 
   const installSample = async (sample: ExtensionManifest) => {
-    const result = await installExtension(sample, sample.kind === "script" ? window.confirm(`${sample.name}\n\n${sample.permissionNote ?? ""}\n\nKurulsun mu?`) : false);
+    const result = await installExtension(sample, sample.kind === "script" ? window.confirm(scriptConsentText(sample.name, sample.permissionNote)) : false);
     if (!result.ok) notify("Eklenti kurulamadı", result.message, "🧩", "err");
     else addLog("ok", `örnek eklenti kuruldu: ${sample.name}`);
   };
@@ -82,7 +98,7 @@ export function Extensions({ win }: { win: WindowState }) {
           </div>
         </Panel>
 
-        <Panel title={`Kurulu eklentiler · ${installed.length} (${totalRules} etkin kural, ${scriptCount} betik)`}>
+        <Panel title={`Kurulu eklentiler · ${installed.length} (${totalRules} etkin kural, ${scriptCount} betik${blocked.length ? `, ${blocked.length} durduruldu` : ""})`}>
           {!installed.length && (
             <div className="space-y-2 text-[12px] text-white/45">
               <p>Henüz eklenti yok. Yukarıdan bir <b>.bext</b> seç ya da hazır örneklerden birini kur:</p>
@@ -96,8 +112,9 @@ export function Extensions({ win }: { win: WindowState }) {
           <div className="space-y-2">
             {installed.map((extension) => {
               const rules = extension.rules ?? [];
+              const blockedReason = extensionPolicyReason(extension, revokedKeyIds);
               return (
-                <div key={extension.id} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                <div key={extension.id} className={`rounded-xl border p-2.5 ${blockedReason ? "border-red-400/30 bg-red-500/[0.07]" : "border-white/10 bg-white/[0.04]"}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{extension.icon}</span>
                     <div className="min-w-0 flex-1">
@@ -106,7 +123,15 @@ export function Extensions({ win }: { win: WindowState }) {
                         {extension.kind === "script" ? "betik" : "kural"} · {extension.provider ?? "bilinmiyor"} · {rules.length} kural
                         {extension.signatureState === "trusted" ? ` · 🔏 güvenilir imza (${extension.signer ?? "?"})` : extension.signatureState === "valid" ? ` · 🔏 imzalı (${extension.signer ?? "?"})` : " · imzasız"}
                         {extension.kind === "script" && !extension.desktopLoaded ? " · masaüstüne yüklenmedi" : ""}
+                        {blockedReason ? ` · ⛔ ${policyStatusLabel(blockedReason)} — çalışmıyor` : ""}
                       </div>
+                      {blockedReason && (
+                        <div role="alert" className="mt-1 text-[10.5px] leading-snug text-red-200/80">
+                          {blockedReason === "key-revoked"
+                            ? "Bu eklentiyi imzalayan yayıncı anahtarı iptal edildi. Eklenti listede kalır ama kuralları uygulanmaz; yeniden kurulum da reddedilir."
+                            : "İmzalı olarak kurulmuş ama anahtar parmak izi kayıtlı değil; güvenli taraf için çalıştırılmıyor. Kaldırıp yeniden kur."}
+                        </div>
+                      )}
                     </div>
                     <label className="flex items-center gap-1.5 text-[11px] text-white/60">
                       <input type="checkbox" checked={extension.enabled} onChange={(e) => setExtensionEnabled(extension.id, e.target.checked)} />

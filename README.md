@@ -175,6 +175,8 @@ Sınır: iptal listesi merkezi değildir; cihazlar arasında ancak `.brev` dosya
 - **Kur** düğmesi, elle seçilen dosyayla **aynı** doğrulama kapısından geçer: geçersiz veya iptal edilmiş imza reddedilir; güvenilmeyen yayıncı için onay istenir.
 - Mağaza kaydın adını hata mesajlarına sızdırmaz; reddedilen bir katalogdan geriye kayıt kalmaz (liste temizlenir).
 - **Adresten getirme**: yalnızca **HTTPS** (443), kimlik bilgisi yok, yönlendirme takip edilmez, `credentials: omit`. 1 MB sınırı ve tüm doğrulamalar ağdan gelen içerik için de aynen uygulanır.
+- **Betik eklentileri**: mağazadan kurulurken de elle `.bext` seçerken de **aynı izin metni** gösterilir; onay olmadan hiçbir şey yüklenmez (web demosunda betik eklentisi yine kurulmaz).
+- **İptal sonradan da geçerlidir**: imzalı kurulumlar yayıncı anahtarının parmak izini saklar. Bir anahtar iptal edildiğinde o anahtarla imzalanmış **kurulu eklentiler kurallarını uygulamayı bırakır** ve `.bapp` uygulamaları açılmaz; kayıtlar listede nedeni ile kalır, yeniden kurulum reddedilir. İmzasız eklenti/uygulamalar etkilenmez. Parmak izi saklanmamış eski imzalı kurulumlar güvenli taraf için çalışmaz (kaldırıp yeniden kur).
 - **Önbellek**: yalnızca **imza doğrulamasından geçen** metin saklanır. Ağ hatasında son doğrulanmış katalog "önbellek" etiketiyle gösterilir; her açılışta **yeniden doğrulanır**, böylece sonradan iptal edilen anahtar eski katalogla geri gelemez. Önbellek kullanıcı tarafından temizlenebilir.
 
 ### Deneysel kurulum paketi oluşturma

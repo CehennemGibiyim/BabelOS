@@ -384,6 +384,7 @@ export function Settings({ win }: { win: WindowState }) {
             <Panel title={`İptal edilen anahtarlar · ${revoked.length}`}>
               <p className="mb-2 text-[12px] leading-snug text-white/50">
                 İptal edilen bir anahtarın imzası teknik olarak geçerli olsa bile <b className="text-white/75">kurulum reddedilir</b>.
+                O anahtarla imzalanmış <b className="text-white/75">kurulu eklentiler çalışmayı durdurur</b>, kurulu uygulamalar açılmaz.
                 Kendi anahtarını iptal edip imzalı bir <b className="text-white/75">.brev</b> listesi indirebilir, başka cihazlara aktarabilirsin.
               </p>
               {!revoked.length && <div className="text-[11.5px] text-white/35">İptal edilmiş anahtar yok.</div>}

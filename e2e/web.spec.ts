@@ -950,3 +950,104 @@ test("store refuses non-HTTPS and credentialed catalog addresses before any requ
     await expect(dialog.getByText(reason)).toBeVisible();
   }
 });
+
+test("revoking a publisher key stops the extension and app installed before the revocation", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator(".desktop")).toBeVisible();
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+
+  // Create a publisher key and sign one extension plus one app with it.
+  await settings.getByLabel("Yayıncı adı").fill("İptal Sonrası Yayıncı");
+  await settings.getByRole("button", { name: /Anahtar oluştur/ }).click();
+  const identity = await page.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem("babelos.publisher.v1")!);
+    return { name: value.name, publicKey: value.publicKey, keyId: value.keyId, privateKey: value.privateKey };
+  });
+
+  const signed = await page.evaluate(async ({ identity }) => {
+    const canonical = (value: unknown): string => {
+      if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+      if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+      const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+    };
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    const key = await crypto.subtle.importKey("jwk", identity.privateKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const sign = async (body: Record<string, unknown>) => ({
+      ...body,
+      signature: {
+        alg: "ecdsa-p256-sha256", publicKey: identity.publicKey,
+        signature: b64(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(canonical(body))))),
+        signer: identity.name, signedAt: new Date().toISOString(), keyId: identity.keyId,
+      },
+    });
+    const extension = await sign({
+      format: "babelos.extension", version: 1, id: "iptal-sonrasi-eklenti", name: "İptal Sonrası Eklenti", icon: "📖",
+      desc: "iptal sonrası durmalı", kind: "rules", provider: "test",
+      rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }], hide: ["aside"] }],
+    });
+    const app = await sign({
+      format: "babelos.app", version: 1, id: "iptal-sonrasi-uygulama", name: "İptal Sonrası Uygulama", icon: "🛠",
+      desc: "iptal sonrası açılmamalı", shortcut: true, provider: "test",
+      html: '<!doctype html><html lang="tr"><body><h1 id="k">çalışıyor</h1></body></html>',
+    });
+    return { extension, app };
+  }, { identity });
+  expect(identity.keyId).toMatch(/^[0-9a-f]{32}$/);
+
+  // Install both while the key is still valid (untrusted publisher → explicit approval).
+  // The .bext picker lives in the Extensions app, the .bapp picker in Settings.
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const extensionApp = page.getByRole("dialog", { name: "Eklentiler" });
+  page.once("dialog", (d) => d.accept());
+  const extChooser = page.waitForEvent("filechooser");
+  await extensionApp.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await (await extChooser).setFiles({ name: "iptal-sonrasi-eklenti.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.extension)) });
+  await expect(extensionApp.getByText("İptal Sonrası Eklenti").first()).toBeVisible();
+
+  page.once("dialog", (d) => d.accept());
+  const appChooser = page.waitForEvent("filechooser");
+  await settings.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await appChooser).setFiles({ name: "iptal-sonrasi-uygulama.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.app)) });
+  await expect(page.getByText("İptal Sonrası Uygulama kuruldu")).toBeVisible();
+
+  // Both installs remembered the signing key fingerprint.
+  const stored = await page.evaluate(() => ({
+    extensions: JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]"),
+    apps: JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]"),
+  }));
+  expect(stored.extensions[0].signerKeyId).toBe(identity.keyId);
+  expect(stored.apps[0].signerKeyId).toBe(identity.keyId);
+
+  // The app opens before revocation: the shortcut really works.
+  const shortcut = page.locator(".desktop-shortcut", { hasText: "İptal Sonrası Uygulama" });
+  await shortcut.dblclick();
+  await expect(page.frameLocator('iframe[title="İptal Sonrası Uygulama"]').locator("#k")).toHaveText("çalışıyor");
+  // Close it so the launch attempt after revocation is a fresh one.
+  await page.locator(".os-window", { hasText: "İptal Sonrası Uygulama" }).getByRole("button", { name: "Kapat" }).click();
+
+  // Revoke the publisher key.
+  page.once("dialog", (d) => d.accept());
+  await settings.getByRole("button", { name: /Kendi anahtarımı iptal et/ }).click();
+  await expect(settings.getByText(/iptal edildi/i).first()).toBeVisible();
+
+  // The already-installed extension no longer applies its rules.
+  await expect(extensionApp.getByText(/1 durduruldu/)).toBeVisible();
+  await expect(extensionApp.getByText(/yayıncı anahtarı iptal edildi — çalışmıyor/)).toBeVisible();
+  await extensionApp.getByLabel("Test adresi").fill("https://news.example.com/a");
+  await expect(extensionApp.getByText("Bu adres için etkin kural yok.")).toBeVisible();
+
+  // The already-installed app refuses to open.
+  await shortcut.dblclick();
+  await expect(page.getByText("İptal Sonrası Uygulama açılamadı").first()).toBeVisible();
+  await expect(page.locator('iframe[title="İptal Sonrası Uygulama"]')).toHaveCount(0);
+
+  // Reinstalling the same signed files is still refused.
+  const again = page.waitForEvent("filechooser");
+  await settings.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await again).setFiles({ name: "iptal-sonrasi-uygulama.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed.app)) });
+  await expect(page.getByText("Paket reddedildi")).toBeVisible();
+});
