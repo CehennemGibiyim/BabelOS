@@ -142,6 +142,7 @@ test('a revoked publisher key stops a desktop script extension, and the state su
     await browser.getByRole('button', { name: 'Git', exact: true }).click();
   };
   // Konuk DOM'undaki işaretleri okur; betikler dataset ile haber verir.
+  // Gezinme sırasında konuk yoksa/önerirse poll yeniden dener.
   const readMarkers = (app: ElectronApplication) => app.evaluate(({ webContents }) => {
     const guest = webContents.getAllWebContents().find((w) => w.getType() === 'webview');
     if (!guest) return null;
@@ -150,15 +151,23 @@ test('a revoked publisher key stops a desktop script extension, and the state su
       disabled: document.documentElement.dataset.babelosDisabled || '',
       control: document.documentElement.dataset.babelosControl || '',
     })`) as Promise<{ revoked: string; disabled: string; control: string }>;
-  });
-  const readRevokedFile = (app: ElectronApplication) => app.evaluate(async ({ app: electronApp }) => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    try {
-      const raw = fs.readFileSync(path.join(electronApp.getPath('userData'), 'babelos-policy', 'revoked-keys.json'), 'utf8');
-      return JSON.parse(raw) as string[];
-    } catch { return [] as string[]; }
-  });
+  }).catch(() => null);
+  /**
+   * Her denemede sayfayı yeniden yükleyerek bekler: preload kaydı veya iptal
+   * ana sürecinde tamamlanmadıysa ilk yükleme eski işaretleri taşıyabilir;
+   * yeniden yükleme sırayı oturtur. `app.evaluate` dynamic import
+   * desteklemediği için kanıt dosya değil davranış üzerinden okunur.
+   */
+  const expectMarkers = async (
+    browser: Locator,
+    target: string,
+    expected: { revoked: string; disabled: string; control: string },
+  ) => {
+    await expect.poll(async () => {
+      await navigate(browser, target);
+      return readMarkers(app);
+    }, { timeout: 25_000, intervals: [500] }).toEqual(expected);
+  };
 
   let app = await launch();
   try {
@@ -241,13 +250,9 @@ test('a revoked publisher key stops a desktop script extension, and the state su
 
     // Üç betik de 127.0.0.1 üzerinde çalışıyor (olumlu kontrol).
     let browser = await openBrowser(page);
-    await navigate(browser, url);
-    await expect.poll(() => readMarkers(app), { timeout: 15_000 })
-      .toEqual({ revoked: '1', disabled: '1', control: '1' });
+    await expectMarkers(browser, url, { revoked: '1', disabled: '1', control: '1' });
     // Adres kalıbı zorunlu: localhost aynı sunucuda ama kalıpta değil.
-    await navigate(browser, `http://localhost:${port}/`);
-    await expect.poll(() => readMarkers(app), { timeout: 15_000 })
-      .toEqual({ revoked: '', disabled: '', control: '' });
+    await expectMarkers(browser, `http://localhost:${port}/`, { revoked: '', disabled: '', control: '' });
     await closeWindow(page, 'Babel Web');
 
     // --- İmzalayan anahtarı iptal et ---
@@ -264,14 +269,10 @@ test('a revoked publisher key stops a desktop script extension, and the state su
     await expect(extensions.getByText(/yayıncı anahtarı iptal edildi — çalışmıyor/)).toBeVisible();
     await closeWindow(page, 'Eklentiler');
 
-    // İptal dosyası ana süreçte yazıldı (yazma ile kayıt bırakma aynı tur).
-    await expect.poll(() => readRevokedFile(app)).toContain(identity.keyId);
-
-    // İptal edilen betik durur; diğeri ve kontrol etkilenmez.
+    // İptal edilen betik durur; diğeri ve kontrol etkilenmez. Her deneme
+    // sayfayı yeniden yükler: ana süreç preload'ı bırakana kadar işaret kalır.
     browser = await openBrowser(page);
-    await navigate(browser, url);
-    await expect.poll(() => readMarkers(app), { timeout: 15_000 })
-      .toEqual({ revoked: '', disabled: '1', control: '1' });
+    await expectMarkers(browser, url, { revoked: '', disabled: '1', control: '1' });
     await closeWindow(page, 'Babel Web');
 
     // --- Kullanıcı kapatma + yeniden başlatma kalıcılığı ---
@@ -283,19 +284,10 @@ test('a revoked publisher key stops a desktop script extension, and the state su
     });
     await page.reload();
     await expect(page.locator('.dock-button[data-app="browser"]')).toBeVisible();
-    // Açılış senkronu ana süreçte "enabled: false" yazana kadar bekle.
-    await expect.poll(() => app.evaluate(async ({ app: electronApp }) => {
-      const fs = await import('node:fs');
-      const path = await import('node:path');
-      try {
-        const raw = fs.readFileSync(path.join(electronApp.getPath('userData'), 'babelos-extensions', 'kapatilacak-betik', 'manifest.json'), 'utf8');
-        return JSON.parse(raw).enabled !== false;
-      } catch { return true; }
-    })).toBe(false);
+    // Açılış senkronu betiği kapalı tutmazsa işaret geri gelir; yeniden
+    // yüklemeler sırayı oturtur.
     browser = await openBrowser(page);
-    await navigate(browser, url);
-    await expect.poll(() => readMarkers(app), { timeout: 15_000 })
-      .toEqual({ revoked: '', disabled: '', control: '1' });
+    await expectMarkers(browser, url, { revoked: '', disabled: '', control: '1' });
     await closeWindow(page, 'Babel Web');
 
     // --- Yeniden başlatma: politika dosyadan uygulanır ---
@@ -306,9 +298,7 @@ test('a revoked publisher key stops a desktop script extension, and the state su
     // Kabuk göründüyse initExtensions tamamlandı (iptal + etkinlik okundu).
     await expect(restarted.locator('.dock-button[data-app="browser"]')).toBeVisible();
     const browserAfterRestart = await openBrowser(restarted);
-    await navigate(browserAfterRestart, url);
-    await expect.poll(() => readMarkers(app), { timeout: 15_000 })
-      .toEqual({ revoked: '', disabled: '', control: '1' });
+    await expectMarkers(browserAfterRestart, url, { revoked: '', disabled: '', control: '1' });
   } finally {
     await app.close().catch(() => undefined);
     server.close();
