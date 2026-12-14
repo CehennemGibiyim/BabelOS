@@ -7,8 +7,8 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
-const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "extensions"];
-const pinned = ["assistant", "files", "browser", "extensions", "terminal", "code", "forge", "writer", "image"];
+const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store"];
+const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
 export function DesktopIcons() {

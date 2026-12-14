@@ -842,3 +842,43 @@ test("a signed extension installs as signed and tampering is refused", async ({ 
   await expect(page.getByText("Eklenti reddedildi").first()).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("e2e-eklenti-tahrif");
 });
+
+test("the store installs from a verified catalog and refuses a tampered one", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  await expect(dialog.getByText("Eklenti Mağazası")).toBeVisible();
+
+  await dialog.getByRole("button", { name: /Yerleşik mağazayı aç/ }).click();
+  await expect(dialog.getByText("BabelOS Örnek Mağazası")).toBeVisible();
+  await expect(dialog.getByText("Temiz Oku").first()).toBeVisible();
+  await expect(dialog.getByText("3 kayıt", { exact: false })).toBeVisible();
+
+  // Install one entry with the store's one-click button.
+  await dialog.getByRole("button", { name: "Kur", exact: true }).first().click();
+  await expect(page.getByText("Temiz Oku kuruldu")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).toContain("temiz-oku");
+
+  // A tampered (invalid signature) catalog never shows its entries.
+  const identity = await page.evaluate(() => {
+    const raw = localStorage.getItem("babelos.publisher.v1");
+    return raw ? JSON.parse(raw) : null;
+  });
+  expect(identity).toBe(null);
+
+  const tampered = await page.evaluate(() => {
+    const manifest = {
+      format: "babelos.extension", version: 1, id: "sahte", name: "Sahte Kayıt", icon: "🧩",
+      desc: "tahrif", kind: "rules", provider: "x",
+      rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
+      signature: { alg: "ecdsa-p256-sha256", publicKey: "B".repeat(87) + "=", signature: "A".repeat(86) + "==", signer: "sahte", signedAt: new Date().toISOString(), keyId: "0".repeat(32) },
+    };
+    return { format: "babelos.catalog", version: 1, name: "Sahte Mağaza", entries: [{ id: "sahte", manifest }] };
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
+  await (await chooser).setFiles({ name: "sahte.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
+  await expect(dialog.getByText(/imza geçersiz/)).toBeVisible();
+  await expect(dialog.getByText("Sahte Kayıt")).toHaveCount(0);
+});

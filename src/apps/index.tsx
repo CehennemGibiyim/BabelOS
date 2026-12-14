@@ -11,6 +11,7 @@ import { ImageStudio } from "./ImageStudio";
 import { IsoStudio } from "./IsoStudio";
 import { Monitor } from "./Monitor";
 import { Settings } from "./Settings";
+import { Store } from "./Store";
 import { Terminal } from "./Terminal";
 import { Verify } from "./Verify";
 import { Weather } from "./Weather";
@@ -60,6 +61,8 @@ export function renderApp(win: WindowState) {
       return <Browser />;
     case "extensions":
       return <Extensions win={win} />;
+    case "store":
+      return <Store win={win} />;
     case "writer":
       return <Writer win={win} />;
     case "weather":
