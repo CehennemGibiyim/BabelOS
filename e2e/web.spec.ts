@@ -882,5 +882,7 @@ test("the store installs from a verified catalog and refuses a tampered one", as
   await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
   await (await chooser).setFiles({ name: "sahte.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
   await expect(dialog.getByText(/imza geçersiz/)).toBeVisible();
-  await expect(dialog.getByText("Sahte Kayıt")).toHaveCount(0);
+  // The rejected catalog must not render its entry anywhere in the store window.
+  await expect(dialog.getByRole("article")).toHaveCount(0);
+  await expect(dialog.getByText("Sahte Mağaza")).toHaveCount(0);
 });

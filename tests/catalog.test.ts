@@ -65,6 +65,21 @@ test("a tampered catalog is detected through its signature", async () => {
   assert.equal((await verifyCatalog(JSON.stringify(body), new Set(), new Set())).status, "unsigned");
 });
 
+test("an entry signature is not mistaken for a catalog signature", async () => {
+  const publisher = await generatePublisherIdentity("Eklenti Yazarı");
+  const manifest = createSampleExtension(2) as unknown as Record<string, unknown>;
+  const signedManifest = { ...manifest, signature: await signDocument(manifest, publisher) };
+  // Catalog itself is unsigned, but the entry carries a signature.
+  const text = JSON.stringify(catalog([entry({ manifest: signedManifest })]));
+  const result = await verifyCatalog(text, new Set([publisher.keyId]), new Set());
+  assert.equal(result.status, "unsigned", "entry signatures must not sign the catalog");
+
+  // A malformed top-level signature block is still refused, not downgraded to "unsigned".
+  const broken = JSON.stringify({ ...catalog(), signature: { alg: "ecdsa-p256-sha256", publicKey: "AAAA", signature: "AAAA", signer: "x" } });
+  const brokenResult = await verifyCatalog(broken, new Set(), new Set());
+  assert.equal(brokenResult.status, "invalid");
+});
+
 test("entries keep their own signatures so the store cannot fake them", async () => {
   const publisher = await generatePublisherIdentity("Eklenti Yazarı");
   const manifest = createSampleExtension(1) as unknown as Record<string, unknown>;

@@ -100,8 +100,11 @@ export function serializeCatalog(catalog: Catalog): string {
 }
 
 /**
- * Katalog imzasını doğrular. Ham JSON üzerinde çalışır; imza geçersizse
- * katalog içeriği gösterilmemelidir.
+ * Katalog imzasını doğrular.
+ *
+ * ÖNEMLİ: Katalog ancak ÜST DÜZEYDE bir `signature` alanı taşıyorsa imzalıdır.
+ * Bir kaydın manifesti kendi `signature` bloğunu taşır; bu, kataloğu imzalamaz.
+ * Ham JSON doğrulanır ve imza geçersizse katalog içeriği gösterilmez.
  */
 export async function verifyCatalog(
   text: string,
@@ -110,10 +113,12 @@ export async function verifyCatalog(
 ): Promise<Verification> {
   try {
     const raw: unknown = JSON.parse(text);
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { status: "unsigned" };
-    return await verifyDocument(raw as Record<string, unknown>, trustedKeys, revokedKeys);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { status: "invalid", reason: "Katalog nesnesi geçersiz." };
+    const document = raw as Record<string, unknown>;
+    if (document.signature === undefined) return { status: "unsigned" };
+    return await verifyDocument(document, trustedKeys, revokedKeys);
   } catch {
-    return { status: "unsigned" };
+    return { status: "invalid", reason: "Katalog okunamadı." };
   }
 }
 

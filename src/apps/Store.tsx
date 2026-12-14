@@ -117,6 +117,7 @@ export function Store({ win }: { win: WindowState }) {
         }
         const verification = await verifyCatalog(text, trustedKeys, revokedKeys);
         if (verification.status === "invalid") {
+          // A catalog carrying a signature block must verify; otherwise it is refused.
           // Never show entries from a tampered catalog.
           setState({ kind: "error", message: `Katalog imzası geçersiz: ${verification.reason ?? "içerik değiştirilmiş."}` });
           addLog("err", "katalog imzası geçersiz");
