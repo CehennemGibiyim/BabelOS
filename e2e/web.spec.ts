@@ -823,14 +823,14 @@ test("a signed extension installs as signed and tampering is refused", async ({ 
     } };
   }, { identity });
 
+  // Install from the Extensions app, which owns the .bext picker.
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const dialog = page.getByRole("dialog", { name: "Eklentiler" });
   // Signed by an untrusted publisher: user must approve explicitly.
   page.once("dialog", (d) => d.accept());
   const chooser = page.waitForEvent("filechooser");
-  await settings.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
+  await dialog.getByRole("button", { name: /\.bext dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({ name: "e2e-imzali-eklenti.bext", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(signed)) });
-
-  await page.locator('.dock-button[data-app="extensions"]').click();
-  const dialog = page.getByRole("dialog", { name: "Eklentiler" });
   await expect(dialog.getByText("E2E İmzalı Eklenti")).toBeVisible();
   await expect(dialog.getByText(/imzalı \(Eklenti Yayıncısı\)/)).toBeVisible();
 

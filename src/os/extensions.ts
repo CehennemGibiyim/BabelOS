@@ -247,8 +247,14 @@ export function pickExtensionFile(onDone?: (installed: boolean) => void): void {
         }
       }
       const outcome = await installFromExtensionText(text, true);
-      if (!outcome.installed && !outcome.rejected) {
-        useOS.getState().notify("Eklenti kurulamadı", "Eklenti yüklenemedi.", "🧩", "err");
+      if (!outcome.installed) {
+        const declined = outcome.verification.status === "valid";
+        useOS.getState().notify(
+          declined ? "Kurulum iptal edildi" : "Eklenti kurulamadı",
+          declined ? "Güvenilmeyen yayıncı reddedildi." : outcome.rejected ?? "Eklenti yüklenemedi.",
+          "🧩",
+          declined ? "warn" : "err",
+        );
       }
       onDone?.(outcome.installed);
     });
