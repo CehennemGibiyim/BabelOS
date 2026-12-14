@@ -850,9 +850,9 @@ test("the store installs from a verified catalog and refuses a tampered one", as
   await expect(dialog.getByText("Eklenti Mağazası")).toBeVisible();
 
   await dialog.getByRole("button", { name: /Yerleşik mağazayı aç/ }).click();
-  await expect(dialog.getByText("BabelOS Örnek Mağazası")).toBeVisible();
+  await expect(dialog.getByText("BabelOS Örnek Mağazası", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Temiz Oku").first()).toBeVisible();
-  await expect(dialog.getByText("3 kayıt", { exact: false })).toBeVisible();
+  await expect(dialog.getByText(/3 kayıt · kaynak: yerleşik/)).toBeVisible();
 
   // Install one entry with the store's one-click button.
   await dialog.getByRole("button", { name: "Kur", exact: true }).first().click();
