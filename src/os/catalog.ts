@@ -66,7 +66,8 @@ export function validateCatalog(value: unknown): CatalogResult {
     if (seen.has(id)) return fail("entries", `Yinelenen kayıt kimliği: ${id}`);
     seen.add(id);
     const manifest = validateExtension(entry.manifest);
-    if (!manifest.ok || !manifest.extension) return fail("entries", `${id}: ${manifest.error?.message ?? "eklenti geçersiz."}`);
+    // Never echo entry-supplied names into errors: a rejected catalog must not surface its content.
+    if (!manifest.ok || !manifest.extension) return fail("entries", `${index + 1}. kayıt geçersiz: ${manifest.error?.code ?? "fields"} (${manifest.error?.message ?? "eklenti doğrulanamadı"})`);
     const tags = Array.isArray(entry.tags)
       ? entry.tags.filter((tag): tag is string => typeof tag === "string").map((tag) => tag.slice(0, 24)).slice(0, 6)
       : [];
