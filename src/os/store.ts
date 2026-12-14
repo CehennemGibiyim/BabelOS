@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { APPS, appMeta } from "./appmeta";
 import { useCustom } from "./custom";
+import { appPolicyReason } from "./extensionPolicy";
+import { useTrust } from "./trust";
 
 const customApps = () => {
   try {
@@ -164,6 +166,22 @@ export const useOS = create<OSState>((set, get) => ({
     if (appId.startsWith("custom:")) {
       const c = customApps().find((a) => a.id === appId.replace("custom:", ""));
       if (c) meta = { ...meta, name: c.name, icon: c.icon };
+      // Revoking a publisher key must also stop the apps it signed, not only future installs.
+      if (c) {
+        const reason = appPolicyReason(c, new Set(useTrust.getState().revoked.map((entry) => entry.keyId)));
+        if (reason) {
+          get().notify(
+            `${c.name} açılamadı`,
+            reason === "key-revoked"
+              ? "Bu uygulamayı imzalayan yayıncı anahtarı iptal edildi. Kaldırıp yeniden kurabilirsin."
+              : "İmzalı olarak kurulmuş ama anahtar parmak izi kayıtlı değil. Kaldırıp yeniden kur.",
+            "📦",
+            "err",
+          );
+          get().addLog("err", `açılış engellendi (imza politikası): ${c.name}`);
+          return "";
+        }
+      }
     }
     const state = get();
     const existing = state.windows.find((w) => w.appId === appId && !props);

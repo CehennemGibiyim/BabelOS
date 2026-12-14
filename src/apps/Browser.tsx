@@ -2,6 +2,8 @@ import { createElement, useEffect, useRef, useState } from "react";
 import type { WebviewTag, DidNavigateEvent, DidNavigateInPageEvent, DidFailLoadEvent } from "electron";
 import { parseWebAddress, youtubeVideoEmbed } from "../os/webAddress";
 import { useExtensions } from "../os/extensions";
+import { useTrust } from "../os/trust";
+import { activeRuleExtensions } from "../os/extensionPolicy";
 import { rulesForAddress } from "../os/extensionPackage";
 import { Btn } from "../ui/kit";
 
@@ -31,8 +33,12 @@ export function Browser() {
   const native = (window as Window & { babelNative?: { webview?: boolean } }).babelNative?.webview === true;
   const activeRead = useRef<AbortController | null>(null);
   const extensions = useExtensions((s) => s.extensions);
+  const revokedKeys = useTrust((s) => s.revoked);
   // Rule extensions are the part that works in the web demo: inject their CSS into the embedded page document.
-  const pageRules = currentUrl === url ? rulesForAddress(extensions.filter((e) => e.enabled !== false), url) : [];
+  // Revoking a publisher key must also stop extensions that were installed before the revocation.
+  const revokedKeyIds = new Set(revokedKeys.map((entry) => entry.keyId));
+  const runnableExtensions = activeRuleExtensions(extensions, revokedKeyIds);
+  const pageRules = currentUrl === url ? rulesForAddress(runnableExtensions, url) : [];
   const injectedCss = pageRules.flatMap(({ rule }) => [
     ...(rule.hide ?? []).length ? [`${rule.hide!.join(", ")} { display: none !important; }`] : [],
     ...(rule.css ? [rule.css] : []),

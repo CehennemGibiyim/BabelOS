@@ -10,6 +10,7 @@ import { useOS } from "./store";
 import { getNode, writeFile } from "./fs";
 import { parseJsonObject, signDocument, type PublisherIdentity, type SignatureBlock, type Verification } from "./signing";
 import { verifyWithTrust } from "./trust";
+import { signerKeyIdFrom } from "./extensionPolicy";
 import {
   createPackage,
   installedId,
@@ -80,6 +81,7 @@ export function installPackage(app: AppPackage, verification?: Verification): { 
     Date.now(),
     verification && (verification.status === "valid" || verification.status === "trusted") ? verification.status : undefined,
     verification?.signer,
+    signerKeyIdFrom(verification ?? { status: "unsigned" }),
   ));
   os.addLog("ok", `kuruldu: ${app.name} → ${diskPath}${app.shortcut ? " (masaüstü kısayolu)" : ""}`);
   notify(

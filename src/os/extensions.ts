@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { useOS } from "./store";
 import { parseJsonObject, signDocument, type PublisherIdentity, type Verification } from "./signing";
 import { verifyWithTrust } from "./trust";
+import { scriptConsentText, signerKeyIdFrom } from "./extensionPolicy";
 import {
   extensionFileName,
   parseExtension,
@@ -25,6 +26,8 @@ export interface InstalledExtension extends ExtensionManifest {
   /** Kurulumda imza doğrulamasının sonucu. */
   signatureState?: ExtensionSignatureState;
   signer?: string;
+  /** İmzalayan anahtarın parmak izi: iptal sonradan da uygulanabilsin diye saklanır. */
+  signerKeyId?: string;
 }
 
 const KEY = "babelos.extensions.v1";
@@ -117,7 +120,7 @@ export async function installExtension(
     installedAt: Date.now(),
     enabled: true,
     ...(verification && (verification.status === "valid" || verification.status === "trusted")
-      ? { signatureState: verification.status, signer: verification.signer }
+      ? { signatureState: verification.status, signer: verification.signer, ...(signerKeyIdFrom(verification) ? { signerKeyId: signerKeyIdFrom(verification) } : {}) }
       : {}),
   };
   if (manifest.kind === "script") {
@@ -243,8 +246,7 @@ export function pickExtensionFile(onDone?: (installed: boolean) => void): void {
       }
       // Script extensions require an explicit confirmation dialog at this point.
       if (parsed.extension.kind === "script") {
-        const note = parsed.extension.permissionNote ?? "Bu eklenti sayfalara kod enjekte eder.";
-        if (!window.confirm(`${parsed.extension.name}\n\n${note}\n\nBu eklentiyi kurmak istiyor musun?`)) {
+        if (!window.confirm(scriptConsentText(parsed.extension.name, parsed.extension.permissionNote))) {
           onDone?.(false);
           return;
         }

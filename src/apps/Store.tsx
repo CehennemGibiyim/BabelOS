@@ -21,6 +21,7 @@ import {
   type CatalogEntry,
 } from "../os/catalog";
 import { createExtensionManifest } from "../os/extensionPackage";
+import { scriptConsentText } from "../os/extensionPolicy";
 import type { Verification } from "../os/signing";
 import { useT } from "../os/i18n";
 import { Btn, Panel } from "../ui/kit";
@@ -223,6 +224,15 @@ export function Store({ win }: { win: WindowState }) {
   };
 
   const install = async (entry: CatalogEntry) => {
+    // A script extension from a catalog is still a script extension: show the same
+    // explicit consent text as the manual .bext picker before anything is loaded.
+    if (entry.manifest.kind === "script") {
+      const note = entry.manifest.permissionNote ?? "Bu eklenti sayfalara kod enjekte eder.";
+      if (!window.confirm(scriptConsentText(entry.manifest.name, note))) {
+        notify("Kurulum iptal edildi", "Betik eklentisi için izin verilmedi.", "🧩", "warn");
+        return;
+      }
+    }
     setBusyId(entry.id);
     try {
       // Route through the same verifier as a manually picked file.
@@ -348,6 +358,7 @@ export function Store({ win }: { win: WindowState }) {
 
         <div className="px-1 text-[10.5px] leading-relaxed text-white/30">
           Mağaza çevrimiçi bir sunucu değildir: katalog dosyasını sen sağlarsın. Katalog imzasızsa kayıtlar yine kendi imzalarıyla değerlendirilir.
+          Bir yayıncı anahtarı iptal edilirse, o anahtarla imzalanmış kurulu eklentiler de çalışmayı durdurur.
           {win.props?.seed ? ` Son eylem: ${String(win.props.seed)}` : ""}
         </div>
       </div>

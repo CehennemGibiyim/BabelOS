@@ -164,6 +164,7 @@ export function toCustomApp(
   now = Date.now(),
   signature?: CustomApp["signature"],
   signer?: string,
+  signerKeyId?: string,
 ): CustomApp {
   return {
     id,
@@ -177,6 +178,7 @@ export function toCustomApp(
     source: "package",
     ...(signature ? { signature } : {}),
     ...(signer ? { signer } : {}),
+    ...(signature && signerKeyId ? { signerKeyId } : {}),
   };
 }
 

@@ -15,6 +15,8 @@ export interface CustomApp {
   /** Paket imzasının kurulumdaki doğrulama durumu. */
   signature?: "unsigned" | "valid" | "trusted";
   signer?: string;
+  /** Paketi imzalayan anahtarın parmak izi: iptal sonradan da uygulanabilsin diye saklanır. */
+  signerKeyId?: string;
 }
 
 interface CustomState {
