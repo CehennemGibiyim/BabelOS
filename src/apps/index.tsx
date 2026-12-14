@@ -1,4 +1,6 @@
 import { useCustom } from "../os/custom";
+import { tt } from "../os/i18n";
+import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Assistant } from "./Assistant";
 import { Browser } from "./Browser";
@@ -19,6 +21,7 @@ import { Writer } from "./Writer";
 
 /** Pencere kimliğine göre içerik çizer. `custom:` ön eki Fabrika uygulamalarıdır. */
 export function renderApp(win: WindowState) {
+  const t = (key: string, vars?: Record<string, string | number>) => tt(useOS.getState().settings.locale, key, vars);
   if (win.appId.startsWith("custom:")) {
     const id = win.appId.replace("custom:", "");
     const app = useCustom.getState().apps.find((a) => a.id === id);
@@ -27,9 +30,7 @@ export function renderApp(win: WindowState) {
         <div className="grid h-full place-items-center text-center text-[13px] text-white/45">
           <div>
             <div className="mb-2 text-3xl opacity-40">⚗</div>
-            Bu uygulama kaldırılmış görünüyor.
-            <br />
-            <b className="text-white/70">Uygulama Fabrikası</b>'ndan yeniden üretebilirsin.
+            {t("app.gone")}
           </div>
         </div>
       );
@@ -78,6 +79,6 @@ export function renderApp(win: WindowState) {
     case "docs":
       return <Docs win={win} />;
     default:
-      return <div className="grid h-full place-items-center text-white/40">bilinmeyen uygulama: {win.appId}</div>;
+      return <div className="grid h-full place-items-center text-white/40">{t("app.unknown", { id: win.appId })}</div>;
   }
 }

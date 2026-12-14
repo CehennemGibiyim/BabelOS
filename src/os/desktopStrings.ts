@@ -1,7 +1,7 @@
 // Each column is one of the offline shell language packs.
 const desktopLocales = ["tr", "en", "de", "fr", "es", "ru", "ar", "zh", "ja", "pt", "it"] as const;
 
-const rows = {
+export const ROWS = {
   "menu.apps": ["Uygulamalar", "Applications", "Programme", "Applications", "Aplicaciones", "Приложения", "التطبيقات", "应用", "アプリ", "Aplicativos", "Applicazioni"],
   "menu.view": ["Görünüm", "View", "Ansicht", "Affichage", "Vista", "Вид", "عرض", "视图", "表示", "Visualização", "Vista"],
   "menu.system": ["Sistem", "System", "System", "Système", "Sistema", "Система", "النظام", "系统", "システム", "Sistema", "Sistema"],
@@ -48,5 +48,5 @@ const rows = {
 
 export function desktopStrings(locale: string) {
   const idx = desktopLocales.findIndex(code => code === locale);
-  return Object.fromEntries(Object.entries(rows).map(([key, values]) => [key, values[idx] || values[1]]));
+  return Object.fromEntries(Object.entries(ROWS).map(([key, values]) => [key, values[idx] || values[1]]));
 }

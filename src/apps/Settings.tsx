@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { chatOnce, getPuter, listOllamaModels, ollamaAlive, providerLabel } from "../os/ai";
 import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
-import { CURATED, isLearned, LOCALES } from "../os/i18n";
+import { CURATED, isLearned, LOCALES, useT } from "../os/i18n";
 import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "../os/fs";
 import { useOS } from "../os/store";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
@@ -24,6 +24,7 @@ import {
 type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "hakkinda";
 
 export function Settings({ win }: { win: WindowState }) {
+  const t = useT();
   const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
   const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
   const [test, setTest] = useState<string>("");
@@ -53,7 +54,7 @@ export function Settings({ win }: { win: WindowState }) {
       if (!file) return;
       void file.text().then(async (text) => {
         const result = await importTrustedKey(text);
-        notify(result.ok ? "Yayıncı eklendi" : "Anahtar eklenemedi", result.message, result.ok ? "ok" : "err");
+        notify(result.ok ? t("set.sign.added.t") : t("set.sign.addFail"), result.message, result.ok ? "ok" : "err");
       });
     });
     input.click();
@@ -91,11 +92,11 @@ export function Settings({ win }: { win: WindowState }) {
       const result = await listOllamaModels(settings.ai);
       if (id !== modelRequest.current) return;
       setModels(result);
-      setModelsStatus(result.length ? `${result.length} model listelendi.` : "Sunucuda listelenen model yok.");
+      setModelsStatus(result.length ? t("set.models.count", { count: result.length }) : t("set.models.none"));
     } catch {
       if (id !== modelRequest.current) return;
       setModels([]);
-      setModelsStatus("Model listesi alınamadı. Adresi, sunucuyu ve tarayıcı bağlantı izinlerini kontrol edin.");
+      setModelsStatus(t("set.models.err"));
     } finally {
       if (id === modelRequest.current) setModelsBusy(false);
     }
@@ -112,7 +113,7 @@ export function Settings({ win }: { win: WindowState }) {
     setTest("");
     const res = await chatOnce(settings.ai, [{ role: "user", content: "Tek cümle: BabelOS çalışıyor mu? Türkçe yanıtla." }]);
     setTest(`${res.error ? "⚠ " + res.error + "\n" : "✓ "}${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms\n\n${res.text}`);
-    notify("Zeka bağlantısı", res.error || `${providerLabel(res.provider)} yanıt verdi`, "🜁", res.error ? "warn" : "ok");
+    notify(t("set.ai.test.t"), res.error || t("set.ai.test.b", { provider: providerLabel(res.provider) }), "🜁", res.error ? "warn" : "ok");
     setTesting(false);
   };
 
@@ -123,12 +124,12 @@ export function Settings({ win }: { win: WindowState }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "ai", label: "yapay zeka" },
-            { value: "uygulamalar", label: "uygulamalar" },
-            { value: "gorunum", label: "görünüm" },
-            { value: "kullanici", label: "kullanıcı" },
-            { value: "depo", label: "depolama" },
-            { value: "hakkinda", label: "hakkında" },
+            { value: "ai", label: t("set.tab.ai") },
+            { value: "uygulamalar", label: t("set.tab.apps") },
+            { value: "gorunum", label: t("set.tab.view") },
+            { value: "kullanici", label: t("set.tab.user") },
+            { value: "depo", label: t("set.tab.storage") },
+            { value: "hakkinda", label: t("set.tab.about") },
           ] as { value: Tab; label: string }[]}
         />
       </div>
@@ -136,14 +137,14 @@ export function Settings({ win }: { win: WindowState }) {
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {tab === "ai" && (
           <>
-            <Panel title="Sağlayıcı seçimi">
+            <Panel title={t("set.ai.panel")}>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
-                  { id: "auto", title: "Otomatik (yerel)", desc: "Önce Ollama denenir. Bağlantı yoksa tarayıcıdaki Nucleus kullanılır." },
-                  { id: "ollama", title: "Ollama (sunucu)", desc: "Yerel sunucu ve uygun yerel modelle çevrimdışı çalışabilir; uzak sunucu veya bulut modeli de seçilebilir." },
-                  { id: "local", title: "Nucleus (çevrimdışı)", desc: "Gömülü deterministik motor. Ağ hiç yoksa bile sistem çalışmaya devam eder." },
-                  { id: "puter", title: "Puter Cloud", desc: "İsteğe bağlı. Kullanım Puter hesabına ücret olarak yansıyabilir." },
-                  { id: "openai", title: "Uyumlu uç nokta", desc: "İsteğe bağlı. Kota ve ücretler seçilen sağlayıcıya göre değişir." },
+                  { id: "auto", title: t("set.prov.auto.t"), desc: t("set.prov.auto.d") },
+                  { id: "ollama", title: t("set.prov.ollama.t"), desc: t("set.prov.ollama.d") },
+                  { id: "local", title: t("set.prov.local.t"), desc: t("set.prov.local.d") },
+                  { id: "puter", title: t("set.prov.puter.t"), desc: t("set.prov.puter.d") },
+                  { id: "openai", title: t("set.prov.openai.t"), desc: t("set.prov.openai.d") },
                 ].map((p) => (
                   <button
                     key={p.id}
@@ -157,54 +158,52 @@ export function Settings({ win }: { win: WindowState }) {
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Btn variant="primary" onClick={() => void runTest()} disabled={testing}>
-                  {testing ? "◌ test ediliyor" : "⚡ Bağlantıyı test et"}
+                  {testing ? t("set.test.busy") : t("set.test")}
                 </Btn>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] ${ollamaOk ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.06] text-white/40"}`}>
-                  Ollama: {ollamaOk ? "erişilebilir" : "kapalı"}
+                  {t("set.ollama", { state: ollamaOk ? t("set.ollama.ok") : t("set.ollama.off") })}
                 </span>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] ${getPuter()?.ai ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
-                  Puter.js: {getPuter()?.ai ? "yüklü" : "isteğe bağlı"}
+                  {t("set.puter", { state: getPuter()?.ai ? t("set.puter.on") : t("set.puter.off") })}
                 </span>
               </div>
               {test && <pre className="mt-3 whitespace-pre-wrap rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3 font-mono text-[11.5px] text-emerald-100/80">{test}</pre>}
             </Panel>
 
-            <Panel title="Model ve uç noktalar">
+            <Panel title={t("set.ai.models.panel")}>
               <div className="grid gap-3 sm:grid-cols-2">
-                {settings.ai.provider === "puter" && <Field label="Puter model kimliği" value={settings.ai.puterModel} onChange={(v) => patchAI({ puterModel: v })} mono />}
+                {settings.ai.provider === "puter" && <Field label={t("set.f.puterModel")} value={settings.ai.puterModel} onChange={(v) => patchAI({ puterModel: v })} mono />}
                 {settings.ai.provider === "ollama" && (
                   <>
-                    <Field label="Ollama adresi" value={settings.ai.ollamaUrl} onChange={(v) => patchAI({ ollamaUrl: v })} mono />
-                    <Field label="Ollama model" value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono />
+                    <Field label={t("set.f.ollamaUrl")} value={settings.ai.ollamaUrl} onChange={(v) => patchAI({ ollamaUrl: v })} mono />
+                    <Field label={t("set.f.ollamaModel")} value={settings.ai.ollamaModel} onChange={(v) => patchAI({ ollamaModel: v })} mono />
                     <div className="sm:col-span-2 space-y-2">
-                      <Btn size="sm" onClick={() => void discoverModels()} disabled={modelsBusy}>{modelsBusy ? "Liste alınıyor…" : "Sunucudaki modelleri listele"}</Btn>
+                      <Btn size="sm" onClick={() => void discoverModels()} disabled={modelsBusy}>{modelsBusy ? t("set.models.busy") : t("set.models.list")}</Btn>
                       <div role="status" className="text-xs text-white/60">{modelsStatus}</div>
-                      {models.length > 0 && <label className="block text-xs text-white/70">Listeden model seç
-                        <select aria-label="Listeden model seç" value={models.includes(settings.ai.ollamaModel) ? settings.ai.ollamaModel : ""} onChange={e => { if (e.target.value) patchAI({ ollamaModel: e.target.value }); }} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-white">
-                          <option value="">Model seçin</option>
+                      {models.length > 0 && <label className="block text-xs text-white/70">{t("set.models.pick")}
+                        <select aria-label={t("set.models.pick")} value={models.includes(settings.ai.ollamaModel) ? settings.ai.ollamaModel : ""} onChange={e => { if (e.target.value) patchAI({ ollamaModel: e.target.value }); }} className="mt-1 block w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-white">
+                          <option value="">{t("set.models.choose")}</option>
                           {models.map(model => <option key={model} value={model}>{model}</option>)}
                         </select>
                       </label>}
-                      <p className="text-xs text-white/50">Listeleme yalnızca seçili sunucuya sorar; model indirmez veya çalıştırılacağını doğrulamaz. Sunucu uzakta olabilir ve listedeki bazı modeller bulut kullanabilir; model ve sunucuyu kontrol edin.</p>
+                      <p className="text-xs text-white/50">{t("set.models.hint")}</p>
                     </div>
                   </>
                 )}
                 {settings.ai.provider === "openai" && (
                   <>
-                    <Field label="Uç nokta (/chat/completions)" value={settings.ai.baseUrl} onChange={(v) => patchAI({ baseUrl: v })} mono placeholder="https://api.groq.com/openai/v1" />
-                    <Field label="Model" value={settings.ai.openaiModel} onChange={(v) => patchAI({ openaiModel: v })} mono placeholder="model-kimliği" />
-                    <Field label="Anahtar (isteğe bağlı)" value={settings.ai.apiKey} onChange={(v) => patchAI({ apiKey: v })} type="password" mono />
+                    <Field label={t("set.f.endpoint")} value={settings.ai.baseUrl} onChange={(v) => patchAI({ baseUrl: v })} mono placeholder="https://api.groq.com/openai/v1" />
+                    <Field label={t("set.f.model")} value={settings.ai.openaiModel} onChange={(v) => patchAI({ openaiModel: v })} mono placeholder={t("set.f.modelId.ph")} />
+                    <Field label={t("set.f.key")} value={settings.ai.apiKey} onChange={(v) => patchAI({ apiKey: v })} type="password" mono />
                   </>
                 )}
-                <Field label="Sıcaklık" value={String(settings.ai.temperature)} onChange={(v) => patchAI({ temperature: Number(v) || 0.7 })} />
+                <Field label={t("set.f.temp")} value={String(settings.ai.temperature)} onChange={(v) => patchAI({ temperature: Number(v) || 0.7 })} />
                 <label className="flex items-center gap-2 self-end rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[12.5px] text-white/70">
                   <input type="checkbox" checked={settings.ai.tts} onChange={(e) => patchAI({ tts: e.target.checked })} />
-                  Yanıtları seslendir (tarayıcı TTS · ücretsiz)
+                  {t("set.tts")}
                 </label>
               </div>
-              <p className="mt-3 text-[11.5px] leading-relaxed text-white/35">
-                Yerel seçenekler bulut hesabı gerektirmez. Bulut istekleri seçilen sağlayıcıya gönderilir; kota, ücret ve CORS kuralları değişebilir. API anahtarı yalnızca bu sekmenin belleğinde tutulur ve yenilemede silinir.
-              </p>
+              <p className="mt-3 text-[11.5px] leading-relaxed text-white/35">{t("set.ai.footer")}</p>
             </Panel>
           </>
         )}
@@ -213,7 +212,7 @@ export function Settings({ win }: { win: WindowState }) {
           <div className="grid items-start gap-7 p-1 md:grid-cols-[1.3fr_1fr]">
             <Appearance />
             <label className="block">
-              <span className="mb-3 block text-[15px] font-semibold">Arayüz dili</span>
+              <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>
               <select
                 value={settings.locale}
                 onChange={(e) => patchSettings({ locale: e.target.value })}
@@ -221,39 +220,37 @@ export function Settings({ win }: { win: WindowState }) {
               >
                 {LOCALES.map((l) => (
                   <option key={l.code} value={l.code}>
-                    {l.name} ({l.code}) {CURATED.includes(l.code) ? "· yerleşik" : isLearned(l.code) ? "· AI ile öğrenildi" : ""}
+                    {l.name} ({l.code}) {CURATED.includes(l.code) ? `· ${t("l.curated")}` : isLearned(l.code) ? `· ${t("l.learned")}` : ""}
                   </option>
                 ))}
               </select>
-              <span className="mt-2.5 block text-xs leading-relaxed text-white/60">
-                Dil paketini yapay zeka ile çevirmek için üst çubuktaki dil menüsünü kullanabilirsin.
-              </span>
+              <span className="mt-2.5 block text-xs leading-relaxed text-white/60">{t("set.lang.hint")}</span>
             </label>
           </div>
         )}
 
         {tab === "kullanici" && (
-          <Panel title="Kullanıcı">
-            <Field label="Kullanıcı adı" value={settings.user} onChange={(v) => patchSettings({ user: v })} />
-            <div className="mt-3 text-[12px] text-white/45">Kabuk istemi, dosya yolları ve karşılama ekranında kullanılır.</div>
+          <Panel title={t("set.user.panel")}>
+            <Field label={t("set.user.name")} value={settings.user} onChange={(v) => patchSettings({ user: v })} />
+            <div className="mt-3 text-[12px] text-white/45">{t("set.user.hint")}</div>
           </Panel>
         )}
 
         {tab === "depo" && (
           <>
-            <Panel title="Sanal disk (babel-vfs)">
+            <Panel title={t("set.disk.panel")}>
               <div className="space-y-1.5 text-[12.5px] text-white/60">
-                {diskStatus !== "ready" && <div role="note">Gösterilen disk geçicidir ve kayıtlı verileriniz değildir. Normal yedekleme ve sıfırlama kapalıdır.</div>}
-                <div>{usage.files ?? 0} dosya · {usage.dirs ?? 0} klasör · {formatBytes(usage.bytes ?? 0)}</div>
-                <div>Kaydedilmiş JSON: {storedSize.toLocaleString()} karakter</div>
-                <div>Yedek yalnızca sanal dosyaları içerir; ayarlar ve kurulu fabrika uygulamaları ayrı saklanır. Geri yükleme üst sınırı 32 MiB; tarayıcı kotası daha düşük olabilir.</div>
+                {diskStatus !== "ready" && <div role="note">{t("set.disk.temporary")}</div>}
+                <div>{t("set.disk.usage", { files: usage.files ?? 0, dirs: usage.dirs ?? 0, bytes: formatBytes(usage.bytes ?? 0) })}</div>
+                <div>{t("set.disk.json", { chars: storedSize.toLocaleString() })}</div>
+                <div>{t("set.disk.backupInfo")}</div>
               </div>
               <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs leading-relaxed text-white/70">
-                <div role="status">Depolama kalıcılığı: {{ loading: "kontrol ediliyor", persistent: "kalıcı depolama verildi", "best-effort": "tarayıcı depolamayı gerektiğinde silebilir", unsupported: "bu tarayıcıda desteklenmiyor", error: "durum okunamadı" }[persistence]}</div>
-                <div>{estimate ? `Tarayıcı tahmini: ${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)} (bu kaynağın toplamı)` : "Tarayıcı kota tahmini kullanılamıyor."}</div>
-                <p className="mt-1">Tahmin localStorage kotası değildir; tarayıcıya göre bazı verileri içermeyebilir. Kalıcı izin verilse bile kullanıcı verileri silebilir: düzenli olarak dışarıya yedekleyin.</p>
+                <div role="status">{t("set.persist", { state: { loading: t("set.persist.checking"), persistent: t("set.persist.granted"), "best-effort": t("set.persist.besteffort"), unsupported: t("set.persist.unsupported"), error: t("set.persist.error") }[persistence] })}</div>
+                <div>{estimate ? t("set.disk.estimate", { usage: formatBytes(estimate.usage), quota: formatBytes(estimate.quota) }) : t("set.disk.estimateNone")}</div>
+                <p className="mt-1">{t("set.disk.estimateNote")}</p>
                 <Btn size="sm" onClick={() => void requestStorage()} disabled={persistence === "loading" || persistence === "persistent" || requestingStorage}>
-                  {requestingStorage ? "İzin isteniyor…" : "Kalıcı depolama iste"}
+                  {requestingStorage ? t("set.disk.askBusy") : t("set.disk.ask")}
                 </Btn>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -262,7 +259,7 @@ export function Settings({ win }: { win: WindowState }) {
                   onClick={() => {
                     const dump = JSON.stringify(fs, null, 2);
                     const blob = new Blob([dump], { type: "application/json" });
-                    if (blob.size > MAX_DISK_BACKUP_BYTES) notify("Yedek boyut sınırını aşıyor", "Bu dosya indirilebilir ama uygulamanın 32 MiB geri yükleme sınırını aşar. Dosyaları azaltıp yeniden yedekleyin.", "⚠", "warn");
+                    if (blob.size > MAX_DISK_BACKUP_BYTES) notify(t("set.disk.big.t"), t("set.disk.big.b"), "⚠", "warn");
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(blob);
                     a.download = "babel-disk.json";
@@ -270,22 +267,22 @@ export function Settings({ win }: { win: WindowState }) {
                     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
                   }}
                 >
-                  ⤓ Diski yedekle
+                  {t("set.disk.backup")}
                 </Btn>
                 <label className="inline-flex cursor-pointer items-center rounded-xl border border-white/10 bg-white/[0.07] px-3 py-2 text-xs text-white/80 hover:bg-white/10">
-                  ⤒ Yedeği geri yükle
-                  <input type="file" accept=".json,application/json" className="sr-only" aria-label="Yedeği geri yükle" onChange={async e => {
+                  {t("set.disk.restore")}
+                  <input type="file" accept=".json,application/json" className="sr-only" aria-label={t("set.disk.restore")} onChange={async e => {
                     const input = e.currentTarget;
                     const file = input.files?.[0];
                     input.value = "";
                     if (!file) return;
                     try {
-                      if (file.size > MAX_DISK_BACKUP_BYTES) throw new Error("Yedek 32 MiB sınırını aşıyor.");
+                      if (file.size > MAX_DISK_BACKUP_BYTES) throw new Error(t("set.disk.tooBig"));
                       const root = parseDiskBackup(await file.text());
-                      if (!confirm("Mevcut sanal disk yedekle değiştirilecek. Önce mevcut diski yedeklediniz mi?")) return;
-                      if (setFs(root)) notify("Yedek geri yüklendi", "Sanal disk değiştirildi.", "💾", "ok");
+                      if (!confirm(t("set.disk.restoreConfirm"))) return;
+                      if (setFs(root)) notify(t("set.disk.restored.t"), t("set.disk.restored.b"), "💾", "ok");
                     } catch (error) {
-                      notify("Yedek yüklenemedi", error instanceof Error ? error.message : "Geçersiz yedek", "⚠", "err");
+                      notify(t("set.disk.restoreFail.t"), error instanceof Error ? error.message : t("set.disk.restoreFail.b"), "⚠", "err");
                     }
                   }} />
                 </label>
@@ -293,10 +290,10 @@ export function Settings({ win }: { win: WindowState }) {
                   variant="danger"
                   disabled={diskStatus !== "ready"}
                   onClick={() => {
-                    if (confirm("Tüm dosyalar ve ayarlar sıfırlanacak. Emin misin?")) hardReset();
+                    if (confirm(t("set.disk.resetConfirm"))) hardReset();
                   }}
                 >
-                  Sistemi sıfırla
+                  {t("set.disk.reset")}
                 </Btn>
               </div>
             </Panel>
@@ -305,14 +302,11 @@ export function Settings({ win }: { win: WindowState }) {
 
         {tab === "uygulamalar" && (
           <>
-            <Panel title="Uygulama kur (.bapp)">
-              <p className="mb-3 text-[12px] leading-snug text-white/50">
-                Windows'taki kurulum dosyası gibi: bir <b className="text-white/75">.bapp</b> paketi indir, aç ve kısayolu masaüstüne düşsün.
-                Paketler yalnızca kendi HTML'ini çalıştırır; harici betik, iframe ve ağ erişimi kabul edilmez.
-              </p>
+            <Panel title={t("set.app.panel")}>
+              <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.app.intro")}</p>
               <div className="flex flex-wrap gap-2">
-                <Btn variant="primary" onClick={() => pickPackageFile()}>⬇ Paket dosyası seç ve kur</Btn>
-                <Btn onClick={() => pickPackageFile()}>📂 .bapp aç</Btn>
+                <Btn variant="primary" onClick={() => pickPackageFile()}>{t("set.app.pick")}</Btn>
+                <Btn onClick={() => pickPackageFile()}>{t("set.app.open")}</Btn>
                 <Btn onClick={() => {
                   const demo = createPackage({
                     id: "ornek-not-defteri",
@@ -324,30 +318,27 @@ export function Settings({ win }: { win: WindowState }) {
                     provider: "BabelOS örnek paketi",
                   });
                   if (demo.ok && demo.app) downloadPackage(demo.app);
-                  else notify("Örnek paket üretilemedi", demo.error?.message ?? "", "err");
-                }}>🧪 Örnek paket indir</Btn>
+                  else notify(t("set.app.demoFail"), demo.error?.message ?? "", "err");
+                }}>{t("set.app.demoDl")}</Btn>
               </div>
             </Panel>
 
-            <Panel title="Yayıncı imzası ve güven">
-              <p className="mb-3 text-[12px] leading-snug text-white/50">
-                Paketleri kendi anahtarınla imzala; başka bir cihazda imza otomatik doğrulanır ve içerik değiştirilmişse kurulum reddedilir.
-                Anahtarın yalnızca bu tarayıcıda tutulur; dışa aktarılan <b className="text-white/75">.bkey</b> dosyası sadece açık anahtardır.
-              </p>
+            <Panel title={t("set.sign.panel")}>
+              <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.sign.intro")}</p>
               {!identity ? (
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className="text-[11px] text-white/55">Yayıncı adı
-                    <input aria-label="Yayıncı adı" value={publisherName} onChange={(e) => setPublisherName(e.target.value)} placeholder="ör. Babel Studios"
+                  <label className="text-[11px] text-white/55">{t("set.sign.name")}
+                    <input aria-label={t("set.sign.name")} value={publisherName} onChange={(e) => setPublisherName(e.target.value)} placeholder="ör. Babel Studios"
                       className="mt-1 block w-48 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[12px] text-white/80" />
                   </label>
                   <Btn variant="primary" disabled={signingBusy || !publisherName.trim()} onClick={() => {
                     setSigningBusy(true);
                     void useTrust.getState().createIdentity(publisherName).then((id) => {
-                      notify("Yayıncı kimliği oluşturuldu", `${id.name} · ${id.keyId.slice(0, 16)}…`, "🔏", "ok");
+                      notify(t("set.sign.created.t"), `${id.name} · ${id.keyId.slice(0, 16)}…`, "🔏", "ok");
                       setPublisherName("");
-                    }).catch((e: unknown) => notify("Anahtar oluşturulamadı", e instanceof Error ? e.message : "WebCrypto hatası", "err"))
+                    }).catch((e: unknown) => notify(t("set.sign.createFail.t"), e instanceof Error ? e.message : t("set.sign.createFail.b"), "err"))
                       .finally(() => setSigningBusy(false));
-                  }}>{signingBusy ? "Oluşturuluyor…" : "🔏 Anahtar oluştur"}</Btn>
+                  }}>{signingBusy ? t("set.sign.creating") : t("set.sign.create")}</Btn>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-2.5">
@@ -356,44 +347,40 @@ export function Settings({ win }: { win: WindowState }) {
                     <div className="text-[12.5px] font-semibold text-emerald-100">{identity.name}</div>
                     <div className="truncate font-mono text-[10.5px] text-emerald-200/60">{identity.keyId}</div>
                   </div>
-                  <Btn size="sm" onClick={() => { downloadPublisherKey(identity); notify("Yayıncı anahtarı indirildi", "Bu .bkey dosyasını güvendiğin cihazlara aktar.", "🔏", "ok"); }}>Açık anahtarı indir (.bkey)</Btn>
-                  <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().forgetIdentity()}>Unut</Btn>
+                  <Btn size="sm" onClick={() => { downloadPublisherKey(identity); notify(t("set.sign.keyDl.t"), t("set.sign.keyDl.b"), "🔏", "ok"); }}>{t("set.sign.downloadPub")}</Btn>
+                  <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().forgetIdentity()}>{t("set.sign.forget")}</Btn>
                 </div>
               )}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Btn size="sm" onClick={importKey}>➕ Güvenilen yayıncı ekle (.bkey)</Btn>
-                <span className="text-[11px] text-white/35">{trusted.length} güvenilen anahtar</span>
+                <Btn size="sm" onClick={importKey}>{t("set.sign.addTrusted")}</Btn>
+                <span className="text-[11px] text-white/35">{t("set.sign.trustedCount", { count: trusted.length })}</span>
               </div>
               {trusted.length > 0 && (
                 <ul className="mt-2 space-y-1">
                   {trusted.map((key) => (
                     <li key={key.keyId} className="flex items-center gap-2 rounded-lg bg-black/20 px-2 py-1 text-[11px] text-white/60">
                       <span className="flex-1 truncate">{key.name} <span className="font-mono text-white/30">{key.keyId.slice(0, 16)}…</span></span>
-                      <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().revoke(key.keyId)}>Güveni kaldır</Btn>
+                      <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().revoke(key.keyId)}>{t("set.sign.untrust")}</Btn>
                       <Btn size="sm" variant="danger" onClick={() => {
-                        if (!confirm(`${key.name} anahtarı İPTAL edilsin mi?\n\nBu anahtarın imzaladığı tüm paketler artık kurulamaz.`)) return;
+                        if (!confirm(t("set.sign.revokeConfirm", { name: key.name }))) return;
                         const result = useTrust.getState().revokeKey(key);
-                        notify(result.ok ? "Anahtar iptal edildi" : "İptal edilemedi", result.message, result.ok ? "warn" : "err");
-                      }}>İptal et</Btn>
+                        notify(result.ok ? t("set.sign.revoked.t") : t("set.sign.revokeFail"), result.message, result.ok ? "warn" : "err");
+                      }}>{t("set.sign.revoke")}</Btn>
                     </li>
                   ))}
                 </ul>
               )}
             </Panel>
 
-            <Panel title={`İptal edilen anahtarlar · ${revoked.length}`}>
-              <p className="mb-2 text-[12px] leading-snug text-white/50">
-                İptal edilen bir anahtarın imzası teknik olarak geçerli olsa bile <b className="text-white/75">kurulum reddedilir</b>.
-                O anahtarla imzalanmış <b className="text-white/75">kurulu eklentiler çalışmayı durdurur</b>, kurulu uygulamalar açılmaz.
-                Kendi anahtarını iptal edip imzalı bir <b className="text-white/75">.brev</b> listesi indirebilir, başka cihazlara aktarabilirsin.
-              </p>
-              {!revoked.length && <div className="text-[11.5px] text-white/35">İptal edilmiş anahtar yok.</div>}
+            <Panel title={t("set.revoke.panel", { count: revoked.length })}>
+              <p className="mb-2 text-[12px] leading-snug text-white/50">{t("set.revoke.intro")}</p>
+              {!revoked.length && <div className="text-[11.5px] text-white/35">{t("set.revoke.none")}</div>}
               <ul className="space-y-1">
                 {revoked.map((entry) => (
                   <li key={entry.keyId} className="flex flex-wrap items-center gap-2 rounded-lg border border-red-400/25 bg-red-500/10 px-2 py-1 text-[11px] text-red-100">
                     <span className="flex-1 truncate">{entry.name} <span className="font-mono text-red-200/50">{entry.keyId.slice(0, 16)}…</span></span>
-                    <span className="text-red-200/50">{entry.source === "imported" ? "içe aktarıldı" : "yerel"}</span>
-                    <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().unrevoke(entry.keyId)}>İptali geri al</Btn>
+                    <span className="text-red-200/50">{entry.source === "imported" ? t("set.revoke.imported") : t("set.revoke.local")}</span>
+                    <Btn size="sm" variant="ghost" onClick={() => useTrust.getState().unrevoke(entry.keyId)}>{t("set.revoke.undo")}</Btn>
                   </li>
                 ))}
               </ul>
@@ -402,9 +389,9 @@ export function Settings({ win }: { win: WindowState }) {
                   <Btn size="sm" onClick={() => {
                     const keys = revoked.map((entry) => ({ keyId: entry.keyId, name: entry.name }));
                     void signRevocationFile(createRevocationFile(identity, keys), identity)
-                      .then((file) => { downloadRevocationFile(file); notify("İptal listesi indirildi", `${file.keys.length} anahtar · imzalı .brev`, "🚫", "ok"); })
-                      .catch(() => notify("İptal listesi oluşturulamadı", "Anahtar imzalanamadı.", "err"));
-                  }}>🚫 İmzalı iptal listesi indir (.brev)</Btn>
+                      .then((file) => { downloadRevocationFile(file); notify(t("set.revoke.dl.t"), t("set.revoke.dl.b", { count: file.keys.length }), "🚫", "ok"); })
+                      .catch(() => notify(t("set.revoke.dlFail.t"), t("set.revoke.dlFail.b"), "err"));
+                  }}>{t("set.revoke.download")}</Btn>
                 )}
                 <Btn size="sm" onClick={() => {
                   const input = document.createElement("input");
@@ -414,26 +401,26 @@ export function Settings({ win }: { win: WindowState }) {
                     const file = input.files?.[0];
                     if (!file) return;
                     void file.text().then(async (text) => {
-                      if (!confirm("İçe aktarılan iptal listesi bu cihazda anahtarları iptal edecek. Devam edilsin mi?")) return;
+                      if (!confirm(t("set.revoke.importConfirm"))) return;
                       const result = await importRevocationFile(text);
-                      notify(result.ok ? "İptal listesi işlendi" : "İptal listesi reddedildi", result.message, result.ok ? (result.added ? "warn" : "ok") : "err");
+                      notify(result.ok ? t("set.revoke.processed.t") : t("set.revoke.rejected.t"), result.message, result.ok ? (result.added ? "warn" : "ok") : "err");
                     });
                   });
                   input.click();
-                }}>➕ İptal listesi içe aktar (.brev)</Btn>
+                }}>{t("set.revoke.importBtn")}</Btn>
                 {identity && !revoked.some((entry) => entry.keyId === identity.keyId) && (
                   <Btn size="sm" variant="danger" onClick={() => {
-                    if (!confirm(`${identity.name} anahtarını iptal edilsin mi?\n\nBu anahtarla imzalanmış paketler artık kurulamaz.`)) return;
+                    if (!confirm(t("set.revoke.selfConfirm", { name: identity.name }))) return;
                     const result = useTrust.getState().revokeKey({ keyId: identity.keyId, name: identity.name });
                     if (result.ok) useTrust.getState().forgetIdentity();
-                    notify(result.ok ? "Kendi anahtarın iptal edildi" : "İptal edilemedi", result.message, result.ok ? "warn" : "err");
-                  }}>🔐 Kendi anahtarımı iptal et</Btn>
+                    notify(result.ok ? t("set.revoke.selfRevoked.t") : t("set.sign.revokeFail"), result.message, result.ok ? "warn" : "err");
+                  }}>{t("set.revoke.self")}</Btn>
                 )}
               </div>
             </Panel>
 
-            <Panel title={`Kurulu uygulamalar · ${customApps.length}`}>
-              {!customApps.length && <div className="text-[12px] text-white/40">Henüz kurulu uygulama yok. Fabrika'dan üret ya da bir .bapp paketi kur.</div>}
+            <Panel title={t("set.apps.panel", { count: customApps.length })}>
+              {!customApps.length && <div className="text-[12px] text-white/40">{t("set.apps.empty")}</div>}
               <div className="space-y-2">
                 {customApps.map((app) => (
                   <div key={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
@@ -441,25 +428,25 @@ export function Settings({ win }: { win: WindowState }) {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
                       <div className="truncate text-[10.5px] text-white/40">
-                        {app.source === "package" ? "paket" : "fabrika"} · {app.provider} · /apps/{app.id}.html
-                        {app.signature === "trusted" ? ` · 🔏 güvenilir imza (${app.signer ?? "?"})` : app.signature === "valid" ? ` · 🔏 imzalı (${app.signer ?? "?"})` : ""}
+                        {app.source === "package" ? t("set.apps.source.package") : t("set.apps.source.factory")} · {app.provider} · /apps/{app.id}.html
+                        {app.signature === "trusted" ? ` · ${t("ext.sig.trusted", { signer: app.signer ?? "?" })}` : app.signature === "valid" ? ` · ${t("ext.sig.valid", { signer: app.signer ?? "?" })}` : ""}
                       </div>
                     </div>
                     <label className="flex items-center gap-1.5 text-[11px] text-white/55">
                       <input type="checkbox" checked={app.shortcut !== false} onChange={(e) => setShortcut(app.id, e.target.checked)} />
-                      masaüstü kısayolu
+                      {t("set.apps.shortcut")}
                     </label>
-                    <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(`custom:${app.id}`)}>Aç</Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(`custom:${app.id}`)}>{t("set.apps.open")}</Btn>
                     {identity && (
-                      <Btn size="sm" title="Bu uygulamayı yayıncı anahtarınla imzalayıp .bapp indir" onClick={() => {
+                      <Btn size="sm" title={t("set.apps.sign.title")} onClick={() => {
                         const pkg = createPackage({ id: app.id, name: app.name, icon: app.icon, html: app.html, desc: app.desc, provider: app.provider });
-                        if (!pkg.ok || !pkg.app) { notify("Paketlenemedi", pkg.error?.message ?? "", "err"); return; }
+                        if (!pkg.ok || !pkg.app) { notify(t("set.apps.packFail"), pkg.error?.message ?? "", "err"); return; }
                         void signAndDownload(pkg.app, identity).then((signed) => {
-                          notify(signed.ok ? "İmzalı paket indirildi" : "İmzalanamadı", signed.ok ? `${app.name} · ${identity.name}` : signed.error?.message ?? "", "🔏", signed.ok ? "ok" : "err");
+                          notify(signed.ok ? t("set.apps.signed.t") : t("ext.signFailed.t"), signed.ok ? `${app.name} · ${identity.name}` : signed.error?.message ?? "", "🔏", signed.ok ? "ok" : "err");
                         });
-                      }}>🔏 .bapp imzala</Btn>
+                      }}>{t("set.apps.sign")}</Btn>
                     )}
-                    <Btn size="sm" variant="danger" onClick={() => { if (confirm(`${app.name} kaldırılsın mı?`)) uninstallPackage(app.id); }}>Kaldır</Btn>
+                    <Btn size="sm" variant="danger" onClick={() => { if (confirm(t("ext.removeConfirm", { name: app.name }))) uninstallPackage(app.id); }}>{t("ext.remove")}</Btn>
                   </div>
                 ))}
               </div>
@@ -470,8 +457,8 @@ export function Settings({ win }: { win: WindowState }) {
         {tab === "hakkinda" && (
           <Panel title="BabelOS 0.9.2 — Nebula">
             <div className="space-y-2 text-[12.5px] text-white/55">
-              <div>Tamamen tarayıcıda çalışan, yapay zeka çekirdekli işletim sistemi deneyimi.</div>
-              <div>{APPS.length} sistem uygulaması · sandbox yürütücü · kalıcı sanal disk · çok sağlayıcılı zeka katmanı.</div>
+              <div>{t("set.about.tagline")}</div>
+              <div>{t("set.about.stats", { count: APPS.length })}</div>
               <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50">
                 babel-kernel 0.9.2-lts
                 <br />

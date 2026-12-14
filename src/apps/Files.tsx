@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
 import { installFromDiskPath } from "../os/packages";
+import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
 
 export function Files({ win }: { win: WindowState }) {
-  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify } = useOS();
+  const t = useT();
+  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings } = useOS();
   const [cwd, setCwd] = useState<string>((win.props?.path as string) ?? "/home/babel");
   const listHeading = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function Files({ win }: { win: WindowState }) {
     try {
       const encoded = encodeURIComponent(selNode.content);
       // Untrusted markup stays inside an image in a sandboxed, restrictive frame.
-      svgPreview = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%;background:#080b13}body{display:grid;place-items:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body><img alt="SVG görsel önizlemesi" src="data:image/svg+xml;charset=utf-8,${encoded}"></body></html>`;
+      svgPreview = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>html,body{margin:0;height:100%;background:#080b13}body{display:grid;place-items:center}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body><img alt="${t("files.svgAlt")}" src="data:image/svg+xml;charset=utf-8,${encoded}"></body></html>`;
     } catch { /* Invalid Unicode cannot be encoded as an image URI. */ }
   }
 
@@ -51,8 +53,8 @@ export function Files({ win }: { win: WindowState }) {
     const ext = path.split(".").pop()?.toLowerCase();
     if (ext === "bapp") {
       void installFromDiskPath(path).then(({ result, rejected }) => {
-        if (!result.ok) notify("Paket kurulamadı", result.error?.message ?? "Geçersiz paket.", "err");
-        else if (rejected) notify("Kurulum iptal edildi", rejected, "warn");
+        if (!result.ok) notify(t("files.pkgFail.t"), result.error?.message ?? t("files.pkgFail.b"), "err");
+        else if (rejected) notify(t("store.cancelled.t"), rejected, "warn");
       });
       return;
     }
@@ -78,13 +80,13 @@ export function Files({ win }: { win: WindowState }) {
       <div className="hidden w-52 shrink-0 flex-col gap-1 border-r border-white/[0.07] bg-black/25 p-3 sm:flex">
         <div className="mb-2 text-[10px] uppercase tracking-widest text-white/30">babel-vfs</div>
         {[
-          { label: "Ana dizin", path: "/home/babel" },
-          { label: "Belgeler", path: "/home/babel/Belgeler" },
-          { label: "Projeler", path: "/home/babel/Projeler" },
-          { label: "Görseller", path: "/home/babel/Gorseller" },
-          { label: "Fabrika uygulamaları", path: "/apps" },
-          { label: "Sistem ayarları", path: "/etc" },
-          { label: "Günlükler", path: "/var/log" },
+          { label: t("files.nav.home"), path: "/home/babel" },
+          { label: t("files.nav.docs"), path: "/home/babel/Belgeler" },
+          { label: t("files.nav.projects"), path: "/home/babel/Projeler" },
+          { label: t("files.nav.images"), path: "/home/babel/Gorseller" },
+          { label: t("files.nav.factory"), path: "/apps" },
+          { label: t("files.nav.system"), path: "/etc" },
+          { label: t("files.nav.logs"), path: "/var/log" },
         ].map((s) => (
           <button
             key={s.path}
@@ -95,9 +97,9 @@ export function Files({ win }: { win: WindowState }) {
           </button>
         ))}
         <div className="mt-auto rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[11px] text-white/45">
-          <div className="text-white/70">{usage.files} dosya</div>
-          <div>{usage.dirs} klasör · {formatBytes(usage.bytes)}</div>
-          <div className="mt-1 text-white/25">kalıcı · localStorage</div>
+          <div className="text-white/70">{t("files.count", { count: usage.files })}</div>
+          <div>{t("files.dirs", { dirs: usage.dirs, bytes: formatBytes(usage.bytes) })}</div>
+          <div className="mt-1 text-white/25">{t("files.persistent")}</div>
         </div>
       </div>
 
@@ -105,9 +107,9 @@ export function Files({ win }: { win: WindowState }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-1.5 border-b border-white/[0.07] px-3 py-2">
           <button onClick={() => setCwd(parentOf(cwd))} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
-            ← üst
+            {t("files.up")}
           </button>
-          <button aria-label="Ana dizine git" onClick={() => setCwd("/home/babel")} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
+          <button aria-label={t("files.home")} onClick={() => setCwd("/home/babel")} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
             ∿
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[11.5px] text-white/45">
@@ -122,10 +124,10 @@ export function Files({ win }: { win: WindowState }) {
             ))}
           </div>
           <Btn size="sm" onClick={() => { setCreating("dir"); setName(""); }}>
-            ＋ klasör
+            {t("files.newDir")}
           </Btn>
           <Btn size="sm" onClick={() => { setCreating("file"); setName(""); }}>
-            ＋ dosya
+            {t("files.newFile")}
           </Btn>
         </div>
 
@@ -139,9 +141,9 @@ export function Files({ win }: { win: WindowState }) {
                 if (e.key !== "Enter" || !name.trim()) return;
                 const p = normalize(`${cwd}/${name.trim()}`);
                 const ok = creating === "dir" ? makeDir(p) : writePath(p, "");
-                if (ok) { setCreating(null); notify("Oluşturuldu", p, "🗂", "ok"); }
+                if (ok) { setCreating(null); notify(t("files.created.t"), p, "🗂", "ok"); }
               }}
-              placeholder={creating === "dir" ? "klasör adı" : "dosya adı (ör. not.md)"}
+              placeholder={creating === "dir" ? t("files.dirName.ph") : t("files.fileName.ph")}
               className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-[12.5px]"
             />
             <Btn
@@ -154,7 +156,7 @@ export function Files({ win }: { win: WindowState }) {
                 if (ok) setCreating(null);
               }}
             >
-              oluştur
+              {t("files.create")}
             </Btn>
             <Btn size="sm" onClick={() => setCreating(null)}>
               ✕
@@ -163,10 +165,10 @@ export function Files({ win }: { win: WindowState }) {
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={`Klasör: ${normalize(cwd)}`}>
-            Boşluk ile seç · Enter ile aç
+          <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
+            {t("files.hint")}
           </div>
-          {!items.length && <div className="p-6 text-center text-[12px] text-white/30">Bu klasör boş. ＋ ile oluştur ya da Terminal'den mkdir yaz.</div>}
+          {!items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
           {items.map((n) => {
             const path = normalize(`${cwd}/${n.name}`);
             return (
@@ -178,7 +180,7 @@ export function Files({ win }: { win: WindowState }) {
               >
                 <button
                   type="button"
-                  aria-label={`${n.type === "dir" ? "Klasör" : "Dosya"}: ${n.name}`}
+                  aria-label={`${n.type === "dir" ? t("files.kind.dir") : t("files.kind.file")}: ${n.name}`}
                   aria-pressed={sel === path}
                   onClick={() => setSel(path)}
                   onKeyDown={(event) => {
@@ -189,29 +191,29 @@ export function Files({ win }: { win: WindowState }) {
                   <span aria-hidden="true" className="w-5 shrink-0 text-center">{icon(n as never)}</span>
                   <span className="min-w-0 truncate">{n.name}</span>
                 </button>
-                <span className="shrink-0 text-[11px] text-white/30">{n.type === "dir" ? "<dizin>" : formatBytes((n.content ?? "").length)}</span>
-                <span className="hidden shrink-0 text-[10.5px] text-white/25 sm:block">{new Date(n.modified).toLocaleDateString("tr-TR")}</span>
+                <span className="shrink-0 text-[11px] text-white/30">{n.type === "dir" ? t("files.dirTag") : formatBytes((n.content ?? "").length)}</span>
+                <span className="hidden shrink-0 text-[10.5px] text-white/25 sm:block">{new Date(n.modified).toLocaleDateString(settings.locale)}</span>
                 <div className="file-actions flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-                  <button onClick={(e) => { e.stopPropagation(); openNode(n as never); }} title="Aç" aria-label={`Aç: ${n.name}`} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-violet-500/40">
+                  <button onClick={(e) => { e.stopPropagation(); openNode(n as never); }} title={t("files.open")} aria-label={t("files.openAria", { name: n.name })} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-violet-500/40">
                     ⤢
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      const nn = prompt("Yeni ad", n.name);
+                      const nn = prompt(t("files.newName"), n.name);
                       if (nn && renamePath(path, nn)) setSel(normalize(`${cwd}/${nn}`));
                     }}
-                    title="Yeniden adlandır" aria-label={`Yeniden adlandır: ${n.name}`}
+                    title={t("files.rename")} aria-label={t("files.renameAria", { name: n.name })}
                     className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-amber-500/40"
                   >
                     ✎
                   </button>
                   {n.type === "file" && (
-                    <button onClick={(e) => { e.stopPropagation(); download(path); }} title="İndir" aria-label={`İndir: ${n.name}`} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-sky-500/40">
+                    <button onClick={(e) => { e.stopPropagation(); download(path); }} title={t("files.download")} aria-label={t("files.downloadAria", { name: n.name })} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-sky-500/40">
                       ⤓
                     </button>
                   )}
-                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSel(null); }} title="Sil" aria-label={`Sil: ${n.name}`} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
+                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSel(null); }} title={t("files.delete")} aria-label={t("files.deleteAria", { name: n.name })} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
                     ✕
                   </button>
                 </div>
@@ -225,22 +227,22 @@ export function Files({ win }: { win: WindowState }) {
             <div className="mb-2 flex items-center gap-2 text-[11px] text-white/45">
               <span className="text-white/70">{selNode.name}</span>
               <span>· {formatBytes((selNode.content ?? "").length)}</span>
-              <span>· {new Date(selNode.modified).toLocaleString("tr-TR")}</span>
+              <span>· {new Date(selNode.modified).toLocaleString(settings.locale)}</span>
               <div className="ml-auto flex gap-1.5">
                 <Btn size="sm" onClick={() => openApp("code", { path: sel, mode: "run" })}>
-                  Kod Stüdyosu'nda aç
+                  {t("files.openCode")}
                 </Btn>
                 <Btn size="sm" onClick={() => openApp("writer", { path: sel })}>
-                  Yazar'da aç
+                  {t("files.openWriter")}
                 </Btn>
               </div>
             </div>
             {isSvg && svgPreview ? (
               <div>
-                <iframe title={`${selNode.name} SVG önizlemesi`} sandbox="" srcDoc={svgPreview} className="h-32 w-full rounded-lg border border-white/10 bg-black/50" />
-                <p className="mt-1 text-[10.5px] text-white/50">SVG yalıtılmış resim olarak önizlenir. İndirilen SVG dosyaları başka programlarda aktif içerik barındırabilir.</p>
+                <iframe title={t("files.svgTitle", { name: selNode.name })} sandbox="" srcDoc={svgPreview} className="h-32 w-full rounded-lg border border-white/10 bg-black/50" />
+                <p className="mt-1 text-[10.5px] text-white/50">{t("files.svgNote")}</p>
               </div>
-            ) : <pre className="max-h-32 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300">{(selNode.content ?? "").slice(0, 1200) || "(boş dosya)"}</pre>}
+            ) : <pre className="max-h-32 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-300">{(selNode.content ?? "").slice(0, 1200) || t("files.emptyFile")}</pre>}
           </div>
         )}
       </div>

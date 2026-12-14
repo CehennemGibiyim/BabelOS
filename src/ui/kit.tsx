@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useT } from "../os/i18n";
 
 /* ----------------------------- Markdown ----------------------------- */
 
@@ -29,6 +30,7 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
 }
 
 export function Markdown({ text }: { text: string }) {
+  const t = useT();
   const lines = text.split("\n");
   const out: ReactNode[] = [];
   let i = 0;
@@ -47,7 +49,7 @@ export function Markdown({ text }: { text: string }) {
       out.push(
         <pre key={k()}>
           <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-white/35">
-            <span>{lang || "kod"}</span>
+            <span>{lang || t("md.code")}</span>
           </div>
           <code>{buf.join("\n")}</code>
         </pre>,
@@ -219,7 +221,8 @@ export function Spinner({ className = "" }: { className?: string }) {
   );
 }
 
-export function Copy({ text, label = "Kopyala" }: { text: string; label?: string }) {
+export function Copy({ text, label }: { text: string; label?: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <Btn
@@ -234,7 +237,7 @@ export function Copy({ text, label = "Kopyala" }: { text: string; label?: string
         );
       }}
     >
-      {done ? "✓ Kopyalandı" : `⧉ ${label}`}
+      {done ? t("ui.copied") : `⧉ ${label ?? t("ui.copy")}`}
     </Btn>
   );
 }

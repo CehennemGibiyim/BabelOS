@@ -18,7 +18,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
   const [out, setOut] = useState<RunOutput[]>([]);
   const [running, setRunning] = useState(false);
   const [ms, setMs] = useState(0);
-  const [tab, setTab] = useState<string>(win.props?.mode === "preview" ? "önizleme" : "kod");
+  const [tab, setTab] = useState<string>(win.props?.mode === "preview" ? "önizleme" : "kod"); // sekmeler yerel adla anahtarlanır
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMsg, setAiMsg] = useState("");
   const lang = useMemo(() => languageOf(path), [path]);
@@ -38,7 +38,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
       const res = await runJS(code);
       setOut(res.output);
       setMs(res.ms);
-      if (!res.ok) notify("Yürütme hatası", res.error ?? "hata", "⚠", "err");
+      if (!res.ok) notify(t("code.runFail.t"), res.error ?? t("code.runFail.b"), "⚠", "err");
     } else {
       setMs(0);
     }
@@ -64,7 +64,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
         const fence = res.text.match(/```(?:js|javascript)?\n([\s\S]*?)```/);
         if (fence && writePath(path, fence[1].trim())) {
           setCode(fence[1].trim());
-          notify("AI düzeltmesi uygulandı", path, "⌨", "ok");
+          notify(t("code.aiFixed"), path, "⌨", "ok");
         }
       }
       setAiMsg(`${res.provider} · ${res.ms} ms\n\n${text}`);
@@ -96,24 +96,24 @@ export function CodeStudio({ win }: { win: WindowState }) {
         <Segmented
           value={tab}
           onChange={setTab}
-          options={(isHTML ? [{ value: "kod", label: "kod" }, { value: "önizleme", label: "önizleme" }] : [{ value: "kod", label: "kod" }, { value: "çıktı", label: "çıktı" }]) as { value: string; label: string }[]}
+          options={(isHTML ? [{ value: "kod", label: t("code.tab.code") }, { value: "önizleme", label: t("code.tab.preview") }] : [{ value: "kod", label: t("code.tab.code") }, { value: "çıktı", label: t("code.tab.output") }]) as { value: string; label: string }[]}
         />
         <div className="code-actions ml-auto flex items-center gap-1.5">
           {tab === "kod" && <Btn size="sm" onClick={indent}>{t("code.indent")}</Btn>}
           <Btn size="sm" onClick={() => askAI("gen")} disabled={aiBusy}>
-            ✨ AI'dan üret
+            {t("code.aiGen")}
           </Btn>
           <Btn size="sm" onClick={() => askAI("fix")} disabled={aiBusy}>
-            🔧 AI düzeltsin
+            {t("code.aiFix")}
           </Btn>
           <Btn size="sm" onClick={() => askAI("explain")} disabled={aiBusy}>
-            💡 açıkla
+            {t("code.aiExplain")}
           </Btn>
-          <Btn size="sm" variant="ghost" onClick={() => { if (writePath(path, code)) notify("Kaydedildi", path, "💾", "ok"); }}>
-            Kaydet
+          <Btn size="sm" variant="ghost" onClick={() => { if (writePath(path, code)) notify(t("code.saved"), path, "💾", "ok"); }}>
+            {t("code.save")}
           </Btn>
           <Btn size="sm" variant="primary" onClick={() => void run()} disabled={running}>
-            {running ? "◌ çalışıyor" : "▶ Çalıştır"}
+            {running ? t("code.running") : t("code.run")}
           </Btn>
         </div>
       </div>
@@ -136,7 +136,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === "s") {
                   e.preventDefault();
-                  if (writePath(path, code)) notify("Kaydedildi", path, "💾", "ok");
+                  if (writePath(path, code)) notify(t("code.saved"), path, "💾", "ok");
                 }
                 if ((e.ctrlKey || e.metaKey) && e.key === "Enter") void run();
               }}
@@ -148,10 +148,10 @@ export function CodeStudio({ win }: { win: WindowState }) {
 
         {tab === "önizleme" && (
           <div className="flex h-full flex-col">
-          <p className="shrink-0 border-b border-white/10 px-3 py-1 text-xs text-white/60">HTML önizlemesi dış kaynakları ve ağ isteklerini kısıtlar; tam güvenlik sağlamaz. Sayfa içi yönlendirme ve sonsuz döngü hâlâ risklidir.</p>
+          <p className="shrink-0 border-b border-white/10 px-3 py-1 text-xs text-white/60">{t("code.previewNote")}</p>
           <iframe
             key={code}
-            title="önizleme"
+            title={t("code.previewTitle")}
             sandbox="allow-scripts allow-modals"
             className="min-h-0 w-full flex-1 bg-white/[0.02]"
             srcDoc={isHTML ? previewHTML(code) : undefined}
@@ -167,9 +167,9 @@ export function CodeStudio({ win }: { win: WindowState }) {
             <div className="mb-2 flex items-center gap-3 text-[10.5px] text-white/35">
               <span>sandbox · allow-scripts</span>
               <span>· {ms} ms</span>
-              <span>· {out.length} satır</span>
+              <span>{t("code.lines", { count: out.length })}</span>
             </div>
-            {!out.length && <div className="text-white/30">Çıktı yok. ▶ Çalıştır'a bas (Ctrl+Enter).</div>}
+            {!out.length && <div className="text-white/30">{t("code.noOutput")}</div>}
             {out.map((o, i) => (
               <pre key={i} className={`whitespace-pre-wrap leading-relaxed ${o.level === "error" ? "text-red-300" : o.level === "warn" ? "text-amber-300" : "text-slate-300"}`}>
                 {o.level === "error" ? "✖ " : o.level === "warn" ? "! " : "› "}
@@ -185,10 +185,10 @@ export function CodeStudio({ win }: { win: WindowState }) {
           {aiMsg}
           <div className="mt-2 flex gap-2">
             <Btn size="sm" onClick={() => openApp("assistant", { seed: aiMsg })}>
-              Zeka'da devam et
+              {t("code.continue")}
             </Btn>
             <Btn size="sm" onClick={() => setAiMsg("")}>
-              kapat
+              {t("code.close")}
             </Btn>
           </div>
         </div>

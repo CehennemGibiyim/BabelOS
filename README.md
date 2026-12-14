@@ -42,6 +42,8 @@ Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayara
 - Diğer dillerde uygun bir modelle arayüz sözlüğünü çevirmeyi dener ve başarılı çevirileri yerel olarak saklar. Eksik anahtarlar için İngilizce kullanılır.
 - RTL dillerde (Arapça, Farsça, İbranice…) arayüz yönü otomatik döner
 - Kendi dilini eklemek 10 dakika: **[docs/LANGUAGES.md](docs/LANGUAGES.md)**
+- **Uygulama içi metinler de çevrilidir (v0.10):** masaüstü, menü, ayarlar, mağaza, eklentiler, dosya yöneticisi, tarayıcı ve tüm uygulama görünümleri (Zeka, Kod, Terminal, Görev Yöneticisi, Hava Durumu, Yazar, Görüntü Stüdyosu, Uygulama Fabrikası, ISO Stüdyosu, El Kitabı, Test Merkezi) anahtar sözlüğü üzerinden çevrilir. Doğrulama: `tests/i18n.test.ts` ve Test Merkezi'ndeki **Çeviri bütünlüğü** testi (TR↔EN eşleşmesi, paket yetim/boş denetimi, kaynak taraması).
+- **Dürüst sınırlar:** sistem katmanındaki betik izin metinleri, giriş/eklenti durum etiketleri, günlük (log) gövdeleri, katalog/manifest verisi (ad, açıklama, etiket), yapay zeka istem (prompt) metinleri, BIOS/marka satırları, varsayılan şablon/başlangıç içerikleri ve iki dilli bırakılmış küçük parçalar (ör. dil seçimindeki arama ipucu) Türkçedir — bunlar veri, onay akışı veya gösterilmeyen prompttur ve bu turda bilinçli olarak dışarıda bırakılmıştır. Hava durumu yer adları sağlayıcının `language=tr` parametresiyle Türkçe gelir.
 
 ## ⚡ 60 saniyede çalıştır
 

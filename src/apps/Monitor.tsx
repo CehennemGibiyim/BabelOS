@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Bar, Panel } from "../ui/kit";
 
 export function Monitor() {
+  const t = useT();
   const { processes, log, kill, openApp, settings } = useOS();
   const [tick, setTick] = useState(0);
   const [hist, setHist] = useState<number[]>([]);
@@ -28,7 +30,7 @@ export function Monitor() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-3">
-        <Panel title="CPU yükü (simülasyon + süreç sayısı)">
+        <Panel title={t("mon.cpu")}>
           <div className="mb-2 flex items-end gap-2">
             <span className="text-3xl font-light tabular-nums text-white/90">{load.toFixed(0)}</span>
             <span className="pb-1 text-white/40">%</span>
@@ -40,44 +42,44 @@ export function Monitor() {
           </div>
         </Panel>
 
-        <Panel title="Bellek">
+        <Panel title={t("mon.mem")}>
           <div className="mb-2 flex items-end gap-2">
             <span className="text-3xl font-light tabular-nums text-white/90">{mem ? (mem.usedJSHeapSize / 1048576).toFixed(0) : Math.round(processes.length * 87)}</span>
             <span className="pb-1 text-white/40">MB</span>
           </div>
           <Bar value={memPct} tone="cyan" />
           <div className="mt-2 text-[11px] text-white/35">
-            {mem ? `tarayıcı yığını · limit ${(mem.jsHeapSizeLimit / 1048576).toFixed(0)} MB` : "tarayıcı bellek API'si kapalı → süreç tahmini gösteriliyor"}
+            {mem ? t("mem.browser", { limit: (mem.jsHeapSizeLimit / 1048576).toFixed(0) }) : t("mon.mem.fallback")}
           </div>
         </Panel>
 
-        <Panel title="Zeka daemon (babeld)">
+        <Panel title={t("mon.babeld")}>
           <div className="space-y-1.5 text-[12px] text-white/55">
-            <div className="flex justify-between"><span>sağlayıcı</span><b className="text-white/85">{settings.ai.provider}</b></div>
+            <div className="flex justify-between"><span>{t("mon.provider")}</span><b className="text-white/85">{settings.ai.provider}</b></div>
             <div className="flex justify-between"><span>model</span><b className="text-white/85">{settings.ai.puterModel || settings.ai.ollamaModel}</b></div>
             <div className="flex justify-between"><span>socket</span><b className="font-mono text-white/85">/run/babeld.sock</b></div>
             <div className="flex justify-between"><span>fallback</span><b className="text-white/85">nucleus</b></div>
           </div>
           <div className="mt-3 flex gap-1.5">
             <button onClick={() => openApp("settings", { tab: "ai" })} className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
-              yapılandır
+              {t("mon.configure")}
             </button>
             <button onClick={() => openApp("verify")} className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
-              doğrula
+              {t("mon.verify")}
             </button>
           </div>
         </Panel>
       </div>
 
       <div className="grid grid-cols-1 gap-3 px-4 pb-4 lg:grid-cols-[1.4fr_1fr]">
-        <Panel title={`Süreç tablosu (${processes.length})`}>
+        <Panel title={t("mon.procTable", { count: processes.length })}>
           <div className="overflow-hidden rounded-xl border border-white/[0.08]">
             <table className="w-full text-[12px]">
               <thead className="bg-white/[0.05] text-white/45">
                 <tr>
                   <th className="p-2 text-left font-medium">PID</th>
-                  <th className="p-2 text-left font-medium">Süreç</th>
-                  <th className="p-2 text-left font-medium">Tür</th>
+                  <th className="p-2 text-left font-medium">{t("mon.th.process")}</th>
+                  <th className="p-2 text-left font-medium">{t("mon.th.kind")}</th>
                   <th className="p-2 text-right font-medium">CPU</th>
                   <th className="p-2 text-right font-medium">RAM</th>
                   <th className="p-2" />
@@ -97,7 +99,7 @@ export function Monitor() {
                     <td className="p-2 text-right">
                       {p.pid > 100 && (
                         <button onClick={() => kill(p.pid)} className="rounded bg-red-500/15 px-2 py-0.5 text-[10.5px] text-red-300 hover:bg-red-500/35">
-                          sonlandır
+                          {t("mon.kill")}
                         </button>
                       )}
                     </td>
@@ -108,11 +110,11 @@ export function Monitor() {
           </div>
         </Panel>
 
-        <Panel title="Çekirdek günlüğü">
+        <Panel title={t("mon.log")}>
           <div className="max-h-72 overflow-y-auto rounded-xl bg-black/40 p-2.5 font-mono text-[11px] leading-relaxed">
             {log.slice(-120).reverse().map((l, i) => (
               <div key={i} className="flex gap-2">
-                <span className="text-white/25">{new Date(l.at).toLocaleTimeString("tr-TR", { hour12: false })}</span>
+                <span className="text-white/25">{new Date(l.at).toLocaleTimeString(settings.locale, { hour12: false })}</span>
                 <span className={l.level === "err" ? "text-red-300" : l.level === "warn" ? "text-amber-300" : l.level === "ok" ? "text-emerald-300" : l.level === "ai" ? "text-teal-200" : "text-slate-400"}>{l.msg}</span>
               </div>
             ))}

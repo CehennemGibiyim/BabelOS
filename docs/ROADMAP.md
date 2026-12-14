@@ -16,9 +16,9 @@
 - [ ] ISO CI ve uçtan uca kurulum doğrulaması (kit deneysel)
 
 ## 🔜 v0.10 — Dünya turu
-- [ ] Tüm uygulama içi metinlerin i18n'e taşınması (şu an sistem kabuğu çevrili)
+- [x] Tüm uygulama içi metinlerin i18n'e taşınması (v0.10: uygulama görünümleri + kabuk metinleri; os/ çekirdek katmanı — izin/durum/log/veri — bilinçli olarak dışında, README'de belgelendi)
 - [ ] Yerleşik dil paketlerinin 25+'a çıkarılması (katkılara açık — `docs/LANGUAGES.md`)
-- [ ] babel-core çeviri doğrulama testi (Test Merkezi'ne eklenecek)
+- [x] babel-core çeviri doğrulama testi (Test Merkezi'nde "Çeviri bütünlüğü" + `tests/i18n.test.ts`)
 - [ ] Klavye düzeni otomatik eşleme (dil → kb_layout)
 - [ ] Mobil/ dokunmatik düzen
 

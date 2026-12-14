@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { providerLabel } from "../os/ai";
+import { useT } from "../os/i18n";
 import { useCustom } from "../os/custom";
 import { forgeApp, removeApp } from "../os/forge";
 import { packageForgeApp } from "../os/packages";
@@ -7,18 +8,10 @@ import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
 
-const IDEAS = [
-  "Yapılacaklar listesi uygulaması (kategoriler, localStorage)",
-  "Odak sayaç — 25 dakika pomodoro",
-  "Birim dönüştürücü: metre, kilo, sıcaklık",
-  "Renk paleti üretici ve kopyalanabilir kodlar",
-  "Çizim tahtası — fırça boyutu ve renk seçimi",
-  "Fatura/kdv hesaplayıcı",
-  "Flash kart çalışma uygulaması",
-  "Markdown not defteri",
-];
+const IDEA_KEYS = ["forge.idea.1", "forge.idea.2", "forge.idea.3", "forge.idea.4", "forge.idea.5", "forge.idea.6", "forge.idea.7", "forge.idea.8"] as const;
 
 export function Forge({ win }: { win: WindowState }) {
+  const t = useT();
   const { settings, notify, openApp, addLog } = useOS();
   const apps = useCustom((s) => s.apps);
   const [prompt, setPrompt] = useState((win.props?.seed as string) ?? "");
@@ -26,7 +19,7 @@ export function Forge({ win }: { win: WindowState }) {
   const [steps, setSteps] = useState<string[]>([]);
   const [result, setResult] = useState<{ id: string; name: string; html: string; provider: string; diskSaved: boolean; ms: number } | null>(null);
 
-  const stepTexts = ["istek analiz ediliyor", "arayüz planı çıkarılıyor", "kod yazılıyor", "sandbox'ta derleniyor", "sisteme kuruluyor"];
+  const stepTexts = [t("forge.step.1"), t("forge.step.2"), t("forge.step.3"), t("forge.step.4"), t("forge.step.5")];
 
   useEffect(() => {
     const seed = (win.props?.seed as string) ?? "";
@@ -40,19 +33,19 @@ export function Forge({ win }: { win: WindowState }) {
     setResult(null);
     setSteps([]);
     let i = 0;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (i < stepTexts.length) setSteps((s) => [...s, stepTexts[i++]]);
     }, 620);
     try {
       const res = await forgeApp(prompt, settings.ai);
-      clearInterval(t);
+      clearInterval(timer);
       setSteps(stepTexts);
       setResult(res);
-      notify(res.diskSaved ? "Uygulama kuruldu" : "Uygulama kısmen kuruldu", res.diskSaved ? `${res.name} · dock’a eklendi` : `${res.name} uygulama listesinde, ancak kaynak sanal diske kaydedilemedi.`, "⚗", res.diskSaved ? "ok" : "warn");
+      notify(res.diskSaved ? t("forge.installed.t") : t("forge.partial.t"), res.diskSaved ? t("forge.installed.b", { name: res.name }) : t("forge.partial.b", { name: res.name }), "⚗", res.diskSaved ? "ok" : "warn");
       addLog("ai", `fabrika: ${res.name} (${res.provider}, ${res.ms} ms)`);
     } catch (e) {
-      clearInterval(t);
-      notify("Fabrika hatası", e instanceof Error ? e.message : "bilinmeyen hata", "⚠", "err");
+      clearInterval(timer);
+      notify(t("forge.error.t"), e instanceof Error ? e.message : t("forge.error.b"), "⚠", "err");
     } finally {
       setBusy(false);
     }
@@ -61,10 +54,8 @@ export function Forge({ win }: { win: WindowState }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-white/[0.07] px-4 py-3">
-        <h2 className="text-[15px] font-semibold text-white/90">⚗ Uygulama Fabrikası</h2>
-        <p className="mt-0.5 text-[12px] text-white/45">
-          Yazılım kurmaya gerek yok. Ne istediğini yaz; sistem tek dosyalık çalışan uygulamayı üretir, <b className="text-white/70">/apps</b> dizinine kurar ve dock'a ekler.
-        </p>
+        <h2 className="text-[15px] font-semibold text-white/90">⚗ {t("app.forge")}</h2>
+        <p className="mt-0.5 text-[12px] text-white/45">{t("forge.intro")}</p>
       </div>
 
       <div className="space-y-3 p-4">
@@ -75,15 +66,15 @@ export function Forge({ win }: { win: WindowState }) {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void build();
           }}
           rows={3}
-          placeholder="Örn: kategorili yapılacaklar uygulaması, veriler tarayıcıda kalsın"
+          placeholder={t("forge.prompt.ph")}
           className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-[13.5px] text-white placeholder-white/25 focus:border-fuchsia-400/60"
         />
         <div className="flex flex-wrap items-center gap-2">
           <Btn variant="primary" onClick={() => void build()} disabled={busy || !prompt.trim()}>
-            {busy ? "◌ üretiliyor..." : "⚗ Üret ve kur"}
+            {busy ? t("forge.busy") : t("forge.build")}
           </Btn>
-          {busy && <span className="text-[12px] text-fuchsia-300">{steps[steps.length - 1] ?? "hazırlanıyor"}</span>}
-          {!busy && <span className="text-[11px] text-white/35">Ctrl+Enter ile kısayol</span>}
+          {busy && <span className="text-[12px] text-fuchsia-300">{steps[steps.length - 1] ?? t("forge.preparing")}</span>}
+          {!busy && <span className="text-[11px] text-white/35">{t("forge.shortcut")}</span>}
         </div>
 
         {busy && (
@@ -109,27 +100,27 @@ export function Forge({ win }: { win: WindowState }) {
               </span>
               <div className="ml-auto flex gap-1.5">
                 <Btn size="sm" variant="primary" onClick={() => openApp(`custom:${result.id}`)}>
-                  Başlat
+                  {t("forge.launch")}
                 </Btn>
                 <Btn size="sm" disabled={!result.diskSaved} onClick={() => openApp("code", { path: `/apps/${result.id}.html`, mode: "preview" })}>
-                  Kaynağı aç
+                  {t("forge.openSource")}
                 </Btn>
                 <Btn size="sm" onClick={() => {
                   const pkg = packageForgeApp({ id: result.id, name: result.name, icon: "⚗", html: result.html, desc: "BabelOS Fabrikası ile üretildi", provider: result.provider });
-                  if (!pkg.ok) notify("Paketlenemedi", pkg.error?.message ?? "", "err");
-                  else notify("Paket indirildi", ".bapp dosyası başka bir BabelOS kopyasında kurulabilir.", "📦", "ok");
+                  if (!pkg.ok) notify(t("set.apps.packFail"), pkg.error?.message ?? "", "err");
+                  else notify(t("forge.pkgDl.t"), t("forge.pkgDl.b"), "📦", "ok");
                 }}>
-                  .bapp indir
+                  {t("forge.pkgDl")}
                 </Btn>
               </div>
             </div>
-            {!result.diskSaved && <p role="status" className="mb-2 text-xs text-amber-200">Kaynak dosyası sanal diske kaydedilemedi; uygulama ayrı uygulama listesinde bulunuyor.</p>}
-            <iframe title="önizleme" sandbox="allow-scripts allow-modals" srcDoc={result.html} className="h-64 w-full rounded-xl border border-white/10 bg-black/40" />
+            {!result.diskSaved && <p role="status" className="mb-2 text-xs text-amber-200">{t("forge.noSource")}</p>}
+            <iframe title={t("code.previewTitle")} sandbox="allow-scripts allow-modals" srcDoc={result.html} className="h-64 w-full rounded-xl border border-white/10 bg-black/40" />
           </Panel>
         )}
 
-        <Panel title="Kurulu fabrika uygulamaları">
-          {!apps.length && <div className="text-[12px] text-white/35">Henüz kurulan uygulama yok. Yukarıdaki fikirlerden birini seç.</div>}
+        <Panel title={t("forge.installed.panel")}>
+          {!apps.length && <div className="text-[12px] text-white/35">{t("forge.installed.empty")}</div>}
           <div className="grid gap-2 sm:grid-cols-2">
             {apps.map((a) => (
               <div key={a.id} className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.04] p-2.5">
@@ -151,13 +142,16 @@ export function Forge({ win }: { win: WindowState }) {
           </div>
         </Panel>
 
-        <Panel title="Hazır istekler">
+        <Panel title={t("forge.ideas.panel")}>
           <div className="flex flex-wrap gap-2">
-            {IDEAS.map((i) => (
-              <button key={i} onClick={() => setPrompt(i)} className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] text-white/55 hover:border-fuchsia-400/40 hover:text-white/90">
-                {i}
+            {IDEA_KEYS.map((key) => {
+              const idea = t(key);
+              return (
+              <button key={key} onClick={() => setPrompt(idea)} className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] text-white/55 hover:border-fuchsia-400/40 hover:text-white/90">
+                {idea}
               </button>
-            ))}
+              );
+            })}
           </div>
         </Panel>
       </div>
