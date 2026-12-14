@@ -1140,6 +1140,10 @@ test("the store offers an update for a newer catalog version and keeps user stat
   expect(stored.enabled).toBe(false);
   expect(stored.installedAt).toBe(before.installedAt);
   expect(typeof stored.updatedAt).toBe("number");
+  // Dock, açık ve aktif pencereye tekrar tıklanınca onu küçültür (inert);
+  // bir sonraki açılış için pencereyi kapat.
+  await dialog.getByRole("button", { name: "Kapat" }).click();
+  await expect(dialog).toHaveCount(0);
 
   // Geri düşüş önerilmez: eski sürüm sunan katalog "Güncelle" göstermez.
   manifest = baseManifest;
