@@ -174,10 +174,14 @@ function updateInstalledManifest(id, changes) {
   fs.writeFileSync(file, JSON.stringify({ ...current, ...changes }, null, 2), { mode: 0o600 });
 }
 
-/** Eklenti preload'ları yalnızca HTTP(S) konuk sayfalara, ayrı kimlikle bağlanır. */
+/**
+ * Eklenti preload'ları webview ile AYNI oturuma bağlanır.
+ * `<webview>` partition belirtmez → konuk sayfalar default session'dadır;
+ * cihaz izin reddi (main.cjs) ve indirme dinleyicileri de oradadır.
+ * Ayrı bir partition'a kayıt yüklenmezdi (hiç çalışmıyordu).
+ */
 function ensureSession() {
-  const ses = session.fromPartition('persist:babelos-web');
-  return ses;
+  return session.defaultSession;
 }
 
 function registerPreload(manifest) {
