@@ -862,27 +862,39 @@ test("the store installs from a verified catalog and refuses a tampered one", as
   await expect(dialog.getByRole("button", { name: "Kurulu", exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).toContain("temiz-oku");
 
-  // A tampered (invalid signature) catalog never shows its entries.
-  const identity = await page.evaluate(() => {
-    const raw = localStorage.getItem("babelos.publisher.v1");
-    return raw ? JSON.parse(raw) : null;
-  });
-  expect(identity).toBe(null);
-
-  const tampered = await page.evaluate(() => {
-    const manifest = {
-      format: "babelos.extension", version: 1, id: "sahte", name: "Sahte Kayıt", icon: "🧩",
-      desc: "tahrif", kind: "rules", provider: "x",
-      rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
-      signature: { alg: "ecdsa-p256-sha256", publicKey: "B".repeat(87) + "=", signature: "A".repeat(86) + "==", signer: "sahte", signedAt: new Date().toISOString(), keyId: "0".repeat(32) },
-    };
-    return { format: "babelos.catalog", version: 1, name: "Sahte Mağaza", entries: [{ id: "sahte", manifest }] };
-  });
+  // An unsigned catalog is accepted (entries are re-checked individually), but its
+  // entry with a bogus signature must be flagged and refused on install.
+  const bogus = await page.evaluate(() => ({
+    format: "babelos.catalog", version: 1, name: "İmzasız Mağaza",
+    entries: [{
+      id: "sahte",
+      manifest: {
+        format: "babelos.extension", version: 1, id: "sahte", name: "Sahte Kayıt", icon: "🧩",
+        desc: "bozuk imza", kind: "rules", provider: "x",
+        rules: [{ id: "ana", label: "Ana", urls: [{ type: "domain", value: "example.com" }] }],
+        signature: {
+          alg: "ecdsa-p256-sha256", publicKey: "B".repeat(87) + "=", signature: "A".repeat(86) + "==",
+          signer: "sahte", signedAt: new Date().toISOString(), keyId: "0".repeat(32),
+        },
+      },
+    }],
+  }));
   const chooser = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
-  await (await chooser).setFiles({ name: "sahte.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
-  await expect(dialog.getByText(/imza geçersiz/)).toBeVisible();
-  // The rejected catalog must not render its entry anywhere in the store window.
-  await expect(dialog.getByRole("article")).toHaveCount(0);
-  await expect(dialog.getByText("Sahte Mağaza")).toHaveCount(0);
+  await (await chooser).setFiles({ name: "imzasiz.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bogus)) });
+  await expect(dialog.getByText("Sahte Kayıt").first()).toBeVisible();
+  await expect(dialog.getByText(/imza geçersiz/).first()).toBeVisible();
+
+  // Installing it is refused: the entry's own signature does not verify.
+  await dialog.getByRole("button", { name: "Kur", exact: true }).click();
+  await expect(page.getByText("Eklenti reddedildi").first()).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).not.toContain("sahte");
+
+  // A catalog that carries a broken top-level signature is refused entirely.
+  const tamperedCatalog = { ...bogus, name: "Tahrif Edilmiş Mağaza", signature: bogus.entries[0].manifest.signature };
+  const chooser2 = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: /Katalog dosyası yükle/ }).click();
+  await (await chooser2).setFiles({ name: "tahrif.bcatalog", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tamperedCatalog)) });
+  await expect(dialog.getByText(/Katalog imzası geçersiz/)).toBeVisible();
+  await expect(dialog.getByText("Sahte Kayıt")).toHaveCount(0);
 });
