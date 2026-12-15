@@ -481,7 +481,7 @@ export function Settings({ win }: { win: WindowState }) {
               <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50">
                 babel-kernel 0.9.2-lts
                 <br />
-                babeld 0.9.2 (ollama · puter · openai · nucleus)
+                babeld 1.0.0 (HTTP + WS akış · araç çağrısı · dosya bağlamı)
                 <br />
                 babel-shell 0.9.2 (wayland uyumlu profil)
               </div>
