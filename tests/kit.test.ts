@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildKit } from "../src/os/buildkit";
+
+/* ISO derleme kiti doğrulaması — her PR koşar (Layer 1).
+   archiso derlemesi workflow_dispatch ile ayrı işte koşar (Layer 2/3). */
+
+const kit = buildKit();
+const paths = kit.map((f) => f.path);
+const hasBash = spawnSync("bash", ["--version"], { stdio: "ignore" }).status === 0;
+
+test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
+  assert.ok(kit.length >= 15, `kit dosyası az: ${kit.length}`);
+  for (const f of kit) assert.ok(f.content.trim().length > 0, `boş dosya: ${f.path}`);
+  for (const required of [
+    "babelos-profile/profiledef.sh",
+    "babelos-profile/pacman.conf",
+    "babelos-profile/packages.x86_64",
+    "babelos-profile/syslinux/syslinux.cfg",
+    "babelos-profile/airootfs/etc/systemd/system/babeld.service",
+    "babelos-profile/airootfs/usr/local/bin/babel",
+    "babelos-profile/airootfs/usr/local/bin/babel-install",
+    "build.sh",
+    "Makefile",
+    "babeld/babeld.py",
+  ]) {
+    assert.ok(paths.includes(required), `eksik kit dosyası: ${required}`);
+  }
+});
+
+test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install"));
+  assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
+  const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
+  try {
+    for (const f of shells) {
+      const p = join(tmp, f.path.replace(/[\\/]/g, "_"));
+      writeFileSync(p, f.content);
+      const r = spawnSync("bash", ["-n", p], { encoding: "utf8" });
+      assert.equal(r.status, 0, `${f.path} bash -n başarısız:\n${r.stderr}`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("kit: paket listesi ve profil anahtarları tutarlı", () => {
+  const pkgsFile = kit.find((f) => f.path.endsWith("packages.x86_64"));
+  assert.ok(pkgsFile);
+  const pkgs = pkgsFile.content
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  assert.ok(pkgs.length >= 20, `paket sayısı az: ${pkgs.length}`);
+  assert.equal(new Set(pkgs).size, pkgs.length, "tekrar eden paket satırı");
+  for (const p of pkgs) assert.match(p, /^[a-z0-9@._+-]+$/i, `geçersiz paket adı: ${p}`);
+  assert.ok(pkgs.includes("base") && pkgs.includes("linux"), "temel paketler eksik");
+
+  const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
+  assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");
+  assert.match(profiledef, /pacman_conf="pacman\.conf"/);
+
+  const syslinux = kit.find((f) => f.path.endsWith("syslinux/syslinux.cfg"))!.content;
+  assert.match(syslinux, /SERIAL 0 115200/, "serial konsol açık olmalı (boot smoke)");
+  assert.match(syslinux, /console=ttyS0,115200/, "kernel cmdline serial vermeli");
+  assert.match(syslinux, /archisobasedir=%INSTALL_DIR%/);
+});

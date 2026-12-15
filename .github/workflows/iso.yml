@@ -1,0 +1,109 @@
+name: ISO build + boot smoke
+
+# v1.0 ISO test matrisi (Layer 2 + 3):
+#   materialize → buildkit.ts'ten kit dosyaları çıkarılır (tek doğruluk kaynağı)
+#   build       → archlinux konteynerinde archiso ile ISO derlenir
+#   boot-smoke  → QEMU (KVM varsa) + serial konsol: login prompt'u beklenir
+# Layer 1 (her PR) tests/kit.test.ts olarak npm test içinde koşar.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/os/buildkit.ts"
+      - ".github/workflows/iso.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Kit dosyalarını çıkar
+        run: |
+          npx tsx -e '
+          import { buildKit } from "./src/os/buildkit";
+          import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+          import { dirname, join } from "node:path";
+          const kit = buildKit();
+          for (const f of kit) {
+            const p = join("iso-src", f.path);
+            mkdirSync(dirname(p), { recursive: true });
+            writeFileSync(p, f.content);
+          }
+          mkdirSync("iso-src/web", { recursive: true });
+          writeFileSync("iso-src/web/index.html", readFileSync("dist/index.html"));
+          console.log("kit dosyaları:", kit.length);
+          '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iso-src
+          path: iso-src
+          retention-days: 3
+
+  build:
+    needs: materialize
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: iso-src
+          path: iso-src
+      - name: archiso kur
+        run: pacman -Syu --noconfirm archiso
+      - name: ISO derle
+        run: |
+          chmod +x iso-src/build.sh
+          cd iso-src
+          ./build.sh babelos-profile out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: babelos-iso
+          path: iso-src/out/*.iso
+          retention-days: 3
+          if-no-files-found: error
+
+  boot-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: babelos-iso
+      - name: QEMU serial boot smoke
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          ISO=$(ls ./*.iso | head -n1)
+          echo "ISO: $ISO"
+          KVM=""
+          if [ -w /dev/kvm ]; then KVM="-enable-kvm -cpu host"; fi
+          timeout --signal=KILL 420 qemu-system-x86_64 $KVM -m 2048 -cdrom "$ISO" \
+            -boot d -display none -serial stdio -no-reboot > boot.log 2>&1 &
+          QPID=$!
+          OK=0
+          for i in $(seq 1 180); do
+            if grep -q "login:" boot.log 2>/dev/null; then OK=1; break; fi
+            if ! kill -0 "$QPID" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$OK" != "1" ]; then
+            echo "::error::ISO serial boot smoke başarısız — login prompt görülmedi"
+            tail -n 80 boot.log || true
+            kill -9 "$QPID" 2>/dev/null || true
+            exit 1
+          fi
+          echo "[OK] login prompt goruldu"
+          kill -9 "$QPID" 2>/dev/null || true
