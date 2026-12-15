@@ -214,6 +214,9 @@ curl
 wget
 jq
 htop
+# mkarchiso 'bios.syslinux' doğrulaması paket listesinde syslinux'u ZORUNLU tutar
+# (ayrıca image içine /usr/lib/syslinux/bios/*.c32 + isolinux.bin sağlar).
+syslinux
 `;
 
 const BABELD_SERVICE = `[Unit]
