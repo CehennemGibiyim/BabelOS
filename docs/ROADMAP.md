@@ -25,7 +25,7 @@
 ## 🌍 v1.0 — Nebula GA
 - [ ] ISO GA: canlı ortam + `babel-install` uçtan uca test matrisi
 - [x] babeld v1: WebSocket akış, araç çağrısı (tool calling), dosya bağlamı — `/v1/stream` (RFC6455 delta olayları), list_dir/read_file + `--root` hapsi, `files` bağlamı, `tests/babeld.test.ts` (PR #43)
-- [ ] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri
+- [x] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri — `.bapp` (önceki turlar: kurulum/imza/iptal + e2e) + **Ayarlar → Paylaş** imzasız dışa aktarım (PR #44)
 - [ ] Ses modu: tam konuşarak kullanım (STT → komut → TTS)
 - [ ] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran
 - [ ] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri

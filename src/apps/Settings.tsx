@@ -456,6 +456,12 @@ export function Settings({ win }: { win: WindowState }) {
                       {t("set.apps.shortcut")}
                     </label>
                     <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(`custom:${app.id}`)}>{t("set.apps.open")}</Btn>
+                    <Btn size="sm" title={t("set.apps.share.title")} onClick={() => {
+                      const pkg = createPackage({ id: app.id, name: app.name, icon: app.icon, html: app.html, desc: app.desc, provider: app.provider });
+                      if (!pkg.ok || !pkg.app) { notify(t("set.apps.packFail"), pkg.error?.message ?? "", "err"); return; }
+                      downloadPackage(pkg.app);
+                      notify(t("forge.pkgDl.t"), t("forge.pkgDl.b"), "📦", "ok");
+                    }}>{t("set.apps.share")}</Btn>
                     {identity && (
                       <Btn size="sm" title={t("set.apps.sign.title")} onClick={() => {
                         const pkg = createPackage({ id: app.id, name: app.name, icon: app.icon, html: app.html, desc: app.desc, provider: app.provider });
