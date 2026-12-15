@@ -28,7 +28,7 @@
 - [x] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri — `.bapp` (önceki turlar: kurulum/imza/iptal + e2e) + **Ayarlar → Paylaş** imzasız dışa aktarım (PR #44)
 - [ ] Ses modu: tam konuşarak kullanım (STT → komut → TTS)
 - [ ] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran
-- [ ] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri
+- [x] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri — lansman yolu CSP (`withAppCSP`: `unsafe-eval` yok, `connect-src 'none'`, fabrika prompt kuralı) + imza/güven/iptal zinciri önceki turlarda (PR #45)
 
 ## Katkı vermek
 En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).

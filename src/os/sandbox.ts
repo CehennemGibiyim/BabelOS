@@ -87,6 +87,14 @@ try{
   });
 }
 
+/**
+ * Uygulama/önizleme içeriği için ortak CSP.
+ * Yalnız inline <script>/<style> ve data:/blob: medya açıktır;
+ * eval, harici betik ve tüm ağ istekleri kapalıdır. (Kod koşucu
+ * runJS ayrı belgede 'unsafe-eval' tutar — mimarinin gereği.)
+ */
+const APP_CSP = `<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'\">`;
+
 /** HTML önizlemesi: console köprüsü + örnek stil eklenmiş tam sayfa döndürür. */
 export function previewHTML(html: string): string {
   const bridge = `<script>
@@ -96,11 +104,20 @@ window.onerror=(m)=>{post({level:'error',text:String(m)});return true};
 <\/script>`;
   // The policy must precede every byte of user HTML, including scripts before <head>.
   // It limits subresources, but navigation of the frame itself remains possible.
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+  const csp = APP_CSP;
   const style = /<head[^>]*>/i.test(html) ? "" : `<style>body{font-family:ui-sans-serif,system-ui;margin:0;padding:18px;background:#0b0d16;color:#e6e9f5}</style>`;
   // A leading doctype after our prefix would be ignored. Keep standards mode.
   const content = html.replace(/^\s*<!doctype\s+html\s*>/i, "");
   return `<!doctype html>${csp}${style}${bridge}${content}`;
+}
+
+/**
+ * Lansman yolu: uygulama HTML'inin başına CSP politikasını koyar.
+ * Politika kullanıcı HTML'inden ÖNCE gelir; harici betik/istek, eval ve
+ * ağ bağlantısı tarayıcıca engellenir (inline <script>/<style> kalır).
+ */
+export function withAppCSP(html: string): string {
+  return `<!doctype html>${APP_CSP}${html.replace(/^\s*<!doctype\s+html\s*>/i, "")}`;
 }
 
 /** AI çıktısından kod bloğu ayıklar. */

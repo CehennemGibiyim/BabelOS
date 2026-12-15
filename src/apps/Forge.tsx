@@ -4,6 +4,7 @@ import { useT } from "../os/i18n";
 import { useCustom } from "../os/custom";
 import { forgeApp, removeApp } from "../os/forge";
 import { packageForgeApp } from "../os/packages";
+import { withAppCSP } from "../os/sandbox";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
@@ -115,7 +116,7 @@ export function Forge({ win }: { win: WindowState }) {
               </div>
             </div>
             {!result.diskSaved && <p role="status" className="mb-2 text-xs text-amber-200">{t("forge.noSource")}</p>}
-            <iframe title={t("code.previewTitle")} sandbox="allow-scripts allow-modals" srcDoc={result.html} className="h-64 w-full rounded-xl border border-white/10 bg-black/40" />
+            <iframe title={t("code.previewTitle")} sandbox="allow-scripts allow-modals" srcDoc={withAppCSP(result.html)} className="h-64 w-full rounded-xl border border-white/10 bg-black/40" />
           </Panel>
         )}
 
