@@ -22,7 +22,8 @@ import {
 import { activeRules, rulesForAddress } from "../os/extensionPackage";
 import { extensionPolicyReason, scriptConsentText } from "../os/extensionPolicy";
 import { useT } from "../os/i18n";
-import { Btn, Panel } from "../ui/kit";
+import { readyIcon } from "../os/readyIcons";
+import { Btn, Glyph, Panel } from "../ui/kit";
 import type { WindowState } from "../os/types";
 
 const TEST_ADDRESS = "https://example.com/haberler";
@@ -107,21 +108,21 @@ export function Extensions({ win }: { win: WindowState }) {
                 id: rule.id,
                 name: rule.label,
                 desc: rule.desc,
-                icon: index === 1 ? "🌙" : index === 2 ? "▶" : "📖",
+                icon: readyIcon(rule.id) ?? (index === 1 ? "🌙" : index === 2 ? "▶" : "📖"),
                 make: () => createSampleExtension(index),
               })),
               {
                 id: "zamanlayici",
                 name: "Zamanlayıcı",
                 desc: "Video sayfalarında saat gösterir. Yerel kabukta açık izinle çalışır.",
-                icon: "⏱",
+                icon: readyIcon("zamanlayici") ?? "⏱",
                 make: () => createScriptSampleExtension(),
               },
             ].map((item) => {
               const already = installed.some((e) => e.id === item.id);
               return (
                 <div key={item.id} data-ready-ext={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{item.icon}</span>
+                  <Glyph icon={item.icon} className="h-8 w-8 shrink-0 rounded-lg bg-white/10 text-[15px]" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12.5px] font-semibold text-white/90">{item.name}</div>
                     <div className="truncate text-[10.5px] text-white/40">{item.desc}</div>

@@ -255,3 +255,16 @@ export function Bar({ value, tone = "violet" }: { value: number; tone?: "violet"
     </div>
   );
 }
+
+/**
+ * Uygulama/eklenti ikonu: `icon` alanı data-URI görsel ise `<img>`,
+ * değilse (emoji / paket ikonu) olduğu gibi metin olarak gösterilir.
+ * Tek render noktası — panellerde iki durumu ayırmak için kullanılır.
+ */
+export function Glyph({ icon, className = "" }: { icon: string; className?: string }) {
+  return icon.startsWith("data:image/") ? (
+    <img src={icon} alt="" aria-hidden="true" draggable={false} className={`block object-cover ${className}`} />
+  ) : (
+    <span aria-hidden="true" className={`grid place-items-center ${className}`}>{icon}</span>
+  );
+}
