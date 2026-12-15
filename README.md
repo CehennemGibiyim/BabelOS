@@ -101,7 +101,7 @@ Bu, Windows'taki "indir → çalıştır → kur" akışının BabelOS içindeki
 1. **Ayarlar → uygulamalar → Paket dosyası seç ve kur** ile bir `.bapp` dosyası seç. Dosyalar uygulamasında `.bapp` dosyasına çift tıklamak da kurar.
 2. Paket doğrulanır (biçim, sürüm, boyut ≤ 512 KB, harici betik/iframe yasağı), uygulama `/apps/<id>.html` olarak diske yazılır ve uygulama listesine eklenir.
 3. Simge **masaüstüne kısayol** olarak düşer; çift tıklayınca sandbox iframe içinde çalışır. Ayarlar'dan kısayol kapatılabilir, uygulama kaldırılabilir.
-4. **Uygulama Fabrikası**'nda üretilen uygulamayı `.bapp indir` ile paketleyip başka bir BabelOS kopyasında kurabilirsin.
+4. **Uygulama Fabrikası**'nda üretilen uygulamayı `.bapp indir` ile — ya da **Ayarlar → Uygulamalar → Paylaş** ile — paketleyip başka bir BabelOS kopyasında kurabilirsin (imza gerekmez).
 
 Paket biçimi (JSON):
 
@@ -111,7 +111,7 @@ Paket biçimi (JSON):
   "provider": "kim üretti" }
 ```
 
-Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>` ve harici stil reddedilir. Bu, gerçek Windows `.exe` dosyalarını çalıştırmak değildir; paketler BabelOS'un kendi sandbox biçimidir. İmza/doğrulama zinciri ve mağaza yoktur; güvenilmeyen paketleri kurmayın. Paketler tarayıcıda kurulduğu için yalnızca bu tarayıcı profilinde geçerlidir.
+Kurulan uygulamalar **yalnızca kendi HTML'ini** çalıştırır: harici `<script src>`, `<iframe>`, `<object>`, `<embed>`, `<base>` ve harici stil reddedilir. Bu, gerçek Windows `.exe` dosyalarını çalıştırmak değildir; paketler BabelOS'un kendi sandbox biçimidir. **İmzalı kurulum zinciri vardır** (yayıncı imzası, güvenilen anahtarlar, iptal listesi — Ayarlar → Uygulamalar'dan imzalayabilirsin); uzak mağaza/keşif yoktur, paketler dosya paylaşımıyla gelir. İmzasız paketler sandbox'ta koşar ama yayıncı güvencesi taşımaz — güvendiğin kaynaklardan kur. Paketler tarayıcıda kurulduğu için yalnızca bu tarayıcı profilinde geçerlidir.
 
 ### Tarayıcı eklentileri (`.bext`)
 

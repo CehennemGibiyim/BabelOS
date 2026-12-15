@@ -1152,3 +1152,35 @@ test("the store offers an update for a newer catalog version and keeps user stat
   await expect(dialog.getByRole("button", { name: "Güncelle", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]")[0].packageVersion)).toBe("1.1.0");
 });
+
+test("an installed app exports a shareable .bapp without a publisher identity", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+
+  // Kur: aynı dosya seçici akışı (yayıncı kimliği yok).
+  const pkg = {
+    format: "babelos.app", version: 1, id: "paylasilacak", name: "Paylaşılacak", icon: "📤",
+    desc: "E2E paylaşım testi", shortcut: false, provider: "test",
+    html: '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Paylaşılacak</title></head><body><h1 id="k">paylaşım çalışıyor</h1></body></html>',
+  };
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "paylasilacak.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(page.getByText("Paylaşılacak kuruldu")).toBeVisible();
+
+  // Paylaş: imza kimliği olmadan .bapp indir + sanal diske yaz.
+  const wait = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Paylaş", exact: true }).click();
+  const download = await wait;
+  expect(download.suggestedFilename()).toBe("paylasilacak.bapp");
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const json = JSON.parse(Buffer.concat(chunks).toString()) as { format: string; id: string; html: string };
+  expect(json.format).toBe("babelos.app");
+  expect(json.id).toBe("paylasilacak");
+  expect(json.html).toContain("paylaşım çalışıyor");
+  await expect(page.getByText("Paket indirildi")).toBeVisible();
+});
