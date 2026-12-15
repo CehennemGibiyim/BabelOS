@@ -19,8 +19,8 @@
 - [x] Tüm uygulama içi metinlerin i18n'e taşınması (v0.10: uygulama görünümleri + kabuk metinleri; os/ çekirdek katmanı — izin/durum/log/veri — bilinçli olarak dışında, README'de belgelendi)
 - [x] Yerleşik dil paketlerinin 25+'a çıkarılması (27 paket; çekirdek + AI tamamlama modeli — `docs/LANGUAGES.md`)
 - [x] babel-core çeviri doğrulama testi (Test Merkezi'nde "Çeviri bütünlüğü" + `tests/i18n.test.ts`)
-- [ ] Klavye düzeni otomatik eşleme (dil → kb_layout)
-- [ ] Mobil/ dokunmatik düzen
+- [x] Klavye düzeni otomatik eşleme (dil → kb_layout) — `src/os/kbLayout.ts` haritası, Settings seçici, `buildKit(kbLayout)` ile Hyprland bağlantısı (PR #40)
+- [x] Mobil/ dokunmatik düzen — mevcut safe-area/dvh/44px tabanına overscroll, çift dokunma ve iOS odak zoom önlemleri + e2e kilidi (PR #41)
 
 ## 🌍 v1.0 — Nebula GA
 - [ ] ISO GA: canlı ortam + `babel-install` uçtan uca test matrisi
