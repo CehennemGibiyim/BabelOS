@@ -110,17 +110,21 @@ jobs:
           echo "ISO: $ISO"
           KVM=""
           if [ -w /dev/kvm ]; then KVM="-enable-kvm -cpu host"; fi
-          timeout --signal=KILL 420 qemu-system-x86_64 $KVM -m 2048 -cdrom "$ISO" \
+          # TCG'de (KVM yoksa) xz-squashfs + systemd yavaş olabilir → pencere 600s.
+          timeout --signal=KILL 600 qemu-system-x86_64 $KVM -m 2048 -cdrom "$ISO" \
             -boot d -display none -serial stdio -no-reboot > boot.log 2>&1 &
           QPID=$!
           OK=0
-          for i in $(seq 1 180); do
+          for i in $(seq 1 300); do
             if grep -q "login:" boot.log 2>/dev/null; then OK=1; break; fi
             if ! kill -0 "$QPID" 2>/dev/null; then break; fi
             sleep 2
           done
           if [ "$OK" != "1" ]; then
-            echo "::error::ISO serial boot smoke başarısız — login prompt görülmedi"
+            BYTES=$(wc -c < boot.log 2>/dev/null || echo 0)
+            # Log uçları sandbox'tan erişilemez → serial kuyruğu annotation'a gömülür.
+            TAILC=$(tail -c 700 boot.log 2>/dev/null | tr '\n' '|' | tr -cd '[:print:]|')
+            echo "::error title=boot smoke::login yok | boot.log bayt=$BYTES | serial son: $TAILC"
             tail -n 80 boot.log || true
             kill -9 "$QPID" 2>/dev/null || true
             exit 1
