@@ -4,6 +4,7 @@ import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
 import { CURATED, isLearned, LOCALES, useT } from "../os/i18n";
 import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "../os/fs";
+import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
@@ -232,6 +233,24 @@ export function Settings({ win }: { win: WindowState }) {
         {tab === "kullanici" && (
           <Panel title={t("set.user.panel")}>
             <Field label={t("set.user.name")} value={settings.user} onChange={(v) => patchSettings({ user: v })} />
+            <label className="mt-4 block">
+              <span className="mb-3 block text-[15px] font-semibold">{t("set.kb.label")}</span>
+              <select
+                value={settings.kbLayout}
+                onChange={(e) => patchSettings({ kbLayout: e.target.value })}
+                className="w-full max-w-sm rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-sm text-slate-100"
+              >
+                {!KB_LAYOUT_CHOICES.some((c) => c.code === settings.kbLayout) && (
+                  <option value={settings.kbLayout}>{settings.kbLayout}</option>
+                )}
+                {KB_LAYOUT_CHOICES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label} ({c.code})
+                  </option>
+                ))}
+              </select>
+              <span className="mt-2.5 block text-xs leading-relaxed text-white/60">{t("set.kb.hint")}</span>
+            </label>
             <div className="mt-3 text-[12px] text-white/45">{t("set.user.hint")}</div>
           </Panel>
         )}

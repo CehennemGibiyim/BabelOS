@@ -12,6 +12,7 @@ const customApps = () => {
   }
 };
 import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode } from "./fs";
+import { layoutFor } from "./kbLayout";
 import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
 interface LogEntry {
@@ -97,6 +98,7 @@ function loadSettings(): Settings {
     showIcons: true,
     showClock: true,
     locale: "tr",
+    kbLayout: "tr",
     ai: {
       provider: "auto",
       puterModel: "gpt-5.4-nano",
@@ -117,6 +119,8 @@ function loadSettings(): Settings {
       if (s.motionSpeed == null && s.wallpaper === "babel") s.wallpaper = base.wallpaper;
       if (!base.effects) s.effects = false;
       if (!Number.isFinite(s.motionSpeed) || s.motionSpeed < .5 || s.motionSpeed > 2) s.motionSpeed = 1;
+      // Klavye düzeni: eksik/bozuk kayıtta dil haritasından yeniden türet.
+      if (typeof s.kbLayout !== "string" || !/^[a-z]{2,10}$/.test(s.kbLayout)) s.kbLayout = layoutFor(s.locale || "tr");
       // Migrate the previously shared model field and remove any persisted secret.
       const ai = { ...base.ai, ...(s.ai || {}) };
       if (!ai.openaiModel && s.ai?.provider === "openai") ai.openaiModel = s.ai.ollamaModel;
@@ -358,7 +362,12 @@ export const useOS = create<OSState>((set, get) => ({
 
   patchSettings: (p) =>
     set((s) => {
-      const next = { ...s.settings, ...p };
+      let next = { ...s.settings, ...p };
+      // Dil değişince klavye düzeni de haritadan otomatik güncellensin
+      // (aynı yamada verilen açık kbLayout bu otomatik değeri ezer).
+      if (p.locale && p.locale !== s.settings.locale && p.kbLayout == null) {
+        next = { ...next, kbLayout: layoutFor(p.locale) };
+      }
       saveSettings(next);
       return { settings: next };
     }),

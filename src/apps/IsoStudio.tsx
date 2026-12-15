@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { buildKit, download, downloadKitZip } from "../os/buildkit";
 import { useT } from "../os/i18n";
+import { useOS } from "../os/store";
 import { Copy, Panel } from "../ui/kit";
 
 const STEPS = [
@@ -24,7 +25,8 @@ const STEPS = [
 
 export function IsoStudio() {
   const t = useT();
-  const files = buildKit();
+  const settings = useOS((s) => s.settings);
+  const files = buildKit(settings.kbLayout);
   const [sel, setSel] = useState(files[0].path);
   const current = files.find((f) => f.path === sel) ?? files[0];
 
@@ -37,7 +39,7 @@ export function IsoStudio() {
             <p className="text-[12px] text-white/45">{t("iso.about")}</p>
           </div>
           <div className="ml-auto flex gap-2">
-            <button onClick={() => void downloadKitZip()} className="rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 px-4 py-2 text-[12.5px] font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110">
+            <button onClick={() => void downloadKitZip(settings.kbLayout)} className="rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 px-4 py-2 text-[12.5px] font-semibold text-white shadow-lg shadow-violet-900/40 hover:brightness-110">
               {t("iso.downloadKit")}
             </button>
           </div>

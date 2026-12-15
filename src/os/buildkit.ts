@@ -614,7 +614,7 @@ Tümleştirme sırası (ilk çalışan kazanır):
 > **DuckDuckGo HTML** (arama). Hepsi BabelOS'ta halihazırda kullanılıyor.
 `;
 
-export function buildKit(): KitFile[] {
+export function buildKit(kbLayout = "tr"): KitFile[] {
   return [
     { path: "README.md", content: README },
     { path: "Makefile", content: MAKEFILE },
@@ -625,7 +625,7 @@ export function buildKit(): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babeld/babeld.py", content: BABELD_PY },
-    { path: "shell/hyprland.conf", content: HYPRLAND },
+    { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
     { path: ".github/workflows/pages.yml", content: PAGES_YML },
     { path: ".github/workflows/iso.yml", content: ISO_YML },
     { path: "docs/ARCHITECTURE.md", content: ARCH_MD },
@@ -645,10 +645,10 @@ export function download(filename: string, content: string, mime = "text/plain;c
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export async function downloadKitZip() {
+export async function downloadKitZip(kbLayout = "tr") {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
-  for (const f of buildKit()) zip.file(f.path, f.content);
+  for (const f of buildKit(kbLayout)) zip.file(f.path, f.content);
   const blob = await zip.generateAsync({ type: "blob" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

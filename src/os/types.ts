@@ -60,6 +60,8 @@ export interface Settings {
   showIcons: boolean;
   showClock: boolean;
   locale: string;
+  /** XKB klavye düzeni (ör. tr, us, de) — dil değişince otomatik güncellenir. */
+  kbLayout: string;
   ai: AISettings;
 }
 

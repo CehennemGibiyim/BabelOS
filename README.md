@@ -39,6 +39,7 @@ Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayara
 Üst çubuktaki **TR** menüsünde 70'ten fazla dil listelenir. Tam açılış ve dil seçim ekranı için **Güç > Yeniden başlat** seçeneğini kullan veya sayfa adresinin sonuna `#boot` ekleyip sayfayı yenile.
 
 - **27 yerleşik paket** (çevrimdışı çekirdek): Türkçe, English, Deutsch, Français, Español, Português, Italiano, Русский, العربية, 中文, 日本語, Nederlands, Polski, Čeština, Svenska, Українська, Magyar, Română, Български, Ελληνικά, Suomi, Bahasa Indonesia, Tiếng Việt, ไทย, 한국어, עברית, فارسی
+- **Dil → klavye düzeni otomatik eşleme:** arayüz dili değişince ayarlardaki XKB düzeni de haritadan güncellenir (`tr → tr`, `en → us`, `he → il`, `fa → ir` …). Ayarlar → Kullanıcı'dan elle değiştirilebilir; ISO kurulumu düzeni Hyprland'e yazar (tarayıcı demosunu etkilemez).
 - **Çekirdek + AI tamamlama:** her yerleşik paket çevrimdışı çekirdek anahtarlar (açılış, oturum, menü, bildirim, güç menüsü…) içerir; eksik anahtarlar ilk seçimde yapay zeka ile tamamlanır ve önbelleğe alınır. Türkçe ve İngilizce tam pakettir ve tamamen çevrimdışıdır; ağ yoksa eksik kalanlar İngilizceye düşer.
 - Diğer dillerde uygun bir modelle arayüz sözlüğünü çevirmeyi dener ve başarılı çevirileri yerel olarak saklar. Eksik anahtarlar için İngilizce kullanılır.
 - RTL dillerde (Arapça, Farsça, İbranice…) arayüz yönü otomatik döner
