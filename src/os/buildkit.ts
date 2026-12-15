@@ -103,10 +103,11 @@ set -euo pipefail
 
 PROFILE="\${1:-babelos-profile}"
 OUT="\${2:-out}"
-VERSION="0.9.2"
 
-command -v archiso >/dev/null || {
-  echo "[!] archiso yok: sudo pacman -S archiso"; exit 1;
+# Doğru ad: paket 'mkarchiso' ikiliği sunar; 'archiso' adında komut YOKTUR
+# (eski guard yanlış komutu aradığı için her koşulda düşüyordu).
+command -v mkarchiso >/dev/null || {
+  echo "[!] mkarchiso yok: sudo pacman -S archiso"; exit 1;
 }
 
 mkdir -p "\$OUT"
@@ -118,8 +119,9 @@ cp -r web "\$PROFILE/airootfs/opt/babel/web-demo" 2>/dev/null || true
 echo "[*] ISO derleniyor (bu adım 10-30 dk sürer)..."
 mkarchiso -v -w work -o "\$OUT" "\$PROFILE"
 
-ISO="\$OUT/babelos-\${VERSION}-x86_64.iso"
-echo "[✓] hazır: \$ISO"
+# mkarchiso adı profiledef'den üretir (iso_name-iso_version-arch); sabit varsayma yok.
+ISO="$(ls -t "\$OUT"/*.iso 2>/dev/null | head -n1 || true)"
+echo "[✓] hazır: \${ISO:-ISO bulunamadı (out/ boş)}"
 echo "    UYARI: ISO doğrulanmadı; gerçek diske yazmayın."
 echo "    test:     make qemu"
 `;
