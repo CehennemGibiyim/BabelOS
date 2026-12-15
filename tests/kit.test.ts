@@ -42,6 +42,11 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
       writeFileSync(p, f.content);
       const r = spawnSync("bash", ["-n", p], { encoding: "utf8" });
       assert.equal(r.status, 0, `${f.path} bash -n başarısız:\n${r.stderr}`);
+      if (f.path.endsWith("build.sh")) {
+        // Eski hatalı guard: 'archiso' komutu yok (paket mkarchiso sunar) — her koşulda düşerdi.
+        assert.doesNotMatch(f.content, /command -v archiso( |\n|$)/, "build.sh: yanlış 'archiso' guard'ı geri geldi");
+        assert.match(f.content, /command -v mkarchiso/, "build.sh: mkarchiso guard'ı yok");
+      }
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
