@@ -59,6 +59,8 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.equal(new Set(pkgs).size, pkgs.length, "tekrar eden paket satırı");
   for (const p of pkgs) assert.match(p, /^[a-z0-9@._+-]+$/i, `geçersiz paket adı: ${p}`);
   assert.ok(pkgs.includes("base") && pkgs.includes("linux"), "temel paketler eksik");
+  // mkarchiso bios.syslinux doğrulaması: syslinux paket listesinde olmalı.
+  assert.ok(pkgs.includes("syslinux"), "syslinux paketi yok (mkarchiso düşer)");
 
   const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
   assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");

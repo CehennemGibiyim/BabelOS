@@ -62,7 +62,12 @@ jobs:
           name: iso-src
           path: iso-src
       - name: archiso kur
-        run: pacman -Syu --noconfirm archiso
+        run: |
+          # Eski keyring imza hatalarını önlemek önce keyring; sonra archiso +
+          # mkarchiso doğrulamasının host'ta istediği araçlar (belt-and-braces).
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm archiso squashfs-tools dosfstools mtools libisoburn
       - name: ISO derle
         run: |
           chmod +x iso-src/build.sh
