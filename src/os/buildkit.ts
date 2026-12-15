@@ -184,6 +184,8 @@ base-devel
 linux
 linux-firmware
 mkinitcpio
+# archiso initramfs hook'ları (resmi releng ile aynı — airootfs.sfs mount)
+mkinitcpio-archiso
 networkmanager
 openssh
 sudo
@@ -219,6 +221,14 @@ htop
 # mkarchiso 'bios.syslinux' doğrulaması paket listesinde syslinux'u ZORUNLU tutar
 # (ayrıca image içine /usr/lib/syslinux/bios/*.c32 + isolinux.bin sağlar).
 syslinux
+`;
+
+const MKINITCPIO_ARCHISO_CONF = `# archiso initramfs hook'ları — resmi releng'airootfs/etc/mkinitcpio.conf.d/archiso.conf
+# ile aynı amaç: pacstrap mkinitcpio'su bu snippet'i okuyup initramfs'e archiso
+# hook'unu katar; kernel archisobasedir/archisolabel ile airootfs.sfs'i CD'den
+# bulur ve mount eder. Hook'un kendisi mkinitcpio-archiso paketinden gelir.
+# PXE hook'ları bilinçli yok (mkinitcpio-nfs-utils gerekmez).
+HOOKS=(base udev modconf memdisk archiso archiso_loop_mnt block filesystems keyboard)
 `;
 
 const BABELD_SERVICE = `[Unit]
@@ -1109,6 +1119,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/pacman.conf", content: PACMAN_CONF },
     { path: "babelos-profile/syslinux/syslinux.cfg", content: SYSLINUX_CFG },
     { path: "babelos-profile/packages.x86_64", content: PACKAGES },
+    { path: "babelos-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf", content: MKINITCPIO_ARCHISO_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },

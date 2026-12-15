@@ -66,6 +66,11 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.ok(pkgs.includes("base") && pkgs.includes("linux"), "temel paketler eksik");
   // mkarchiso bios.syslinux doğrulaması: syslinux paket listesinde olmalı.
   assert.ok(pkgs.includes("syslinux"), "syslinux paketi yok (mkarchiso düşer)");
+  // initramfs'in archiso hook'u olmalı (yoksa boot root'u bulamaz → login gelmez).
+  assert.ok(pkgs.includes("mkinitcpio-archiso"), "mkinitcpio-archiso yok (initramfs archiso hook'suz)");
+  const archisoConf = kit.find((f) => f.path.endsWith("mkinitcpio.conf.d/archiso.conf"));
+  assert.ok(archisoConf, "mkinitcpio.conf.d/archiso.conf yok");
+  assert.match(archisoConf!.content, /HOOKS=\([^)]*\barchiso\b/, "HOOKS archiso hook'unu içermeli");
 
   const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
   assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");
