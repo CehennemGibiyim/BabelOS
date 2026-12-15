@@ -50,24 +50,49 @@ jobs:
           pattern: babelos-*
           path: release-assets
 
-      - name: Dosyaları topla + SHA256SUMS üret
-        run: |
-          mkdir -p out
-          find release-assets -type f \( -name "*.iso" -o -name "*.deb" -o -name "*.exe" \) -exec cp {} out/ \;
-          ls -la out/
-          test -n "$(ls out/*.iso 2>/dev/null)" || { echo "::error ISO bulunamadı"; exit 1; }
-          (cd out && sha256sum *.iso *.deb *.exe > ../SHA256SUMS)
-          cat SHA256SUMS
-
-      - name: GitHub Release oluştur/yükle
+      - name: Topla, böl (2 GB limiti), SHA256SUMS üret ve yayınla
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/* SHA256SUMS --clobber
-          else
-            gh release create "$TAG" out/* SHA256SUMS \
-              --title "BabelOS $TAG" \
-              --generate-notes
+          shopt -s nullglob
+          mkdir -p out
+          find release-assets -type f \( -name "*.iso" -o -name "*.deb" -o -name "*.exe" \) -exec cp {} out/ \;
+          ls -la out/
+          compgen -G "out/*.iso" >/dev/null || {
+            echo "::error title=Toplama başarısız::out/ içinde ISO yok — release-assets: $(find release-assets -type f | tr '\n' ' ')"
+            exit 1
+          }
+
+          # GitHub release asset limiti 2 GB: büyük ISO'yu parçalara böl.
+          # Birleştirme: cat <iso>.part* > <iso>  (sha256sum -c ile doğrula)
+          assets=()
+          for f in out/*.iso; do
+            sz=$(stat -c%s "$f")
+            if [ "$sz" -gt 2000000000 ]; then
+              echo "::notice title=ISO > 2 GB → parçalara bölünüyor::$f $(du -h "$f" | cut -f1) (asset limiti 2 GB)"
+              rm -f "$f".part*
+              split -b 1900m --numeric-suffixes --suffix-length=2 "$f" "$f.part"
+              assets+=("$f".part*)
+            else
+              assets+=("$f")
+            fi
+          done
+          assets+=(out/*.deb out/*.exe)
+
+          (cd out && sha256sum *.iso *.deb *.exe *.iso.part* > ../SHA256SUMS)
+          cat SHA256SUMS
+          echo "::notice title=Yüklenecek dosyalar::$(du -h "${assets[@]}" SHA256SUMS | tr '\n' ' ')"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "BabelOS $TAG" --generate-notes || {
+              echo "::error title=Release oluşturulamadı::gh release create $TAG başarısız"; exit 1; }
           fi
+          fail=0
+          for f in "${assets[@]}" SHA256SUMS; do
+            if ! gh release upload "$TAG" "$f" --clobber; then
+              echo "::error title=Yükleme başarısız::$f ($(du -h "$f" | cut -f1))"
+              fail=1
+            fi
+          done
+          [ "$fail" = "0" ] || exit 1
           echo "Yayınlandı: $(gh release view "$TAG" --json url -q .url)"
