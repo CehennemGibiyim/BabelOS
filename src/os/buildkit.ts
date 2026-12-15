@@ -970,10 +970,11 @@ input { kb_layout = tr; follow_mouse = 1 }
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
 exec-once = waybar
-exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto
+# Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
+exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
 
 bind = SUPER, Return, exec, foot
-bind = SUPER, E, exec, chromium --app=file:///opt/babel/web-demo/index.html
+bind = SUPER, E, exec, chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen
 bind = SUPER, Q, killactive
 bind = SUPER, M, exit
 bind = SUPER, SPACE, exec, wofi --show drun
