@@ -24,6 +24,16 @@ test("i18n: built-in packs have no orphan or empty entries", () => {
   }
 });
 
+test("i18n: at least 25 built-in packs, each covering the reference core", () => {
+  const codes = Object.keys(PACKS);
+  assert.ok(codes.length >= 25, `expected >=25 packs, got ${codes.length}: ${codes.join(",")}`);
+  const core = Object.keys(PACKS.de);
+  assert.ok(core.length >= 50, "reference core (PACKS.de) too small");
+  for (const [loc, pack] of Object.entries(PACKS)) {
+    for (const k of core) assert.ok(k in pack, `${loc} missing core key: ${k}`);
+  }
+});
+
 test("i18n: desktopStrings rows are 11 non-empty columns", () => {
   const rows = Object.entries(ROWS);
   assert.ok(rows.length > 0, "ROWS must not be empty");

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import emblem from "../assets/apps/babel.webp";
-import { CURATED, isLearned, isRtl, learnLocale, LOCALES, useT } from "../os/i18n";
+import { CURATED, isLearned, isRtl, learnLocale, LOCALES, needsTopUp, useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Spinner } from "./kit";
 import { Wallpaper } from "./Wallpaper";
@@ -60,8 +60,8 @@ export function LanguageSelect() {
 
   const choose = async (code: string, name: string) => {
     if (busy) return;
-    const curated = CURATED.includes(code) || isLearned(code);
-    if (!curated) {
+    const needLearn = needsTopUp(code);
+    if (needLearn) {
       setBusy(code);
       const ok = await learnLocale(code);
       setBusy(null);
@@ -73,7 +73,7 @@ export function LanguageSelect() {
       }
     }
     patchSettings({ locale: code });
-    setTimeout(() => setPhase("boot"), curated ? 260 : 900);
+    setTimeout(() => setPhase("boot"), needLearn ? 900 : 260);
   };
 
   return (

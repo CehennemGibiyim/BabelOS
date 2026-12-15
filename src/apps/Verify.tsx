@@ -8,7 +8,7 @@ import { useCustom } from "../os/custom";
 import { brandRenderer } from "../ui/brandScenes";
 import { planetRenderer } from "../ui/planetScenes";
 import { machineRenderer } from "../ui/machine";
-import { en as EN, PACKS, STRINGS, useT } from "../os/i18n";
+import { en as EN, needsTopUp, PACKS, STRINGS, useT } from "../os/i18n";
 import { ROWS } from "../os/desktopStrings";
 import { Btn, Panel } from "../ui/kit";
 
@@ -190,6 +190,11 @@ export function Verify() {
             else if (!String(v).trim()) problems.push(`${loc} boş: ${k}`);
           }
         }
+        const core = Object.keys(PACKS.de);
+        for (const [loc, pack] of Object.entries(PACKS)) {
+          for (const k of core) if (!(k in pack)) problems.push(`${loc} çekirdek eksik: ${k}`);
+        }
+        if (needsTopUp("tr") || needsTopUp("en")) problems.push("needsTopUp(tr/en) beklenmedik şekilde true");
         for (const rows of Object.values(ROWS)) {
           if (rows.length !== 11 || rows.some((c) => !c.trim())) problems.push("desktopStrings: 11 dolu sütun gerekli");
         }
