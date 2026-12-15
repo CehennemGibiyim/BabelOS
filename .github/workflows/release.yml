@@ -52,10 +52,17 @@ jobs:
 
       - name: Dosyaları topla + SHA256SUMS üret
         run: |
+          shopt -s nullglob
           mkdir -p out
           find release-assets -type f \( -name "*.iso" -o -name "*.deb" -o -name "*.exe" \) -exec cp {} out/ \;
           ls -la out/
-          test -n "$(ls out/*.iso 2>/dev/null)" || { echo "::error ISO bulunamadı"; exit 1; }
+          assets=(out/*.iso out/*.deb out/*.exe)
+          if [ "${#assets[@]}" -eq 0 ] || ! compgen -G "out/*.iso" >/dev/null; then
+            echo "::error title=Toplama başarısız::out/ içinde ISO yok — release-assets: $(find release-assets -type f | tr '\n' ' ')"
+            exit 1
+          fi
+          sizes="$(du -h "${assets[@]}" | sort)"
+          echo "::notice title=Release dosyaları::$sizes"
           (cd out && sha256sum *.iso *.deb *.exe > ../SHA256SUMS)
           cat SHA256SUMS
 
@@ -63,11 +70,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" out/* SHA256SUMS --clobber
-          else
-            gh release create "$TAG" out/* SHA256SUMS \
-              --title "BabelOS $TAG" \
-              --generate-notes
+          shopt -s nullglob
+          assets=(out/*.iso out/*.deb out/*.exe)
+          assets+=(SHA256SUMS)
+          echo "Yüklenecek: ${assets[*]}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "BabelOS $TAG" --generate-notes || {
+              echo "::error title=Release oluşturulamadı::gh release create $TAG başarısız"; exit 1; }
           fi
+          fail=0
+          for f in "${assets[@]}"; do
+            if ! gh release upload "$TAG" "$f" --clobber; then
+              echo "::error title=Yükleme başarısız::$f ($(du -h "$f" | cut -f1))"
+              fail=1
+            fi
+          done
+          [ "$fail" = "0" ] || exit 1
           echo "Yayınlandı: $(gh release view "$TAG" --json url -q .url)"
