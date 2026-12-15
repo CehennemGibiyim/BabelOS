@@ -1212,3 +1212,65 @@ test("a launched custom app runs under the injected sandbox CSP", async ({ page 
   expect(content).toContain("connect-src 'none'");
   expect(content).not.toContain("unsafe-eval");
 });
+
+test("voice conversation mode turns heard speech into a command and speaks the reply", async ({ page }) => {
+  // Web Speech API'sini sahte tanıma + kayıt yapan TTS ile ikame et (mikrofon yok).
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    class FakeSR {
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      lang = "";
+      interimResults = false;
+      continuous = false;
+      start() {
+        setTimeout(() => {
+          this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "3+4*2" }, isFinal: true }] });
+          setTimeout(() => this.onend?.(), 20);
+        }, 30);
+      }
+      stop() {}
+    }
+    // defineProperty: WebKit/Chromium'da bunlar prototype getter'dır — doğrudan atama sessizce düşer.
+    const define = (key: string, value: unknown) => {
+      try { Object.defineProperty(w, key, { value, configurable: true, writable: true }); }
+      catch { w[key] = value; }
+    };
+    define("SpeechRecognition", FakeSR);
+    define("webkitSpeechRecognition", FakeSR);
+    w.__spoken = [] as string[];
+    if (!("SpeechSynthesisUtterance" in w)) {
+      define("SpeechSynthesisUtterance", class {
+        text: string;
+        lang = "";
+        rate = 1;
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(t: string) { this.text = t; }
+      });
+    }
+    const record = (u: { text: string; onend?: (() => void) | null; onerror?: (() => void) | null }) => {
+      (w.__spoken as string[]).push(u.text);
+      setTimeout(() => u.onend?.(), 15);
+    };
+    // speechSynthesis'i tamamen değiştir: native speak() headless WebKit'te onend vermez.
+    define("speechSynthesis", { speak: record, cancel() {}, pause() {}, resume() {}, speaking: false, getVoices: () => [] });
+  });
+
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="assistant"]').click();
+  const win = page.getByRole("dialog", { name: "Babel Zeka" });
+  await win.getByRole("button", { name: /konuşma/ }).click();
+
+  // Duyulan söz komut olarak gönderilir (kullanıcı baloncuğu görünür).
+  await expect(win.getByText("3+4*2").first()).toBeVisible();
+
+  // Yanıt üretilir ve seslendirilir (TTS kaydı "11" içerir).
+  await expect
+    .poll(async () => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.some((s) => s.includes("11"))), { timeout: 20000 })
+    .toBe(true);
+
+  // Mod kapatılır.
+  await win.getByRole("button", { name: /konuşma/ }).click();
+});

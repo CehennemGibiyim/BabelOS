@@ -375,12 +375,20 @@ export function localArt(prompt: string): string {
 
 /* --------------------------- Ses --------------------------- */
 
-export function speak(text: string, lang = "tr-TR") {
+export function speak(text: string, lang = "tr-TR", onEnd?: () => void) {
   if (!("speechSynthesis" in window)) return false;
   const clean = text.replace(/[*_`#>|]/g, "").slice(0, 600);
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = lang;
   u.rate = 1.03;
+  if (onEnd) {
+    let fired = false;
+    const once = () => {
+      if (!fired) { fired = true; onEnd(); }
+    };
+    u.onend = once;
+    u.onerror = once;
+  }
   window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
   return true;
