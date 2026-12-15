@@ -68,11 +68,26 @@ jobs:
           pacman -Sy --noconfirm archlinux-keyring
           pacman -Syu --noconfirm
           pacman -S --noconfirm archiso squashfs-tools dosfstools mtools libisoburn
+          # Log uçları sandbox'tan erişilemez olduğu için teşhis annotation'a gömülür.
+          command -v mkarchiso >/dev/null || {
+            echo "::error title=archiso kurulumu::mkarchiso yok — archiso paketi kurulamadı (pacman -Q archiso: $(pacman -Q archiso 2>&1))"
+            exit 1
+          }
       - name: ISO derle
         run: |
+          if [ ! -f iso-src/build.sh ]; then
+            echo "::error title=ISO derle::iso-src/build.sh yok — artifact indirme/çıkarma sorunu; ls: $(ls -la iso-src 2>&1 | head -c 400)"
+            exit 1
+          fi
           chmod +x iso-src/build.sh
           cd iso-src
-          ./build.sh babelos-profile out
+          ./build.sh babelos-profile out 2>&1 | tee /tmp/build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            tail12=$(tail -n 12 /tmp/build.log | tr '\n' '|' | tr -cd '[:print:]|' | head -c 700)
+            echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | son: $tail12"
+            exit "$rc"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: babelos-iso
