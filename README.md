@@ -28,6 +28,15 @@
 
 **Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.11.0` ↔ `0.11.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
 
+**Parçalı ISO:** GitHub release başına dosya limiti **2 GB**; BabelOS ISO'su bunu aştığı için `*.iso.part00`, `*.iso.part01`, … parçaları olarak yüklenir. Birleştirme:
+
+```bash
+cat babelos-*.iso.part* > babelos.iso          # parçalar sırayla (part00 → part01 → …)
+sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
+```
+
+`.deb` ve `.exe` doğrudan tek dosyadır; `SHA256SUMS` hem parçaların hem de birleştirilmiş ISO'nun özetlerini içerir.
+
 ## Canlı masaüstü
 
 Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
