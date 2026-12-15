@@ -223,6 +223,29 @@ htop
 syslinux
 `;
 
+const FIRSTBOOT_SILENT = `# BabelOS ISO: systemd-firstboot sihirbazını SİSSİZ varyantla değiştir.
+# Vendor birim ttyS0 konsolunda interaktif "Initial Setup" açıyordu (timezone
+# sorusu login'i blokluyordu — boot-smoke serial logu ile doğrulandı). Ayrıca
+# mkarchiso build sonunda /etc/machine-id'yi 'uninitialized' yazdığı için
+# ConditionFirstBoot=true kalır; bu birim ilk boot'ta yalnız machine-id'yi
+# sessizce üretir, soru sormaz. /etc/Systemd override: vendor birim tamamen
+# değiştirilir (symlink gerekmez, düz dosya yeterli).
+[Unit]
+Description=BabelOS machine-id kurulumu (sessiz ilk boot)
+ConditionFirstBoot=yes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-machine-id-setup
+RemainAfterExit=yes
+`;
+
+const HOSTNAME_CONF = `babelos
+`;
+
+const LOCALE_CONF = `LANG=en_US.UTF-8
+`;
+
 const MKINITCPIO_ARCHISO_CONF = `# archiso initramfs hook'ları — resmi releng'airootfs/etc/mkinitcpio.conf.d/archiso.conf
 # ile aynı amaç: pacstrap mkinitcpio'su bu snippet'i okuyup initramfs'e archiso
 # hook'unu katar; kernel archisobasedir/archisolabel ile airootfs.sfs'i CD'den
@@ -1120,6 +1143,9 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/syslinux/syslinux.cfg", content: SYSLINUX_CFG },
     { path: "babelos-profile/packages.x86_64", content: PACKAGES },
     { path: "babelos-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf", content: MKINITCPIO_ARCHISO_CONF },
+    { path: "babelos-profile/airootfs/etc/systemd/system/systemd-firstboot.service", content: FIRSTBOOT_SILENT },
+    { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
+    { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },

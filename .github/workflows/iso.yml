@@ -122,9 +122,9 @@ jobs:
           done
           if [ "$OK" != "1" ]; then
             BYTES=$(wc -c < boot.log 2>/dev/null || echo 0)
-            # Log uçları sandbox'tan erişilemez → serial kuyruğu annotation'a gömülür.
-            TAILC=$(tail -c 700 boot.log 2>/dev/null | tr '\n' '|' | tr -cd '[:print:]|')
-            echo "::error title=boot smoke::login yok | boot.log bayt=$BYTES | serial son: $TAILC"
+            # Log uçları sandbox'tan erişilemez → TÜM serial çıktısı annotation'a gömülür.
+            FULL=$(tr '\n' '|' < boot.log 2>/dev/null | tr -cd '[:print:]|' | head -c 20000)
+            echo "::error title=boot smoke::login yok | boot.log bayt=$BYTES | serial: $FULL"
             tail -n 80 boot.log || true
             kill -9 "$QPID" 2>/dev/null || true
             exit 1
