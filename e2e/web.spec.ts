@@ -1232,26 +1232,30 @@ test("voice conversation mode turns heard speech into a command and speaks the r
       }
       stop() {}
     }
-    w.SpeechRecognition = FakeSR;
-    w.webkitSpeechRecognition = FakeSR;
+    // defineProperty: WebKit/Chromium'da bunlar prototype getter'dır — doğrudan atama sessizce düşer.
+    const define = (key: string, value: unknown) => {
+      try { Object.defineProperty(w, key, { value, configurable: true, writable: true }); }
+      catch { w[key] = value; }
+    };
+    define("SpeechRecognition", FakeSR);
+    define("webkitSpeechRecognition", FakeSR);
     w.__spoken = [] as string[];
     if (!("SpeechSynthesisUtterance" in w)) {
-      w.SpeechSynthesisUtterance = class {
+      define("SpeechSynthesisUtterance", class {
         text: string;
         lang = "";
         rate = 1;
         onend: (() => void) | null = null;
         onerror: (() => void) | null = null;
         constructor(t: string) { this.text = t; }
-      };
+      });
     }
     const record = (u: { text: string; onend?: (() => void) | null; onerror?: (() => void) | null }) => {
       (w.__spoken as string[]).push(u.text);
       setTimeout(() => u.onend?.(), 15);
     };
-    const synth = w.speechSynthesis as { speak: typeof record; cancel?: () => void } | undefined;
-    if (synth) synth.speak = record;
-    else w.speechSynthesis = { speak: record, cancel() {}, pause() {}, resume() {}, speaking: false };
+    // speechSynthesis'i tamamen değiştir: native speak() headless WebKit'te onend vermez.
+    define("speechSynthesis", { speak: record, cancel() {}, pause() {}, resume() {}, speaking: false, getVoices: () => [] });
   });
 
   await page.goto("./");
