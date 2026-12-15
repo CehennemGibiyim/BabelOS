@@ -1172,7 +1172,7 @@ test("an installed app exports a shareable .bapp without a publisher identity", 
 
   // Paylaş: imza kimliği olmadan .bapp indir + sanal diske yaz.
   const wait = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Paylaş", exact: true }).click();
+  await page.getByRole("button", { name: /Paylaş/ }).click();
   const download = await wait;
   expect(download.suggestedFilename()).toBe("paylasilacak.bapp");
   const stream = await download.createReadStream();
