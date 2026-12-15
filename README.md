@@ -219,6 +219,8 @@ Yerel kurulum, GitHub Pages kaynak izni ve sağlayıcı sınırları: **[Ücrets
 
 **ISO Stüdyosu** deneysel derleme ve kurulum betiklerini ZIP olarak sunar. Web demosu bu betikleri çalıştırmaz. Disk kurulum betiği veri silebilir; doğrulanmış bir kurulum paketi değildir. Gerçek diskte kullanma.
 
+Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi), **`workflow_dispatch` / main'de** `.github/workflows/iso.yml` — kit `buildkit.ts`'ten çıkarılır, archiso ile ISO derlenir ve ISO **QEMU serial boot smoke** ile (login prompt görülünceye kadar) doğrulanır. UEFI boot modları ve `babel-install` uçtan uca kurulum testi, kurulum bilinçli olarak devre dışı (`exit 1`) kaldığı için kapsam dışıdır.
+
 ## 🚀 GitHub Pages'e yayınlama
 
 1. Depoyu push'la — `.github/workflows/pages.yml` otomatik çalışır

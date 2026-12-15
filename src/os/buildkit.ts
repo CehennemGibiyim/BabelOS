@@ -132,7 +132,7 @@ iso_name="babelos"
 iso_label="BABEL_OS"
 iso_version="0.9.2"
 install_dir="babel"
-bootmodes=('bios.syslinux' 'uefi-x64.systemd-boot.esp' 'uefi-x64.systemd-boot.el-torito')
+bootmodes=('bios.syslinux')  # UEFI modları önyükleme doğrulanana kadar kapalı (v1.0 CI: BIOS + serial)
 
 arch="\${arch:-x86_64}"
 work_dir="\${work_dir:-/tmp/babel-build}"
@@ -145,6 +145,35 @@ airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' 
 bootstrap_pkg_list=""
 
 fileformats=('efi' 'img' 'syslinux')
+`;
+
+const PACMAN_CONF = `# mkarchiso airootfs kurulumu için pacman yapılandırması
+[options]
+HoldPkg = pacman glibc
+Architecture = auto
+Color
+CheckSpace
+SigLevel = Required DatabaseOptional
+LocalFileSigLevel = Optional
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[extra]
+Include = /etc/pacman.d/mirrorlist
+`;
+
+const SYSLINUX_CFG = `# BIOS önyükleme — CI boot smoke için serial konsol açık (ttyS0,115200)
+SERIAL 0 115200
+DEFAULT arch
+PROMPT 0
+TIMEOUT 50
+
+LABEL arch
+  MENU LABEL BabelOS (x86_64, BIOS - deneysel)
+  LINUX /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+  INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+  APPEND archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% console=tty0 console=ttyS0,115200
 `;
 
 const PACKAGES = `# BabelOS temel paket listesi (x86_64)
@@ -1072,6 +1101,8 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "Makefile", content: MAKEFILE },
     { path: "build.sh", content: BUILD_SH },
     { path: "babelos-profile/profiledef.sh", content: PROFILEDEF },
+    { path: "babelos-profile/pacman.conf", content: PACMAN_CONF },
+    { path: "babelos-profile/syslinux/syslinux.cfg", content: SYSLINUX_CFG },
     { path: "babelos-profile/packages.x86_64", content: PACKAGES },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },

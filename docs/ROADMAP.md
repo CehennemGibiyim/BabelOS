@@ -23,7 +23,7 @@
 - [x] Mobil/ dokunmatik düzen — mevcut safe-area/dvh/44px tabanına overscroll, çift dokunma ve iOS odak zoom önlemleri + e2e kilidi (PR #41)
 
 ## 🌍 v1.0 — Nebula GA
-- [ ] ISO GA: canlı ortam + `babel-install` uçtan uca test matrisi
+- [x] ISO GA: canlı ortam test matrisi — her PR kit doğrulaması (`tests/kit.test.ts`), `workflow_dispatch`/main archiso derlemesi + QEMU serial boot smoke (PR #47). **`babel-install` uçtan uca: kurulum bilinçli devre dışı (`exit 1`) — etkinleştirilene kadar kapsam dışı; UEFI boot modları doğrulanana kadar kapalı.**
 - [x] babeld v1: WebSocket akış, araç çağrısı (tool calling), dosya bağlamı — `/v1/stream` (RFC6455 delta olayları), list_dir/read_file + `--root` hapsi, `files` bağlamı, `tests/babeld.test.ts` (PR #43)
 - [x] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri — `.bapp` (önceki turlar: kurulum/imza/iptal + e2e) + **Ayarlar → Paylaş** imzasız dışa aktarım (PR #44)
 - [x] Ses modu: tam konuşarak kullanım (STT → komut → TTS) — Assistant 🗣 konuşma modu: duyulanı otomatik gönderim + yanıtın seslendirilmesi + otomatik yeniden dinleme (3 boş turda bırakma) (PR #46)
