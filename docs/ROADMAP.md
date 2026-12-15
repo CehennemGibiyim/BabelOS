@@ -17,7 +17,7 @@
 
 ## 🔜 v0.10 — Dünya turu
 - [x] Tüm uygulama içi metinlerin i18n'e taşınması (v0.10: uygulama görünümleri + kabuk metinleri; os/ çekirdek katmanı — izin/durum/log/veri — bilinçli olarak dışında, README'de belgelendi)
-- [ ] Yerleşik dil paketlerinin 25+'a çıkarılması (katkılara açık — `docs/LANGUAGES.md`)
+- [x] Yerleşik dil paketlerinin 25+'a çıkarılması (27 paket; çekirdek + AI tamamlama modeli — `docs/LANGUAGES.md`)
 - [x] babel-core çeviri doğrulama testi (Test Merkezi'nde "Çeviri bütünlüğü" + `tests/i18n.test.ts`)
 - [ ] Klavye düzeni otomatik eşleme (dil → kb_layout)
 - [ ] Mobil/ dokunmatik düzen

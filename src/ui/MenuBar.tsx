@@ -3,7 +3,7 @@ import {
   Check, ChevronDown, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw,
   Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
 } from "lucide-react";
-import { CURATED, isLearned, learnLocale, LOCALES, useT } from "../os/i18n";
+import { CURATED, isLearned, learnLocale, LOCALES, needsTopUp, useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
@@ -16,7 +16,7 @@ function LanguageMenu({ close }: { close: () => void }) {
   const visible = LOCALES.filter(l => `${l.name} ${l.code}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   async function select(code: string) {
-    if (!CURATED.includes(code) && !isLearned(code)) {
+    if (needsTopUp(code)) {
       setLearning(code);
       const learned = await learnLocale(code);
       setLearning("");

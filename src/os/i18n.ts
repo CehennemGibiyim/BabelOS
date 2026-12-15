@@ -8,14 +8,20 @@ import { STRINGS, en, PACKS, type Pack } from "./i18nDict";
 
 /* ------------------------------------------------------------------ *
  *  BabelOS · Babel Core (dil motoru)
- *  - 11 yerleşik paket (elle çevrilmiş, çevrimdışı çalışır)
- *  - Diğer ~60 dil: seçildiğinde çekirdek sözlüğü yapay zeka ile
- *    çevirir, localStorage'a kaydeder ve bir daha sormaz.
- *  - Hiç ağ yoksa İngilizce pakete düşülür; sistem hiçbir dilde ölmez.
+ *  - Yerleşik paketler (elle çevrilmiş çekirdek, çevrimdışı çalışır):
+ *    tam paketler (tr, en) + çekirdek paketler (diğerleri).
+ *  - Çekirdek paketlerde eksik kalan anahtarlar ilk seçimde yapay zeka
+ *    ile tamamlanır (top-up), localStorage'a kaydedilir ve bir daha
+ *    sorulmaz; ağ yoksa çekirdek + İngilizce ile sistem ölmez.
+ *  - Paket anahtarları desktopStrings tablosuyla tamamlanır;
+ *    paket/çekirdek değeri tablo değerini geçer.
  * ------------------------------------------------------------------ */
 
 for (const [code, pack] of Object.entries(PACKS)) {
-  Object.assign(pack, desktopStrings(code), { "app.assistant": pack["tb.assistant"], "app.terminal": pack["tb.terminal"] });
+  const shell = desktopStrings(code);
+  for (const [k, v] of Object.entries(shell)) if (!(k in pack)) pack[k] = v;
+  pack["app.assistant"] ??= pack["tb.assistant"];
+  pack["app.terminal"] ??= pack["tb.terminal"];
 }
 export const CURATED = Object.keys(PACKS);
 export const RTL = new Set(["ar", "fa", "he", "ur", "ps", "sd", "yi"]);
@@ -76,24 +82,51 @@ export function isLearned(code: string) {
  * Çekirdek, sözlüğü yapay zeka ile hedef dile çevirir ve kalıcı olarak saklar.
  * Başarısız olursa `false` döner (İngilizce pakete düşülür).
  */
+/** Bu dil, TR sözlüğe göre eksik anahtar barındırıyor mu? (yerleşik çekirdek + öğrenilen) */
+export function needsTopUp(code: string): boolean {
+  const have = { ...(PACKS[code] ?? {}), ...(learned[code] ?? {}) };
+  return Object.keys(STRINGS).some((k) => !(k in have));
+}
+
+/**
+ * Eksik anahtarları hedef dile çevirir (top-up).
+ * Yerleşik paket tamsa ağ çağrısı yapmaz; eksik varsa yalnız onları yollar.
+ * Başarı: eksiklerin ≥ %50'si doldu (kalanı sonraki seçimde tamamlanır).
+ */
 export async function learnLocale(code: string): Promise<boolean> {
   const locale = LOCALES.find((l) => l.code === code);
-  if (!locale || PACKS[code]) return true;
+  if (!locale) return false;
+  const have = { ...(PACKS[code] ?? {}), ...(learned[code] ?? {}) };
+  const missing = Object.keys(STRINGS).filter((k) => !(k in have));
+  if (!missing.length) return true;
+  const subset: Pack = {};
+  for (const k of missing) subset[k] = STRINGS[k];
+  const full = missing.length === Object.keys(STRINGS).length;
   const cfg = useOS.getState().settings.ai;
   try {
     const dict = await askJSON<Pack>(
       cfg,
-      `Sen BabelOS dil motorusun. Verilen Türkçe arayüz sözlüğünü "${locale.name}" (${code}) diline doğal ve doğru biçimde çevir. Anahtarları BİREBİR koru, yeni anahtar ekleme, hiçbir anahtarı atlama.`,
-      `Bu sözlüğü ${locale.name} diline çevir:\n${JSON.stringify(STRINGS)}`,
+      `Sen BabelOS dil motorusun. Verilen Türkçe arayüz sözlüğünü "${locale.name}" (${code}) diline doğal ve doğru biçimde çevir. Anahtarları BİREBİR koru, yeni anahtar ekleme, hiçbir anahtarı atlama${full ? "." : "; yalnız bu eksik anahtarları çevir."}`,
+      `${locale.name} diline çevir:\n${JSON.stringify(subset)}`,
     );
-    if (!dict || !dict["l.title"]) return false;
-    learned[code] = dict;
+    if (!dict) return false;
+    const clean: Pack = {};
+    let n = 0;
+    for (const k of missing) {
+      const v = dict[k];
+      if (typeof v === "string" && v.trim()) {
+        clean[k] = v;
+        n++;
+      }
+    }
+    if (n < Math.ceil(missing.length * 0.5)) return false;
+    learned[code] = { ...(learned[code] ?? {}), ...clean };
     try {
-      localStorage.setItem(cacheKey(code), JSON.stringify(dict));
+      localStorage.setItem(cacheKey(code), JSON.stringify(learned[code]));
     } catch {
       /* kota */
     }
-    useOS.getState().addLog("ai", `babel-core: "${locale.name}" dili öğrenildi ve önbelleğe alındı`);
+    useOS.getState().addLog("ai", `babel-core: "${locale.name}" — ${n}/${missing.length} anahtar çevrildi${n < missing.length ? " (eksikler sonraki seçimde tamamlanacak)" : ""}`);
     return true;
   } catch {
     return false;
