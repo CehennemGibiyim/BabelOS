@@ -34,6 +34,12 @@ export function Assistant({ win }: { win: WindowState }) {
   const [persona, setPersona] = useState<Persona>("genel");
   const [meta, setMeta] = useState<{ provider: string; model: string } | null>(null);
   const [listening, setListening] = useState(false);
+  // Tam konuşma modu: STT → komut → TTS → yeniden dinle döngüsü.
+  const [talk, setTalk] = useState(false);
+  const talkRef = useRef(false);
+  const heardRef = useRef("");
+  const emptyRoundsRef = useRef(0);
+  const talkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stop = useRef<() => void>(() => {});
   const scroll = useRef<HTMLDivElement>(null);
   const seeded = useRef(false);
@@ -50,6 +56,11 @@ export function Assistant({ win }: { win: WindowState }) {
   useEffect(() => {
     scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
   }, [msgs, partial]);
+
+  useEffect(() => () => {
+    talkRef.current = false;
+    if (talkTimerRef.current) clearTimeout(talkTimerRef.current);
+  }, []);
 
   async function send(text: string) {
     const q = text.trim();
@@ -76,13 +87,75 @@ export function Assistant({ win }: { win: WindowState }) {
       setMsgs((m) => [...m, { role: "assistant", content: acc, at: Date.now(), provider: providerName, model: providerName === "puter" ? ai.puterModel : "" }]);
       setPartial("");
       setMeta(failure ? { provider: failure, model: "hata" } : { provider: providerName, model: providerName === "puter" ? ai.puterModel : "" });
-      if (ai.tts && acc) speak(acc);
+      if (acc && (ai.tts || talkRef.current)) {
+        const resume = talkRef.current ? resumeTalkListen : undefined;
+        if (!speak(acc, "tr-TR", resume) && resume) resume();
+      } else if (talkRef.current) {
+        resumeTalkListen();
+      }
     } finally {
       setBusy(false);
     }
   }
 
+  const endTalk = (giveup = false) => {
+    talkRef.current = false;
+    setTalk(false);
+    setListening(false);
+    if (talkTimerRef.current) {
+      clearTimeout(talkTimerRef.current);
+      talkTimerRef.current = null;
+    }
+    stop.current();
+    stopSpeaking();
+    if (giveup) notify(t("asst.talk.giveup.t"), t("asst.talk.giveup.b"), "🎙", "warn");
+  };
+
+  const startTalkListen = () => {
+    if (!talkRef.current) return;
+    heardRef.current = "";
+    stop.current = listen(
+      (text) => {
+        heardRef.current = text;
+        setInput(text);
+      },
+      () => {
+        if (!talkRef.current) return;
+        const heard = heardRef.current.trim();
+        if (heard) {
+          emptyRoundsRef.current = 0;
+          void send(heard);
+        } else {
+          // Sessizlik/hata: üç tur sonra modu bırak (mikrofon izni yoksa sonsuz döngü olmasın).
+          emptyRoundsRef.current += 1;
+          if (emptyRoundsRef.current >= 3) endTalk(true);
+          else talkTimerRef.current = setTimeout(() => startTalkListen(), 500);
+        }
+      },
+    );
+  };
+
+  const resumeTalkListen = () => {
+    if (!talkRef.current) return;
+    if (talkTimerRef.current) clearTimeout(talkTimerRef.current);
+    talkTimerRef.current = setTimeout(() => startTalkListen(), 250);
+  };
+
+  const talkToggle = () => {
+    if (talkRef.current) {
+      endTalk(false);
+      return;
+    }
+    talkRef.current = true;
+    setTalk(true);
+    emptyRoundsRef.current = 0;
+    stop.current();
+    setListening(false);
+    startTalkListen();
+  };
+
   const voiceToggle = () => {
+    if (talkRef.current) endTalk(false); // dikte butonu konuşma modunu kapatır
     if (listening) {
       stop.current();
       setListening(false);
@@ -129,16 +202,22 @@ export function Assistant({ win }: { win: WindowState }) {
           />
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          <Btn size="sm" onClick={talkToggle} title={t("asst.talk.title")} aria-pressed={talk}>
+            {talk ? t("asst.talk.on") : t("asst.talk")}
+          </Btn>
           <Btn size="sm" onClick={voiceToggle} title={t("asst.voice.title")}>
             {listening ? t("asst.listening") : t("asst.voice")}
           </Btn>
           <Btn size="sm" onClick={() => patchAI({ tts: !ai.tts })} title={t("asst.tts.title")}>
             {ai.tts ? "🔊" : "🔈"}
           </Btn>
-          {ai.tts && (
+          {(ai.tts || talk) && (
             <Btn
               size="sm"
-              onClick={stopSpeaking}
+              onClick={() => {
+                stopSpeaking();
+                if (talkRef.current) endTalk(false);
+              }}
             >
               ⏹
             </Btn>
