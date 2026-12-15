@@ -8,7 +8,7 @@ import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
-import { Btn, Field, Panel, Segmented } from "../ui/kit";
+import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
 import { useCustom } from "../os/custom";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { pickPackageFile, uninstallPackage, downloadPackage, signAndDownload } from "../os/packages";
@@ -446,7 +446,7 @@ export function Settings({ win }: { win: WindowState }) {
                   const already = customApps.some((a) => a.id === app.id);
                   return (
                     <div key={app.id} data-ready-app={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                      <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{app.icon}</span>
+                      <Glyph icon={app.icon} className="h-8 w-8 shrink-0 rounded-lg bg-white/10 text-[15px]" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
                         <div className="truncate text-[10.5px] text-white/40">{app.desc}</div>
@@ -472,7 +472,7 @@ export function Settings({ win }: { win: WindowState }) {
               <div className="space-y-2">
                 {customApps.map((app) => (
                   <div key={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                    <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{app.icon}</span>
+                    <Glyph icon={app.icon} className="h-8 w-8 shrink-0 rounded-lg bg-white/10 text-[15px]" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
                       <div className="truncate text-[10.5px] text-white/40">

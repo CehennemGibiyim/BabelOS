@@ -1,0 +1,73 @@
+name: Release (ISO + masaüstü paketleri)
+
+# vX.Y.Z etiketi push edilince (veya elle dispatch ile):
+#   1. iso.yml + desktop-packages.yml workflow_call ile koşar
+#   2. Artifact'lar (ISO, .deb, .exe) indirilir
+#   3. SHA256SUMS üretilir, tek bir GitHub Release'e yüklenir
+# Etiket package.json "version" alanı ile eşleşmek ZORUNDADIR.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Yayınlanacak etiket (örn. v0.11.0) — var olan bir git etiketi"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  iso:
+    uses: ./.github/workflows/iso.yml
+
+  packages:
+    uses: ./.github/workflows/desktop-packages.yml
+
+  publish:
+    needs: [iso, packages]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Etiket ile package.json sürümünü karşılaştır
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VER" ]; then
+            echo "::error title=Sürüm uyuşmazlığı::Etiket $TAG ama package.json v$VER — önce sürümü bump edip etiketi ona göre oluştur."
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: babelos-*
+          path: release-assets
+
+      - name: Dosyaları topla + SHA256SUMS üret
+        run: |
+          mkdir -p out
+          find release-assets -type f \( -name "*.iso" -o -name "*.deb" -o -name "*.exe" \) -exec cp {} out/ \;
+          ls -la out/
+          test -n "$(ls out/*.iso 2>/dev/null)" || { echo "::error ISO bulunamadı"; exit 1; }
+          (cd out && sha256sum *.iso *.deb *.exe > ../SHA256SUMS)
+          cat SHA256SUMS
+
+      - name: GitHub Release oluştur/yükle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* SHA256SUMS --clobber
+          else
+            gh release create "$TAG" out/* SHA256SUMS \
+              --title "BabelOS $TAG" \
+              --generate-notes
+          fi
+          echo "Yayınlandı: $(gh release view "$TAG" --json url -q .url)"

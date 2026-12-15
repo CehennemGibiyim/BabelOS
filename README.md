@@ -17,6 +17,17 @@
 
 ![BabelOS canlı masaüstü: dönen işlemci halkaları ve plazma çekirdeği](docs/babelos-desktop.webp)
 
+## İndirme ve sürümler
+
+| Ne | Nereden alınır |
+| --- | --- |
+| **Web demosu** (her `main` push'unda otomatik güncellenir) | <https://cehennemgibiyim.github.io/BabelOS/> |
+| **ISO** (canlı ortam, `*.iso`) | [Releases](https://github.com/CehennemGibiyim/BabelOS/releases) — sürüm altındaki `*.iso` + `SHA256SUMS`. Alternatif: Actions → **ISO build + boot smoke** → ilgili run → **Artifacts** → `babelos-iso` (artifact'lar 3 gün saklanır) |
+| **Windows kurulumu** (`*.exe`) | Releases → ilgili sürümdeki `*.exe`. Alternatif: Actions → **Experimental desktop packages** → Artifacts → `babelos-experimental-Windows` (7 gün) |
+| **Linux paketi** (`*.deb`) | Releases → ilgili sürümdeki `*.deb`. Alternatif: Artifacts → `babelos-experimental-Linux` (7 gün) |
+
+**Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.11.0` ↔ `0.11.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
+
 ## Canlı masaüstü
 
 Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.

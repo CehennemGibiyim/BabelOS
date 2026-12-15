@@ -1,5 +1,6 @@
 import { askJSON, chatOnce, type ProviderId2 } from "./ai";
 import { useCustom } from "./custom";
+import { readyIcon } from "./readyIcons";
 import { useOS } from "./store";
 import type { AISettings } from "./types";
 
@@ -151,14 +152,18 @@ export interface ReadyApp {
 /**
  * Fabrika şablonlarının hazır paketi: AI çağrısı olmadan tek tıkla kurulur.
  * Ayarlar → Uygulamalar paneli bunları listeler; her biri sandbox CSP içinde çalışır.
+ * İkonlar `readyIcons.ts` SVG setinden gelir — her uygulamaya özgün görsel.
  */
-export const READY_APPS: ReadyApp[] = TEMPLATES.map((tpl) => ({
-  id: slugify(tpl.name),
-  name: tpl.name,
-  icon: tpl.icon,
-  desc: `Fabrika şablonu · ${tpl.name}`,
-  html: tpl.html(),
-}));
+export const READY_APPS: ReadyApp[] = TEMPLATES.map((tpl) => {
+  const id = slugify(tpl.name);
+  return {
+    id,
+    name: tpl.name,
+    icon: readyIcon(id) ?? tpl.icon,
+    desc: `Fabrika şablonu · ${tpl.name}`,
+    html: tpl.html(),
+  };
+});
 
 /**
  * Hazır şablonu kurar: uygulama listesine ekler, sanal diske HTML'ini yazar
