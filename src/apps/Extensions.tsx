@@ -15,6 +15,7 @@ import {
 import {
   createExtensionsDemo,
   createSampleExtension,
+  createScriptSampleExtension,
   EXAMPLE_RULES,
   type ExtensionManifest,
 } from "../os/extensionSamples";
@@ -66,7 +67,10 @@ export function Extensions({ win }: { win: WindowState }) {
   const installSample = async (sample: ExtensionManifest) => {
     const result = await installExtension(sample, sample.kind === "script" ? window.confirm(scriptConsentText(sample.name, sample.permissionNote)) : false);
     if (!result.ok) notify(t("store.failed.t"), result.message, "🧩", "err");
-    else addLog("ok", `örnek eklenti kuruldu: ${sample.name}`);
+    else {
+      addLog("ok", `örnek eklenti kuruldu: ${sample.name}`);
+      notify(t("ext.ready.done", { name: sample.name }), "", "🧩", "ok");
+    }
   };
 
   const remove = async (extension: InstalledExtension) => {
@@ -91,6 +95,45 @@ export function Extensions({ win }: { win: WindowState }) {
           </div>
           <div className={`mt-3 rounded-xl border p-2.5 text-[11.5px] ${native ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200" : "border-amber-400/25 bg-amber-500/10 text-amber-200"}`}>
             {native ? t("ext.native.ok") : t("ext.native.web")}
+          </div>
+        </Panel>
+
+        {/* Hazır eklentiler: tek tıkla kur — AI veya dosya indirmesi gerekmez. */}
+        <Panel title={t("ext.ready.panel")}>
+          <p className="text-[12px] leading-relaxed text-white/55">{t("ext.ready.intro")}</p>
+          <div className="mt-3 space-y-2">
+            {[
+              ...EXAMPLE_RULES.map((rule, index) => ({
+                id: rule.id,
+                name: rule.label,
+                desc: rule.desc,
+                icon: index === 1 ? "🌙" : index === 2 ? "▶" : "📖",
+                make: () => createSampleExtension(index),
+              })),
+              {
+                id: "zamanlayici",
+                name: "Zamanlayıcı",
+                desc: "Video sayfalarında saat gösterir. Yerel kabukta açık izinle çalışır.",
+                icon: "⏱",
+                make: () => createScriptSampleExtension(),
+              },
+            ].map((item) => {
+              const already = installed.some((e) => e.id === item.id);
+              return (
+                <div key={item.id} data-ready-ext={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                  <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{item.icon}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-semibold text-white/90">{item.name}</div>
+                    <div className="truncate text-[10.5px] text-white/40">{item.desc}</div>
+                  </div>
+                  {already ? (
+                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] text-emerald-200">{t("store.installed")}</span>
+                  ) : (
+                    <Btn size="sm" variant="primary" onClick={() => { void installSample(item.make()); }}>{t("set.ready.install")}</Btn>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </Panel>
 

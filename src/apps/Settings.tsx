@@ -10,6 +10,7 @@ import { persistenceStatus, requestPersistence, storageEstimate, type Persistenc
 import type { WindowState } from "../os/types";
 import { Btn, Field, Panel, Segmented } from "../ui/kit";
 import { useCustom } from "../os/custom";
+import { installReadyApp, READY_APPS } from "../os/forge";
 import { pickPackageFile, uninstallPackage, downloadPackage, signAndDownload } from "../os/packages";
 import { createPackage } from "../os/appPackage";
 import {
@@ -435,6 +436,34 @@ export function Settings({ win }: { win: WindowState }) {
                     notify(result.ok ? t("set.revoke.selfRevoked.t") : t("set.sign.revokeFail"), result.message, result.ok ? "warn" : "err");
                   }}>{t("set.revoke.self")}</Btn>
                 )}
+              </div>
+            </Panel>
+
+            <Panel title={t("set.ready.panel")}>
+              <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.ready.intro")}</p>
+              <div className="space-y-2">
+                {READY_APPS.map((app) => {
+                  const already = customApps.some((a) => a.id === app.id);
+                  return (
+                    <div key={app.id} data-ready-app={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                      <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[15px]">{app.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</div>
+                        <div className="truncate text-[10.5px] text-white/40">{app.desc}</div>
+                      </div>
+                      {already ? (
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] text-emerald-200">{t("store.installed")}</span>
+                      ) : (
+                        <Btn size="sm" variant="primary" onClick={() => {
+                          const saved = installReadyApp(app);
+                          notify(saved ? t("forge.installed.t") : t("forge.partial.t"),
+                            saved ? t("forge.installed.b", { name: app.name }) : t("forge.partial.b", { name: app.name }),
+                            "⚗", saved ? "ok" : "warn");
+                        }}>{t("set.ready.install")}</Btn>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </Panel>
 

@@ -1310,3 +1310,31 @@ test("universal runner routes a file by magic bytes: .exe → wine plan, .ipa �
   await expect(page.getByText("Evrensel Araç kuruldu")).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).toContain("evrensel-arac");
 });
+
+test("ready-made apps and extensions install from the ready panels with one click", async ({ page }) => {
+  await page.goto("./");
+
+  // Uygulamalar: Ayarlar → uygulamalar sekmesi → Hazır uygulamalar → Hesap Makinesi kur.
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await expect(settings.getByText("Hazır uygulamalar")).toBeVisible();
+  await settings.locator('[data-ready-app="hesap-makinesi"]').getByRole("button", { name: "Kur", exact: true }).click();
+  await expect(page.getByText("Hesap Makinesi · dock'a eklendi")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).toContain("hesap-makinesi");
+  // Kurulumdan sonra kart "Kurulu" durumuna geçer.
+  await expect(settings.locator('[data-ready-app="hesap-makinesi"]').getByText("Kurulu")).toBeVisible();
+  // Masaüstüne kısayol düşer.
+  await settings.getByRole("button", { name: "Kapat" }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(page.locator(".desktop-shortcut", { hasText: "Hesap Makinesi" })).toBeVisible();
+
+  // Eklentiler: hazır panel → Koyu Mod kur.
+  await page.locator('.dock-button[data-app="extensions"]').click();
+  const ext = page.getByRole("dialog", { name: "Eklentiler" });
+  await expect(ext.getByText("Hazır eklentiler")).toBeVisible();
+  await ext.locator('[data-ready-ext="koyu-mod"]').getByRole("button", { name: "Kur", exact: true }).click();
+  await expect(page.getByText("Koyu Mod eklentisi kuruldu")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.extensions.v1") || "[]").map((e: { id: string }) => e.id))).toContain("koyu-mod");
+  await expect(ext.locator('[data-ready-ext="koyu-mod"]').getByText("Kurulu")).toBeVisible();
+});

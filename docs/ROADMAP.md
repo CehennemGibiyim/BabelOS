@@ -30,6 +30,7 @@
 - [x] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran — kiosk `--start-fullscreen` exec-once + `Super+E`, `tests/kit.test.ts` yapı testi + README; **CI'da Wayland oturumu doğrulanmaz (dürüst sınır)** (PR #54)
 - [x] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri — lansman yolu CSP (`withAppCSP`: `unsafe-eval` yok, `connect-src 'none'`, fabrika prompt kuralı) + imza/güven/iptal zinciri önceki turlarda (PR #45)
 - [x] Evrensel çalıştırıcı: uzantı + sihirli bayt algılayıcı → tek "Yönlendir ve kur" düğmesi — Mağazada `.bapp` imzalı zincirden kurulur; PE/MSI→Wine, APK→Waydroid, deb/rpm→dönüştürme, ELF/AppImage→Linux, flatpakref→flatpak için hedef sistem komut planı; Mach-O/iPA **desteklenmez** (dürüst gerekçe). **Wine/Waydroid/flatpak kurulumu CI'da doğrulanmaz — yalnız tespit/plan unit-test edilir; iOS .ipa yapısal olarak desteklenmez** (PR #55)
+- [x] Hazır içerik panelleri: tek tıkla kurulum — **Ayarlar → Uygulamalar → Hazır uygulamalar** (fabrika şablonları: Yapılacaklar, Odak Sayacı, Hesap Makinesi, Çizim Tahtası, Not Defteri — `forge.ts READY_APPS`, AI'sız, sandbox CSP içinde, masaüstü kısayolu) + **Eklentiler → Hazır eklentiler** (Temiz Oku, Koyu Mod, Video Odak, Zamanlayıcı — `extensionSamples`). Otomatik seed **yok**: ilk açılışta `localStorage` temiz, kurulum kullanıcıyla (mevcut e2e kilitleri korunur); e2e 47. testte hazır paneller doğrulanır (PR #56)
 
 ## Katkı vermek
 En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).
