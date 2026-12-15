@@ -21,6 +21,9 @@ import {
 } from "../os/catalog";
 import { createExtensionManifest, isNewerPackageVersion, packageVersionOf } from "../os/extensionPackage";
 import { scriptConsentText } from "../os/extensionPolicy";
+import { detectRuntime, planInstall, type RuntimeDetection, type RuntimePlan } from "../os/runtime";
+import { installFromTextSigned } from "../os/packages";
+import { parsePackage } from "../os/appPackage";
 import type { Verification } from "../os/signing";
 import { useT } from "../os/i18n";
 import { Btn, Panel } from "../ui/kit";
@@ -147,6 +150,41 @@ export function Store({ win }: { win: WindowState }) {
   const [catalogUrl, setCatalogUrl] = useState("");
   const [online, setOnline] = useState<"idle" | "loading" | "ok" | "offline">("idle");
   const [onlineMessage, setOnlineMessage] = useState("");
+
+  /** Evrensel kur: uzantıya bakılmaz, ilk baytlardan biçim bulunur ve yönlendirilir. */
+  const [uni, setUni] = useState<{ name: string; detection: RuntimeDetection; plan: RuntimePlan | null } | null>(null);
+
+  const pickUniversal = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    // Tüm uzantılar açık: evrensel yönlendiricinin amacı her dosyayı almaktır.
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void file.slice(0, 8192).arrayBuffer().then((buffer) => {
+        const detection = detectRuntime({ name: file.name, bytes: new Uint8Array(buffer) });
+        // .bapp doğrudan imzalı mağaza zincirine yönlenir (imza/güven/iptal kapıları).
+        if (detection.format === "bapp") {
+          if (file.size > 1024 * 1024) {
+            notify(t("store.uni.tooBig"), "", "🌍", "err");
+            return;
+          }
+          setUni({ name: file.name, detection, plan: null });
+          void file.text().then(async (text) => {
+            const { installedId } = await installFromTextSigned(text);
+            if (!installedId) {
+              const parsed = parsePackage(text);
+              if (!parsed.ok) notify(t("store.uni.fail"), parsed.error?.message ?? "", "err");
+            }
+          });
+          return;
+        }
+        // Yabancı biçim: tarayıcıda yürütülemez → dürüst kurulum planı kartta.
+        setUni({ name: file.name, detection, plan: planInstall(detection, file.name) });
+      });
+    });
+    input.click();
+  };
 
   /** Ağdan/önbellekten gelen kataloğu doğrular; imza geçersizse hiçbir şey göstermez. */
   const acceptCatalogText = async (text: string, source: string, cacheMeta?: { url: string; etag?: string }) => {
@@ -315,6 +353,42 @@ export function Store({ win }: { win: WindowState }) {
               </span>
             )}
           </div>
+        </Panel>
+
+        {/* Evrensel çalıştırıcı: uzantı/ilk-bayt algılayıcı → tek yönlendirme. */}
+        <Panel title={t("store.uni.panel")}>
+          <p className="text-[11.5px] leading-relaxed text-white/55">{t("store.uni.intro")}</p>
+          <div className="mt-2">
+            <Btn variant="primary" onClick={pickUniversal}>{t("store.uni.pick")}</Btn>
+          </div>
+          {uni && (
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-[11.5px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="text-white/80">{uni.name}</b>
+                <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] text-white/50">{t(uni.detection.labelKey)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] ${uni.detection.supported ? "bg-cyan-500/15 text-cyan-200" : "bg-red-500/15 text-red-200"}`}>
+                  {uni.detection.supported
+                    ? t(`runtime.target.${uni.detection.target}`)
+                    : t("store.uni.unsupported", { reason: t(uni.detection.reasonKey ?? "runtime.reason.unknown") })}
+                </span>
+              </div>
+              {uni.detection.format === "bapp" && (
+                <div className="mt-1.5 text-white/55">{t("store.uni.bappRouted")}</div>
+              )}
+              {uni.plan && (
+                <div className="mt-2">
+                  <div className="text-white/50">{t("store.uni.plan")}:</div>
+                  <ol className="mt-1 list-inside list-decimal font-mono text-[10.5px] text-white/70">
+                    {uni.plan.steps.map((step, i) => <li key={i}>{step}</li>)}
+                  </ol>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-amber-200/75">{t("store.uni.note")}</p>
+                </div>
+              )}
+              {!uni.detection.supported && (
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-amber-200/75">{t("store.uni.note")}</p>
+              )}
+            </div>
+          )}
         </Panel>
 
         {state.kind === "ready" && (

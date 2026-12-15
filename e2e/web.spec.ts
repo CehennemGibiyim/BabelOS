@@ -1274,3 +1274,39 @@ test("voice conversation mode turns heard speech into a command and speaks the r
   // Mod kapatılır.
   await win.getByRole("button", { name: /konuşma/ }).click();
 });
+
+test("universal runner routes a file by magic bytes: .exe → wine plan, .ipa → honest refusal, .bapp → signed install", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  await expect(dialog.getByText("Evrensel çalıştırıcı")).toBeVisible();
+
+  // Windows PE: uzantı ve MZ baytları Wine planına yönlenir.
+  let chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({ name: "oyun.exe", mimeType: "application/octet-stream", buffer: Buffer.concat([Buffer.from("MZ"), Buffer.alloc(128, 0x90)]) });
+  await expect(dialog.getByText("Windows uygulaması (PE/EXE)")).toBeVisible();
+  await expect(dialog.getByText(/wine "oyun\.exe"/)).toBeVisible();
+
+  // iOS .ipa: yapısal olarak desteklenmez — dürüst ret gerekçesi görünür.
+  chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({
+    name: "uygulama.ipa", mimeType: "application/octet-stream",
+    buffer: Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("Payload/App.app/Info.plist")]),
+  });
+  await expect(dialog.getByText(/Desteklenmiyor: Apple/)).toBeVisible();
+
+  // .bapp: tek düğme imzalı mağaza zincirine yönlenir ve kurulur.
+  const pkg = {
+    format: "babelos.app", version: 1, id: "evrensel-arac", name: "Evrensel Araç", icon: "🌍",
+    desc: "Evrensel çalıştırıcı e2e", shortcut: false, provider: "test",
+    html: '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Evrensel Araç</title></head><body><h1 id="k">evrensel çalışıyor</h1></body></html>',
+  };
+  chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({ name: "evrensel.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(dialog.getByText("BabelOS paketi (.bapp)")).toBeVisible();
+  await expect(page.getByText("Evrensel Araç kuruldu")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).toContain("evrensel-arac");
+});

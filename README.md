@@ -189,6 +189,21 @@ Sınır: iptal listesi merkezi değildir; cihazlar arasında ancak `.brev` dosya
 - **İptal sonradan da geçerlidir**: imzalı kurulumlar yayıncı anahtarının parmak izini saklar. Bir anahtar iptal edildiğinde o anahtarla imzalanmış **kurulu eklentiler kurallarını uygulamayı bırakır** ve `.bapp` uygulamaları açılmaz; kayıtlar listede nedeni ile kalır, yeniden kurulum reddedilir. İmzasız eklenti/uygulamalar etkilenmez. Parmak izi saklanmamış eski imzalı kurulumlar güvenli taraf için çalışmaz (kaldırıp yeniden kur).
 - **Önbellek**: yalnızca **imza doğrulamasından geçen** metin saklanır. Ağ hatasında son doğrulanmış katalog "önbellek" etiketiyle gösterilir; her açılışta **yeniden doğrulanır**, böylece sonradan iptal edilen anahtar eski katalogla geri gelemez. Önbellek kullanıcı tarafından temizlenebilir.
 
+### Evrensel çalıştırıcı (tek "Yönlendir ve kur")
+
+Mağazadaki **Evrensel çalıştırıcı** paneli bir dosyanın **uzantısına ve ilk baytlarına** bakar, biçimini bulur ve tek düğmeyle doğru yere yönlendirir (`src/os/runtime.ts`):
+
+| Sihirli bayt / uzantı | Biçim | Yönlendirme |
+| --- | --- | --- |
+| `.bapp` ya da `"babelos.app"` | BabelOS paketi | **Doğrudan imzalı kurulum zinciri** (imza → güven → iptal kapıları) |
+| `MZ` / OLE | Windows PE, MSI | Wine planı: `wine "…"`, `wine msiexec /i "…"` |
+| `PK` + `AndroidManifest.xml` / `.apk` | Android APK | `waydroid install "…"` |
+| `ar` + `debian` / RPM sihri | deb, rpm | `debtap` → `sudo pacman -U` |
+| ELF / `.AppImage` | Linux ikili | `chmod +x` → `./…` |
+| `[Flatpak Ref]` | flatpakref | `flatpak install --user "…"` |
+
+**Dürüst sınırlar:** plan tarayıcıda **uygulanmaz** — Wine/Waydroid/flatpak hedef sistemde kurulu olmalıdır ve kurulumları CI'da doğrulanmaz (yalnız algılama + plan `tests/runtime.test.ts` ile test edilir). **iOS `.ipa` ve macOS (Mach-O) uygulamaları desteklenmez**: Apple imza/donanım kısıtları nedeniyle açık platformda çalıştırılamaz — panel gerekçeyi gösterir. Bilinmeyen arşivler de reddedilir.
+
 ### Deneysel kurulum paketi oluşturma
 
 Node.js 26 ile bağımlılıkları yukarıdaki gibi yükledikten sonra Windows üzerinde `npm run package:windows`, Debian/Ubuntu üzerinde `npm run package:linux` çalıştırın. Çıktılar `release/` klasöründedir. Windows kurucusu kullanıcı hesabına kurulum ve Windows masaüstü/Başlat menüsü kısayolu için yapılandırılmıştır; bu, BabelOS içindeki uygulama kısayolları değildir. Linux paketi `.deb` biçimindedir. macOS paketi henüz hazırlanmamıştır.
