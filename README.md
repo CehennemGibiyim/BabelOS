@@ -221,6 +221,17 @@ Yerel kurulum, GitHub Pages kaynak izni ve sağlayıcı sınırları: **[Ücrets
 
 Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi), **`workflow_dispatch` / main'de** `.github/workflows/iso.yml` — kit `buildkit.ts`'ten çıkarılır, archiso ile ISO derlenir ve ISO **QEMU serial boot smoke** ile (login prompt görülünceye kadar) doğrulanır. UEFI boot modları ve `babel-install` uçtan uca kurulum testi, kurulum bilinçli olarak devre dışı (`exit 1`) kaldığı için kapsam dışıdır.
 
+## Wayland kabuğu (kiosk)
+
+`shell/hyprland.conf` (kit `buildkit.ts`'ten üretilir; ISO airootfs'i ve `babel-install` aynı dosyayı kullanır) oturumu web kabuğunu **tam ekran kiosk** olarak başlatır:
+
+- `exec-once`: babeld → ollama → waybar → `chromium --app=…/web-demo/index.html --start-fullscreen` (app modu + tam ekran; ilk çalıştırma balonları kapalı).
+- Kısayollar: `Super+Enter` foot, `Super+E` web kabuğu (tam ekran), `Super+Space` wofi, `Super+F` tam ekran, `Super+M` oturumdan çıkış, `Super+Q` pencereyi kapat.
+
+**Manuel doğrulama (CI dışı):** Arch tabanlı bir makinede TTY'den `Hyprland` ile oturum açın; web kabuğu, ekranı tam kaplayan Chromium app penceresi olarak görünmeli. Yüklü sistemde dosya `/home/babel/.config/hypr/hyprland.conf`'tadır.
+
+**Dürüst sınır:** GitHub Actions runner'larında GPU/Wayland oturumu olmadığından **bu oturum CI'da doğrulanmaz**. Koruma: `tests/kit.test.ts` yapı testi (kiosk `--start-fullscreen` + autostart'lar) + `npm test` / `typecheck` / `build` + PR CI. QEMU ISO boot smoke yalnız `login:` promptunu doğrular; GUI/Hyprland kapsam dışıdır.
+
 ## 🚀 GitHub Pages'e yayınlama
 
 1. Depoyu push'la — `.github/workflows/pages.yml` otomatik çalışır

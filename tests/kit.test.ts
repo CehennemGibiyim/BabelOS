@@ -83,6 +83,16 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");
   assert.match(profiledef, /pacman_conf="pacman\.conf"/);
 
+  // Wayland kabuk kiosk yapısı: web kabuğu otomatik tam ekran açılmalı.
+  const hypr = kit.find((f) => f.path === "shell/hyprland.conf");
+  assert.ok(hypr, "shell/hyprland.conf yok");
+  assert.match(
+    hypr!.content,
+    /exec-once = chromium --app=file:\/\/\/opt\/babel\/web-demo\/index\.html [^\n]*--start-fullscreen/,
+    "web kabuğu exec-once satırı tam ekran değil",
+  );
+  assert.match(hypr!.content, /exec-once = \/usr\/bin\/python3 .*babeld\.py/, "babeld autostart yok");
+
   const syslinux = kit.find((f) => f.path.endsWith("syslinux/syslinux.cfg"))!.content;
   assert.match(syslinux, /SERIAL 0 115200/, "serial konsol açık olmalı (boot smoke)");
   assert.match(syslinux, /console=ttyS0,115200/, "kernel cmdline serial vermeli");

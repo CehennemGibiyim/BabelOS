@@ -27,7 +27,7 @@
 - [x] babeld v1: WebSocket akış, araç çağrısı (tool calling), dosya bağlamı — `/v1/stream` (RFC6455 delta olayları), list_dir/read_file + `--root` hapsi, `files` bağlamı, `tests/babeld.test.ts` (PR #43)
 - [x] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri — `.bapp` (önceki turlar: kurulum/imza/iptal + e2e) + **Ayarlar → Paylaş** imzasız dışa aktarım (PR #44)
 - [x] Ses modu: tam konuşarak kullanım (STT → komut → TTS) — Assistant 🗣 konuşma modu: duyulanı otomatik gönderim + yanıtın seslendirilmesi + otomatik yeniden dinleme (3 boş turda bırakma) (PR #46)
-- [ ] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran
+- [x] Wayland kabuk: gerçek hyprland oturumunda web kabuğu tam ekran — kiosk `--start-fullscreen` exec-once + `Super+E`, `tests/kit.test.ts` yapı testi + README; **CI'da Wayland oturumu doğrulanmaz (dürüst sınır)** (PR #54)
 - [x] Güvenlik: sandbox CSP sıkılaştırması + imzalı uygulama paketleri — lansman yolu CSP (`withAppCSP`: `unsafe-eval` yok, `connect-src 'none'`, fabrika prompt kuralı) + imza/güven/iptal zinciri önceki turlarda (PR #45)
 
 ## Katkı vermek
