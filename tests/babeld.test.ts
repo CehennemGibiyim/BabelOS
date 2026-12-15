@@ -1,0 +1,308 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import net from "node:net";
+import { createHash } from "node:crypto";
+import { buildKit } from "../src/os/buildkit";
+
+/* babeld v1 testleri — şablonu çıkarır, Python 3 ile derler ve
+   HTTP + WebSocket canlı uçlarını doğrular. Python yoksa atlanır. */
+
+const py = process.platform === "win32" ? "python" : "python3";
+const hasPy = spawnSync(py, ["--version"], { stdio: "ignore" }).status === 0;
+const skip = !hasPy;
+
+const tmp = mkdtempSync(join(tmpdir(), "babeld-test-"));
+const scriptPath = join(tmp, "babeld.py");
+const rootDir = join(tmp, "root");
+mkdirSync(rootDir);
+writeFileSync(join(rootDir, "ad.txt"), "ada lokantası");
+const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
+writeFileSync(scriptPath, script);
+
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+test("babeld v1: şablon Python olarak derlenir", { skip }, () => {
+  const r = spawnSync(py, ["-m", "py_compile", scriptPath], { stdio: "ignore" });
+  assert.equal(r.status, 0, "py_compile başarısız");
+});
+
+test("babeld v1: birim — yol hapsi, bağlam, araçlar, döngü, ayrıştırıcı", { skip }, () => {
+  const unit = String.raw`
+import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("babeld", sys.argv[1])
+b = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b)
+root = sys.argv[2]
+b.ROOT = os.path.realpath(root)
+
+# yol hapsi: kök dışı erişim reddedilir
+try:
+    b.resolve_path("../escape")
+    raise SystemExit("JAIL FAIL")
+except PermissionError:
+    pass
+
+# dosya bağlamı: dosya girer, eksik dosya dürüstçe raporlanır
+msgs = b.prep([{"role": "user", "content": "x"}], ["ad.txt"])
+assert msgs[0]["role"] == "system" and "ada lokantası" in msgs[0]["content"], msgs
+ctx = b.build_file_context(["ad.txt", "yok.txt"])
+assert "ada lokantası" in ctx and "yok" in ctx
+
+# araç şemaları ve yürütme
+assert [t["function"]["name"] for t in b.TOOLS] == ["list_dir", "read_file"]
+assert "ad.txt" in b.execute_tool("list_dir", {"path": "."})
+assert "ada" in b.execute_tool("read_file", {"path": "ad.txt"})
+try:
+    b.execute_tool("read_file", {"path": "/etc/passwd"})
+    raise SystemExit("TOOL JAIL FAIL")
+except PermissionError:
+    pass
+
+# araç döngüsü: sahte ollama tool_calls döner, araç sonucu geçmişe eklenir
+state = {"n": 0}
+def fake(name, messages, tools):
+    state["n"] += 1
+    if state["n"] == 1:
+        return "", [{"id": "c1", "type": "function", "function": {"name": "list_dir", "arguments": {"path": "."}}}]
+    assert any(m.get("role") == "tool" and "ad.txt" in m.get("content", "") for m in messages), messages
+    return "kökte ad.txt var", []
+b.run_round = fake
+res = b.answer([{"role": "user", "content": "listele"}], tools=True)
+assert res["provider"] == "ollama" and res["text"] == "kökte ad.txt var", res
+assert state["n"] == 2
+
+# NDJSON ayrıştırıcı
+d = []
+lines = [json.dumps({"message": {"content": "selam "}}).encode(),
+         json.dumps({"message": {"content": "dunya"}}).encode()]
+content, tcs = b.parse_ollama_stream(lines, d.append)
+assert content == "selam dunya" and d == ["selam ", "dunya"] and tcs == []
+
+# SSE ayrıştırıcı: tool_calls argümanları birleştirilir
+d = []
+sse = ["data: " + json.dumps({"choices": [{"delta": {"content": "a"}}]}),
+       "data: " + json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "x", "function": {"name": "read_file", "arguments": '{"pa'}}]}}]}),
+       "data: " + json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'th":"ad.txt"}'}}]}}]}),
+       "data: [DONE]"]
+content, tcs = b.parse_openai_sse(sse, d.append)
+assert content == "a" and len(tcs) == 1
+assert tcs[0]["function"]["name"] == "read_file"
+assert json.loads(tcs[0]["function"]["arguments"]) == {"path": "ad.txt"}
+
+# nucleus çevrimdışı dosya niyetleri
+out = b.nucleus([{"role": "user", "content": "dosyaları listele"}])
+assert "ad.txt" in out, out
+out = b.nucleus([{"role": "user", "content": "oku ad.txt"}])
+assert "ada lokantası" in out, out
+
+print("ALL UNIT OK")
+`;
+  const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8" });
+  assert.equal(r.status, 0, `birim testi başarısız:\n${r.stderr}\n${r.stdout}`);
+  assert.match(r.stdout, /ALL UNIT OK/);
+});
+
+/* ---------------- canlı HTTP + WebSocket ---------------- */
+
+function waitForPort(child: ChildProcess): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error("port beklenemedi: " + buf)), 15000);
+    child.stdout!.on("data", (d: Buffer) => {
+      buf += String(d);
+      const m = buf.match(/dinliyor: http:\/\/127\.0\.0\.1:(\d+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(Number(m[1]));
+      }
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`daemon erken çıktı (${code}): ${buf}`));
+    });
+  });
+}
+
+async function post(port: number, body: unknown): Promise<Record<string, unknown>> {
+  const res = await fetch(`http://127.0.0.1:${port}/v1/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  assert.equal(res.status, 200);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** İstemci kareleri: maskeli, tek parça. */
+function wsFrame(payload: Buffer, op = 1): Buffer {
+  const mask = Buffer.from([0x37, 0xfa, 0x21, 0x3d]);
+  const header: number[] = [0x80 | op];
+  const n = payload.length;
+  if (n < 126) header.push(0x80 | n);
+  else if (n < 65536) header.push(0x80 | 126, (n >> 8) & 0xff, n & 0xff);
+  else {
+    header.push(0x80 | 127);
+    for (let i = 7; i >= 0; i--) header.push(Math.floor(n / 2 ** (8 * i)) & 0xff);
+  }
+  const masked = Buffer.from(payload.map((b, i) => b ^ mask[i % 4]));
+  return Buffer.concat([Buffer.from(header), mask, masked]);
+}
+
+class WSConn {
+  private buf = Buffer.alloc(0);
+  private queue: { op: number; payload: Buffer }[] = [];
+  private waiters: ((f: { op: number; payload: Buffer }) => void)[] = [];
+
+  constructor(private sock: net.Socket) {
+    sock.on("data", (d) => this.feed(d));
+    sock.on("error", () => {});
+  }
+
+  feed(d: Buffer): void {
+    this.buf = Buffer.concat([this.buf, d]);
+    for (;;) {
+      if (this.buf.length < 2) return;
+      const op = this.buf[0] & 0x0f;
+      let len = this.buf[1] & 0x7f;
+      let off = 2;
+      if (len === 126) {
+        if (this.buf.length < 4) return;
+        len = this.buf.readUInt16BE(2);
+        off = 4;
+      } else if (len === 127) {
+        if (this.buf.length < 10) return;
+        len = Number(this.buf.readBigUInt64BE(2));
+        off = 10;
+      }
+      if (this.buf.length < off + len) return;
+      const frame = { op, payload: this.buf.subarray(off, off + len) };
+      this.buf = this.buf.subarray(off + len);
+      const w = this.waiters.shift();
+      if (w) w(frame);
+      else this.queue.push(frame);
+    }
+  }
+
+  async next(timeoutMs = 15000): Promise<{ op: number; payload: Buffer }> {
+    if (this.queue.length) return this.queue.shift()!;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("ws kare zaman aşımı")), timeoutMs);
+      this.waiters.push((f) => {
+        clearTimeout(timer);
+        resolve(f);
+      });
+    });
+  }
+
+  /** text karelerini JSON olarak oku; type'e ulaşana kadar topla. */
+  async jsonUntil(type: string): Promise<Record<string, unknown>[]> {
+    const seen: Record<string, unknown>[] = [];
+    for (;;) {
+      const f = await this.next();
+      if (f.op !== 1) continue;
+      const obj = JSON.parse(f.payload.toString()) as Record<string, unknown>;
+      seen.push(obj);
+      if (obj.type === type) return seen;
+      if (obj.type === "error") throw new Error("ws hata: " + String(obj.message));
+    }
+  }
+}
+
+/** HTTP upgrade yapar, başlığı doğrular ve kalan veriyi WSConn'e devreder. */
+function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: net.Socket }> {
+  return new Promise((resolve, reject) => {
+    const key = Buffer.from("babelos-ws-test-key!").toString("base64");
+    const sock = net.connect(port, "127.0.0.1");
+    const timer = setTimeout(() => reject(new Error("101 bekleniyordu")), 15000);
+    let buf = Buffer.alloc(0);
+    const stage = (d: Buffer) => {
+      buf = Buffer.concat([buf, d]);
+      const idx = buf.indexOf("\r\n\r\n");
+      if (idx < 0) return;
+      clearTimeout(timer);
+      sock.off("data", stage);
+      const head = buf.subarray(0, idx + 4).toString();
+      const rest = buf.subarray(idx + 4);
+      const accept = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+      if (!head.startsWith("HTTP/1.1 101") || !head.includes("Sec-WebSocket-Accept: " + accept)) {
+        reject(new Error("geçersiz el sıkışma: " + head));
+        return;
+      }
+      const conn = new WSConn(sock);
+      if (rest.length) conn.feed(rest);
+      resolve({ head, conn, sock });
+    };
+    sock.on("connect", () => {
+      sock.write(
+        `GET /v1/stream HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\n` +
+          `Connection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+      );
+      sock.on("data", stage);
+    });
+    sock.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket akışı", { skip, timeout: 60000 }, async () => {
+  const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    const port = await waitForPort(child);
+
+    // /health
+    const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;
+    assert.equal(health.ok, true);
+    assert.equal(health.version, "1.0.0");
+    assert.equal(health.root, realpathSync(rootDir));
+
+    // /v1/chat — çevrimdışı nucleus
+    const math = await post(port, { messages: [{ role: "user", content: "3+4*2" }] });
+    assert.equal(math.text, "11");
+    assert.equal(math.provider, "nucleus");
+
+    // /v1/chat — araç niyeti (nucleus list_dir yürütür)
+    const listing = await post(port, { messages: [{ role: "user", content: "dosyaları listele" }] });
+    assert.match(String(listing.text), /ad\.txt/);
+
+    // dosya bağlamı kabul edilir ve dosyayı görür (oku niyeti bağlamı okumaz —
+    // bağlam system mesajıdır; nucleus kullanıcı metnine bakar: dosya adı üzerinden)
+    const withFile = await post(port, {
+      messages: [{ role: "user", content: "oku ad.txt" }],
+      files: ["ad.txt"],
+    });
+    assert.match(String(withFile.text), /ada lokantası/);
+
+    // ---- WebSocket ----
+    const { conn, sock } = await wsConnect(port);
+
+    // ping → pong
+    sock.write(wsFrame(Buffer.from('{"type":"ping"}')));
+    const pong = (await conn.jsonUntil("pong"))[0];
+    assert.equal(pong.type, "pong");
+
+    // chat → delta* + done
+    sock.write(
+      wsFrame(
+        Buffer.from(JSON.stringify({ type: "chat", messages: [{ role: "user", content: "3+4*2" }], tools: true })),
+      ),
+    );
+    const events = await conn.jsonUntil("done");
+    const deltas = events.filter((e) => e.type === "delta").map((e) => String(e.text));
+    assert.equal(deltas.join(""), "11");
+    assert.equal(events[events.length - 1].provider, "nucleus");
+
+    // close çerçevesi
+    sock.write(wsFrame(Buffer.from([0x03, 0xe8]), 8));
+    sock.end();
+  } finally {
+    child.kill("SIGKILL");
+  }
+});

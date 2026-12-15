@@ -206,25 +206,54 @@ WantedBy=multi-user.target
 `;
 
 const BABEL_CLI = `#!/usr/bin/env bash
-# babel — BabelOS komut satırı zeka arayüzü
-# Kullanım: babel "bu klasördeki js dosyalarını topla"
+# babel — BabelOS komut satırı zeka arayüzü (babeld v1)
+# Kullanım: babel "istek"
+#          babel @notlar.md "bu dosyayı özetle"   → @ ile dosya bağlamı
 set -euo pipefail
 
 URL="\${BABEL_URL:-http://127.0.0.1:1777}"
-PROMPT="\$*"
+
+FILES=()
+ARGS=()
+for a in "\$@"; do
+  case "\$a" in
+    @*) FILES+=("\${a#@}") ;;
+    *)   ARGS+=("\$a") ;;
+  esac
+done
+PROMPT="\${ARGS[*]:-}"
 
 if [ -z "\$PROMPT" ]; then
-  echo "babel — kullanım: babel \"istek\""; exit 0
+  echo 'babel — kullanım: babel [@dosya ...] istek'
+  exit 0
 fi
 
-if command -v jq >/dev/null 2>&1; then
-  PAYLOAD=\$(jq -n --arg p "\$PROMPT" '{messages:[{role:"user",content:\$p}],stream:false}')
+PAYLOAD=""
+if command -v python3 >/dev/null 2>&1; then
+  PAYLOAD="\$(python3 - "\$PROMPT" "\${FILES[@]}" <<'PY'
+import json, sys
+print(json.dumps({"messages": [{"role": "user", "content": sys.argv[1]}],
+                  "files": sys.argv[2:], "stream": False, "tools": True}, ensure_ascii=False))
+PY
+)"
+elif command -v jq >/dev/null 2>&1; then
+  if [ "\${#FILES[@]}" -gt 0 ]; then
+    PAYLOAD="\$(jq -n --arg p "\$PROMPT" --args '{messages:[{role:"user",content:$p}],files:$ARGS.positional,stream:false,tools:true}' "\${FILES[@]}")"
+  else
+    PAYLOAD="\$(jq -n --arg p "\$PROMPT" '{messages:[{role:"user",content:$p}],files:[],stream:false,tools:true}')"
+  fi
 else
-  PAYLOAD="{\\"messages\\":[{\\"role\\":\\"user\\",\\"content\\":\$PROMPT}],\\"stream\\":false}"
+  PAYLOAD="{\\"messages\\":[{\\"role\\":\\"user\\",\\"content\\":\\"}\$PROMPT\\"}],\\"files\\":[],\\"stream\\":false,\\"tools\\":true}"
 fi
 
-curl -sN "\$URL/v1/chat" -H 'Content-Type: application/json' -d "\$PAYLOAD" \\
-  | sed -n 's/.*"content":"\\([^"]*\\)".*/\\1/p' || true
+RESP="\$(curl -sN "\$URL/v1/chat" -H 'Content-Type: application/json' -d "\$PAYLOAD" || true)"
+if command -v python3 >/dev/null 2>&1; then
+  printf '%s' "\$RESP" | python3 -c 'import json, sys
+try:
+    print(json.load(sys.stdin).get("text", ""))
+except Exception:
+    print("")' || true
+fi
 echo
 `;
 
@@ -290,16 +319,23 @@ echo "  → reboot yaz"
 
 const BABELD_PY = `#!/usr/bin/env python3
 """
-babeld — BabelOS yapay zeka daemon'u
-======================================
-127.0.0.1:1777 üzerinde HTTP API sunar. Sıra:
+babeld — BabelOS yapay zeka daemon'u v1
+========================================
+127.0.0.1:1777 üzerinde HTTP + WebSocket API sunar. Sıra:
   1) ollama  (yerel, ücretsiz, çevrimdışı)
   2) openai-uyumlu (Groq / OpenRouter :free — ücretsiz anahtarla)
   3) nucleus (gömülü deterministik motor — her koşulda çalışır)
 
+v1 özellikleri:
+  * WebSocket akış: GET /v1/stream — token delta olayları (RFC6455)
+  * Araç çağrısı (tool calling): salt-okunur list_dir / read_file,
+    kök dizin (--root) hapsinde; sağlayıcı tool_calls döngüsü
+  * Dosya bağlamı: messages yanında "files" — kök dizine kilitli,
+    boyut sınırlı dosyalar system mesajı olarak enjekte edilir
+
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, json, time, urllib.request, urllib.error
+import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -307,12 +343,21 @@ OLLAMA_HOST = "http://127.0.0.1:11434"
 OPENAI_BASE = ""
 OPENAI_KEY = ""
 MODEL = {"ollama": "llama3.2", "openai": "llama-3.3-70b-versatile"}
+ROOT = os.path.realpath(os.path.expanduser(os.environ.get("HOME", "/")))
 LOG = []
+VERSION = "1.0.0"
+MAX_FILE_BYTES = 32000
+MAX_FILES = 8
+MAX_TOOL_ROUNDS = 3
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
 
 def log(msg):
     line = time.strftime("[%H:%M:%S] ") + msg
-    LOG.append(line); LOG[:] = LOG[-200:]
+    LOG.append(line)
+    LOG[:] = LOG[-200:]
     print(line, flush=True)
+
 
 def http_json(url, payload=None, headers=None, timeout=60):
     data = json.dumps(payload).encode() if payload is not None else None
@@ -320,55 +365,446 @@ def http_json(url, payload=None, headers=None, timeout=60):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
-def try_ollama(messages):
-    out = http_json(OLLAMA_HOST + "/api/chat",
-                    {"model": MODEL["ollama"], "messages": messages, "stream": False})
-    return out.get("message", {}).get("content", "")
 
-def try_openai(messages):
-    headers = {"Content-Type": "application/json"}
-    if OPENAI_KEY:
-        headers["Authorization"] = "Bearer " + OPENAI_KEY
-    out = http_json(OPENAI_BASE.rstrip("/") + "/chat/completions",
-                    {"model": MODEL["openai"], "messages": messages, "stream": False},
-                    headers=headers)
-    return out["choices"][0]["message"]["content"]
+# ------------------------------------------------------------------ yol hapsi
+def resolve_path(p):
+    """Yolu --root içinde çöz; kök dışına çıkış PermissionError."""
+    p = str(p if p is not None else ".")
+    full = os.path.realpath(p) if os.path.isabs(p) else os.path.realpath(os.path.join(ROOT, p))
+    if full != ROOT and not full.startswith(ROOT + os.sep):
+        raise PermissionError("kök dizin dışında: " + p)
+    return full
+
+
+# ------------------------------------------------------------------ araçlar
+def list_dir(path=".", max_entries=200):
+    d = resolve_path(path)
+    if not os.path.isdir(d):
+        raise NotADirectoryError(str(path))
+    entries = sorted(os.listdir(d))[:max_entries]
+    out = []
+    for e in entries:
+        out.append(e + ("/" if os.path.isdir(os.path.join(d, e)) else ""))
+    return "\\n".join(out) if out else "(boş dizin)"
+
+
+def read_file(path, max_bytes=MAX_FILE_BYTES):
+    full = resolve_path(path)
+    if not os.path.isfile(full):
+        raise FileNotFoundError(str(path))
+    cap = max(1, min(int(max_bytes or MAX_FILE_BYTES), 200000))
+    with open(full, encoding="utf-8", errors="replace") as f:
+        data = f.read(cap)
+    if len(data) == cap:
+        data += "\\n... (kırpıldı)"
+    return data
+
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_dir",
+            "description": "Bir dizindeki dosya ve klasörleri listeler (kök dizinle sınırlı).",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string", "description": "Kök dizine göreli yol; . kökün kendisi"}},
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Bir dosyanın metin içeriğini okur (kök dizinle sınırlı, boyut sınırlı).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Kök dizine göreli yol"},
+                    "max_bytes": {"type": "integer", "description": "Üst okuma sınırı (varsayılan 32000)"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+]
+
+
+def execute_tool(name, args):
+    args = args or {}
+    if name == "list_dir":
+        return list_dir(args.get("path", "."))
+    if name == "read_file":
+        return read_file(args.get("path", ""), args.get("max_bytes"))
+    raise ValueError("bilinmeyen araç: " + str(name))
+
+
+def tool_messages(tool_calls):
+    out = []
+    for tc in tool_calls:
+        fn = tc.get("function") or {}
+        name = fn.get("name", "")
+        args = fn.get("arguments") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args) if args.strip() else {}
+            except Exception:
+                args = {"_raw": args}
+        try:
+            res = execute_tool(name, args)
+        except Exception as e:
+            res = "HATA: " + str(e)
+        log("araç " + name + " → " + str(len(res)) + " bayt")
+        out.append({
+            "role": "tool",
+            "content": res,
+            "tool_call_id": tc.get("id") or name,
+            "tool_name": name,
+        })
+    return out
+
+
+# ------------------------------------------------------------------ dosya bağlamı
+def build_file_context(files):
+    blocks = []
+    for f in list(files or [])[:MAX_FILES]:
+        try:
+            full = resolve_path(f)
+            if not os.path.isfile(full):
+                blocks.append("Dosya: " + str(f) + "\\n(yok)")
+                continue
+            with open(full, encoding="utf-8", errors="replace") as fh:
+                data = fh.read(MAX_FILE_BYTES)
+            blocks.append("Dosya: " + str(f) + "\\n" + data)
+        except Exception as e:
+            blocks.append("Dosya: " + str(f) + "\\n(okunamadı: " + str(e) + ")")
+    return "\\n\\n".join(blocks)
+
+
+def prep(messages, files):
+    msgs = list(messages or [])
+    if files:
+        ctx = build_file_context(files)
+        if ctx:
+            msgs = [{"role": "system", "content": "Bağlam dosyaları:\\n\\n" + ctx}] + msgs
+    return msgs
+
+
+# ------------------------------------------------------------------ sağlayıcılar
+def run_round(name, messages, tools):
+    """Tek tur: (içerik, tool_calls). Ağ tabanlı sağlayıcılar için."""
+    if name == "ollama":
+        payload = {"model": MODEL["ollama"], "messages": messages, "stream": False}
+        if tools:
+            payload["tools"] = TOOLS
+        out = http_json(OLLAMA_HOST + "/api/chat", payload)
+        m = out.get("message", {}) or {}
+        return m.get("content") or "", list(m.get("tool_calls") or [])
+    if name == "openai":
+        headers = {"Content-Type": "application/json"}
+        if OPENAI_KEY:
+            headers["Authorization"] = "Bearer " + OPENAI_KEY
+        payload = {"model": MODEL["openai"], "messages": messages, "stream": False}
+        if tools:
+            payload["tools"] = TOOLS
+        out = http_json(OPENAI_BASE.rstrip("/") + "/chat/completions", payload, headers=headers)
+        m = (out["choices"][0].get("message") or {})
+        return m.get("content") or "", list(m.get("tool_calls") or [])
+    raise ValueError("çevrimiçi olmayan sağlayıcı: " + str(name))
+
+
+def parse_ollama_stream(lines, on_delta):
+    """NDJSON çizgilerinden (içerik, tool_calls) üretir."""
+    content = ""
+    tcs = {}
+    for raw in lines:
+        line = raw.decode(errors="replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except Exception:
+            continue
+        msg = obj.get("message") or {}
+        c = msg.get("content") or ""
+        if c:
+            content += c
+            on_delta(c)
+        for i, tc in enumerate(msg.get("tool_calls") or []):
+            tcs[len(tcs) + i] = tc
+    return content, [tcs[k] for k in sorted(tcs)]
+
+
+def parse_openai_sse(lines, on_delta):
+    """SSE 'data: ...' çizgilerinden (içerik, tool_calls) üretir."""
+    content = ""
+    tcs = {}
+    for raw in lines:
+        line = raw.decode(errors="replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        for ch in obj.get("choices") or []:
+            d = ch.get("delta") or {}
+            c = d.get("content") or ""
+            if c:
+                content += c
+                on_delta(c)
+            for tc in d.get("tool_calls") or []:
+                i = tc.get("index", len(tcs))
+                slot = tcs.setdefault(i, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if tc.get("id"):
+                    slot["id"] = tc["id"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    slot["function"]["name"] = fn["name"]
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += fn["arguments"]
+    return content, [tcs[k] for k in sorted(tcs)]
+
+
+def stream_round(name, messages, tools, on_delta):
+    """Tek tur akışlı: (içerik, tool_calls)."""
+    if name == "nucleus":
+        t = nucleus(messages)
+        if t:
+            on_delta(t)
+        return t, []
+    if name == "ollama":
+        payload = {"model": MODEL["ollama"], "messages": messages, "stream": True}
+        if tools:
+            payload["tools"] = TOOLS
+        req = urllib.request.Request(OLLAMA_HOST + "/api/chat", data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return parse_ollama_stream(r, on_delta)
+    if name == "openai":
+        headers = {"Content-Type": "application/json"}
+        if OPENAI_KEY:
+            headers["Authorization"] = "Bearer " + OPENAI_KEY
+        payload = {"model": MODEL["openai"], "messages": messages, "stream": True}
+        if tools:
+            payload["tools"] = TOOLS
+        req = urllib.request.Request(OPENAI_BASE.rstrip("/") + "/chat/completions",
+                                     data=json.dumps(payload).encode(), headers=headers)
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return parse_openai_sse(r, on_delta)
+    raise ValueError("çevrimiçi olmayan sağlayıcı: " + str(name))
+
 
 def nucleus(messages):
-    """Ağ yoksa bile çalışan deterministik motor."""
-    last = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    """Ağ yoksa bile çalışan deterministik motor; dosya araçlarını da yönetir."""
+    last = next((m.get("content") or "" for m in reversed(messages) if m.get("role") == "user"), "")
     try:
         if any(ch in last for ch in "+-*/") and any(ch.isdigit() for ch in last):
             expr = "".join(c for c in last if c in "0123456789+-*/(). ")
             return str(eval(expr))  # yalnızca sayısal ifade
     except Exception:
         pass
-    low = last.lower()
+    low = last.lower().strip()
+    if any(k in low for k in ("listele", "dosyaları göster", "klasörde ne var", "hangi dosya")):
+        try:
+            return "Dizin listesi:\\n" + list_dir(".")
+        except Exception as e:
+            return "Dizin listelenemedi: " + str(e)
+    if low.startswith("oku ") or low.startswith("read "):
+        p = last.split(None, 1)[1].strip().strip("\\"'")
+        try:
+            return read_file(p)
+        except Exception as e:
+            return "Dosya okunamadı: " + str(e)
     if any(k in low for k in ("iso", "kurulum", "derle")):
         return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.9.2-x86_64.iso\\n"
                 "Kurulum devre dışı: gerçek disklerde kullanmayın.")
     if any(k in low for k in ("kod", "fonksiyon", "python", "javascript")):
-        return "def grupla(liste, anahtar):\\n    from collections import defaultdict\\n    d = defaultdict(list)\\n    [d[x[anahtar]].append(x) for x in liste]\\n    return dict(d)"
+        return ("def grupla(liste, anahtar):\\n"
+                "    from collections import defaultdict\\n"
+                "    d = defaultdict(list)\\n"
+                "    [d[x[anahtar]].append(x) for x in liste]\\n"
+                "    return dict(d)")
     return ("Yerel Nucleus motoru çalışıyor (bulut sağlayıcı kapalı). "
             "Ollama'yı başlatın: 'ollama serve' + 'ollama pull llama3.2'.")
 
-ROUTES = {"ollama": try_ollama, "openai": try_openai, "nucleus": nucleus}
 
-def answer(messages):
+def answer(messages, files=None, tools=True):
+    """HTTP /v1/chat — araç döngülü, bağlam dosyalı yanıt."""
     errors = {}
+    base = prep(messages, files)
     for name in PROVIDER_ORDER:
         if name == "openai" and not OPENAI_BASE:
             continue
         try:
             t0 = time.time()
-            text = ROUTES[name](messages)
-            log(f"sağlayıcı={name} süresi={time.time()-t0:.2f}s")
-            return {"text": text, "provider": name, "ms": int((time.time()-t0)*1000)}
+            pm = list(base)
+            content = ""
+            if name == "nucleus":
+                content = nucleus(pm)
+            else:
+                for _ in range(MAX_TOOL_ROUNDS):
+                    content, tcs = run_round(name, pm, tools)
+                    if not tcs:
+                        break
+                    pm.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+                    pm.extend(tool_messages(tcs))
+            log("sağlayıcı=" + name + " süresi=" + ("%.2f" % (time.time() - t0)) + "s")
+            return {"text": content, "provider": name, "ms": int((time.time() - t0) * 1000)}
         except Exception as e:
-            errors[name] = str(e); log(f"hata {name}: {e}")
-    return {"text": nucleus(messages), "provider": "nucleus", "errors": errors}
+            errors[name] = str(e)
+            log("hata " + name + ": " + str(e))
+    return {"text": nucleus(base), "provider": "nucleus", "errors": errors}
 
+
+def stream_answer(messages, files=None, tools=True, on_delta=None):
+    """WebSocket /v1/stream — delta olayları üreten sürüm."""
+    on_delta = on_delta or (lambda t: None)
+    errors = {}
+    base = prep(messages, files)
+    for name in PROVIDER_ORDER:
+        if name == "openai" and not OPENAI_BASE:
+            continue
+        try:
+            t0 = time.time()
+            pm = list(base)
+            content = ""
+            for _ in range(MAX_TOOL_ROUNDS):
+                content, tcs = stream_round(name, pm, tools, on_delta)
+                if not tcs:
+                    break
+                pm.append({"role": "assistant", "content": content or "", "tool_calls": tcs})
+                pm.extend(tool_messages(tcs))
+            log("akış sağlayıcı=" + name + " süresi=" + ("%.2f" % (time.time() - t0)) + "s")
+            res = {"text": content, "provider": name, "ms": int((time.time() - t0) * 1000)}
+            if errors:
+                res["errors"] = errors
+            return res
+        except Exception as e:
+            errors[name] = str(e)
+            log("hata " + name + ": " + str(e))
+    t = nucleus(base)
+    on_delta(t)
+    res = {"text": t, "provider": "nucleus", "errors": errors}
+    return res
+
+
+# ------------------------------------------------------------------ WebSocket (RFC6455)
+def ws_handshake(handler):
+    key = handler.headers.get("Sec-WebSocket-Key")
+    if not key:
+        handler._send(400, {"error": "eksik Sec-WebSocket-Key"})
+        return False
+    accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+    handler.send_response(101)
+    handler.send_header("Upgrade", "websocket")
+    handler.send_header("Connection", "Upgrade")
+    handler.send_header("Sec-WebSocket-Accept", accept)
+    handler.end_headers()
+    handler.wfile.flush()
+    return True
+
+
+def ws_recv(handler, maxlen=1 << 20):
+    hdr = handler.rfile.read(2)
+    if len(hdr) < 2:
+        return None
+    fin = bool(hdr[0] & 0x80)
+    op = hdr[0] & 0x0F
+    masked = bool(hdr[1] & 0x80)
+    ln = hdr[1] & 0x7F
+    if ln == 126:
+        b = handler.rfile.read(2)
+        if len(b) < 2:
+            return None
+        ln = int.from_bytes(b, "big")
+    elif ln == 127:
+        b = handler.rfile.read(8)
+        if len(b) < 8:
+            return None
+        ln = int.from_bytes(b, "big")
+    if ln > maxlen:
+        raise ValueError("çok büyük kare: " + str(ln))
+    mask = handler.rfile.read(4) if masked else None
+    payload = handler.rfile.read(ln) if ln else b""
+    if mask:
+        payload = bytes(payload[i] ^ mask[i % 4] for i in range(len(payload)))
+    return fin, op, payload
+
+
+def ws_send(handler, op, payload):
+    body = bytearray([0x80 | op])
+    n = len(payload)
+    if n < 126:
+        body.append(n)
+    elif n < 65536:
+        body.append(126)
+        body += n.to_bytes(2, "big")
+    else:
+        body.append(127)
+        body += n.to_bytes(8, "big")
+    body += payload
+    handler.wfile.write(bytes(body))
+    handler.wfile.flush()
+
+
+def ws_serve(handler):
+    buf = b""
+    while True:
+        fr = ws_recv(handler)
+        if fr is None:
+            return
+        fin, op, payload = fr
+        if op == 8:  # close
+            ws_send(handler, 8, payload[:125])
+            return
+        if op == 9:  # ping
+            ws_send(handler, 10, payload)
+            continue
+        if op == 10:  # pong
+            continue
+        if op in (1, 2):
+            buf = payload
+        elif op == 0:  # continuation
+            buf += payload
+        else:
+            continue
+        if not fin:
+            continue
+        try:
+            msg = json.loads(buf.decode("utf-8"))
+        except Exception:
+            ws_send(handler, 1, json.dumps({"type": "error", "message": "geçersiz JSON"}).encode())
+            buf = b""
+            continue
+        buf = b""
+        typ = msg.get("type", "chat")
+        if typ == "ping":
+            ws_send(handler, 1, json.dumps({"type": "pong"}).encode())
+            continue
+        if typ != "chat":
+            ws_send(handler, 1, json.dumps({"type": "error", "message": "bilinmeyen mesaj türü"}).encode())
+            continue
+
+        def on_delta(t):
+            ws_send(handler, 1, json.dumps({"type": "delta", "text": t}, ensure_ascii=False).encode())
+
+        try:
+            res = stream_answer(msg.get("messages", []), msg.get("files"), msg.get("tools", True), on_delta)
+            ws_send(handler, 1, json.dumps({"type": "done", **res}, ensure_ascii=False).encode())
+        except Exception as e:
+            ws_send(handler, 1, json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False).encode())
+
+
+# ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "babeld/" + VERSION
+
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
@@ -381,22 +817,32 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Sec-WebSocket-Key, Sec-WebSocket-Version, Upgrade, Connection")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/health":
+        path = self.path.split("?")[0]
+        if path == "/v1/stream" and (self.headers.get("Upgrade") or "").lower() == "websocket":
+            if ws_handshake(self):
+                try:
+                    ws_serve(self)
+                except Exception as e:
+                    log("ws hata: " + str(e))
+            return
+        if path == "/health":
             ok = False
             try:
-                http_json(OLLAMA_HOST + "/api/tags", timeout=2); ok = True
+                http_json(OLLAMA_HOST + "/api/tags", timeout=2)
+                ok = True
             except Exception:
                 pass
-            self._send(200, {"ok": True, "version": "0.9.2", "ollama": ok,
-                             "providers": PROVIDER_ORDER, "log": LOG[-20:]})
-        elif self.path == "/v1/models":
+            self._send(200, {"ok": True, "version": VERSION, "ollama": ok,
+                             "providers": PROVIDER_ORDER, "root": ROOT, "log": LOG[-20:]})
+        elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
-        elif self.path == "/log":
+        elif path == "/log":
             self._send(200, {"log": LOG})
         else:
             self._send(404, {"error": "bilinmeyen yol"})
@@ -405,11 +851,12 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         try:
             payload = json.loads(self.rfile.read(n).decode() or "{}")
-        except Exception as e:
-            return self._send(400, {"error": str(e)})
-        if self.path == "/v1/chat":
-            self._send(200, answer(payload.get("messages", [])))
-        elif self.path == "/v1/config":
+        except Exception:
+            return self._send(400, {"error": "geçersiz JSON"})
+        if self.path.split("?")[0] == "/v1/chat":
+            res = answer(payload.get("messages", []), payload.get("files"), payload.get("tools", True))
+            self._send(200, res)
+        elif self.path.split("?")[0] == "/v1/config":
             global OPENAI_BASE, OPENAI_KEY
             OPENAI_BASE = payload.get("openaiBase", OPENAI_BASE)
             OPENAI_KEY = payload.get("openaiKey", OPENAI_KEY)
@@ -421,16 +868,21 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--http", default="127.0.0.1:1777")
+    ap.add_argument("--root", default=os.environ.get("HOME", "/"))
     ap.add_argument("--openai-base", default="")
     ap.add_argument("--openai-key", default="")
     args = ap.parse_args()
     OPENAI_BASE, OPENAI_KEY = args.openai_base, args.openai_key
-    host, port = args.http.rsplit(":", 1)
-    log(f"babeld 0.9.2 dinliyor: http://{host}:{port}")
-    ThreadingHTTPServer((host, int(port)), Handler).serve_forever()
+    ROOT = os.path.realpath(os.path.expanduser(args.root))
+    host, _ = args.http.rsplit(":", 1)
+    srv = ThreadingHTTPServer((host, int(_)), Handler)
+    actual = srv.server_address[1]
+    log("babeld " + VERSION + " dinliyor: http://" + host + ":" + str(actual) + " kök=" + ROOT)
+    srv.serve_forever()
 `;
 
 const HYPRLAND = `# BabelOS Wayland kabuğu
@@ -568,7 +1020,7 @@ const ARCH_MD = `# BabelOS Mimari
 - **Sandbox**: kullanıcı kodu \`allow-scripts\` iframe'inde koşar, \`postMessage\` ile çıktı akar.
 
 ## Gerçek sistem
-- **babeld**: stdlib Python daemon, 127.0.0.1:1777. Sağlayıcı sırası konfigüre edilebilir.
+- **babeld v1**: stdlib Python daemon, 127.0.0.1:1777 — HTTP + WebSocket akış (\`/v1/stream\`), salt-okunur araç çağrısı (list_dir / read_file, --root hapsi), @dosya bağlamı. Sağlayıcı sırası konfigüre edilebilir.
 - **Nucleus**: Ollama ve bulut yoksa devreye giren kural tabanlı motor; sistem asla ölü zekayla kalmaz.
 - **Ollama**: tamamen yerel ve ücretsiz; \`ollama pull llama3.2\` ile 2 GB model.
 `;
