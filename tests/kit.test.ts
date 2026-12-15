@@ -71,6 +71,13 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   const archisoConf = kit.find((f) => f.path.endsWith("mkinitcpio.conf.d/archiso.conf"));
   assert.ok(archisoConf, "mkinitcpio.conf.d/archiso.conf yok");
   assert.match(archisoConf!.content, /HOOKS=\([^)]*\barchiso\b/, "HOOKS archiso hook'unu içermeli");
+  // firstboot sihirbazı login'i blokluyordu → sessiz override + machine-id kurulumu.
+  const firstboot = kit.find((f) => f.path.endsWith("etc/systemd/system/systemd-firstboot.service"));
+  assert.ok(firstboot, "systemd-firstboot override'ı yok");
+  assert.match(firstboot!.content, /systemd-machine-id-setup/, "firstboot override machine-id kurmalı");
+  assert.doesNotMatch(firstboot!.content, /--prompt/, "firstboot override prompt içermemeli");
+  assert.ok(kit.find((f) => f.path.endsWith("etc/hostname")), "etc/hostname yok");
+  assert.ok(kit.find((f) => f.path.endsWith("etc/locale.conf")), "etc/locale.conf yok");
 
   const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
   assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");
