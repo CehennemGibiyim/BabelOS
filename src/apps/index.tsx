@@ -1,4 +1,5 @@
 import { useCustom } from "../os/custom";
+import { withAppCSP } from "../os/sandbox";
 import { tt } from "../os/i18n";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
@@ -40,7 +41,7 @@ export function renderApp(win: WindowState) {
         <div className="shrink-0 border-b border-white/[0.07] bg-black/30 px-3 py-1.5 text-[10.5px] text-white/40">
           sandbox · {app.provider} · /apps/{app.id}.html
         </div>
-        <iframe title={app.name} sandbox="allow-scripts allow-modals allow-pointer-lock" srcDoc={app.html} className="min-h-0 flex-1" />
+        <iframe title={app.name} sandbox="allow-scripts allow-modals allow-pointer-lock" srcDoc={withAppCSP(app.html)} className="min-h-0 flex-1" />
       </div>
     );
   }

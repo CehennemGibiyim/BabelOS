@@ -160,6 +160,7 @@ function systemPrompt(): string {
     "- Çıktı <!doctype html> ile başlamalı ve </html> ile bitmeli.",
     "- Açıklama, markdown, kod bloğu işareti YAZMA — sadece HTML döndür.",
     "- inline <style> ve <script> kullan, CDN yasağı var.",
+    "- eval, new Function ve harici kaynak (http/https) KULLANMA — güvenlik politikası bunları zaten engeller.",
     "- localStorage ile kalıcı veri sakla.",
     "- Arayüzü güzel yap: cam efekti, yumuşak köşeler, boşluk, hover.",
   ].join("\n");

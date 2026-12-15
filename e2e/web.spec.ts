@@ -1184,3 +1184,31 @@ test("an installed app exports a shareable .bapp without a publisher identity", 
   expect(json.html).toContain("paylaşım çalışıyor");
   await expect(page.getByText("Paket indirildi")).toBeVisible();
 });
+
+test("a launched custom app runs under the injected sandbox CSP", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  const pkg = {
+    format: "babelos.app", version: 1, id: "csp-kilidi", name: "CSP Kilidi", icon: "🔒",
+    desc: "E2E CSP testi", shortcut: true, provider: "test",
+    html: '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>CSP Kilidi</title></head><body><h1 id="k">csp çalışıyor</h1></body></html>',
+  };
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
+  await (await chooser).setFiles({ name: "csp-kilidi.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(page.getByText("CSP Kilidi kuruldu")).toBeVisible();
+
+  const shortcut = page.locator(".desktop-shortcut", { hasText: "CSP Kilidi" });
+  await shortcut.dblclick();
+  const frame = page.frameLocator('iframe[title="CSP Kilidi"]');
+  await expect(frame.locator("#k")).toHaveText("csp çalışıyor");
+
+  // Lansman belgesi CSP meta'sı taşır: ağ kapalı, eval yok.
+  const meta = frame.locator('meta[http-equiv="Content-Security-Policy"]');
+  await expect(meta).toHaveCount(1);
+  const content = await meta.getAttribute("content");
+  expect(content).toContain("connect-src 'none'");
+  expect(content).not.toContain("unsafe-eval");
+});

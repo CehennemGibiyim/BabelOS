@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewHTML, runJS } from "../src/os/sandbox";
+import { previewHTML, runJS, withAppCSP } from "../src/os/sandbox";
 
 test("sandbox accepts messages only from its own frame and limits output", async () => {
   const originalWindow = globalThis.window;
@@ -62,4 +62,23 @@ test("HTML preview policy precedes user scripts even before a head tag", () => {
   assert.match(doc, /form-action 'none'/);
   assert.match(doc, /img-src data: blob:/);
   assert.equal((doc.match(/<!doctype html>/ig) ?? []).length, 1);
+});
+
+test("app CSP keeps inline scripts but closes eval and the network", () => {
+  const doc = previewHTML("<script>1</script>");
+  assert.ok(!doc.includes("unsafe-eval"));
+  assert.match(doc, /script-src 'unsafe-inline'/);
+  assert.match(doc, /connect-src 'none'/);
+});
+
+test("withAppCSP prefixes the policy exactly once before any user HTML", () => {
+  const out = withAppCSP(
+    '<!doctype html><html><head><script src="https://evil.example/x.js"></script></head><body>merhaba</body></html>',
+  );
+  assert.equal((out.match(/<!doctype html>/gi) ?? []).length, 1);
+  assert.ok(out.indexOf("Content-Security-Policy") < out.indexOf("<html>"));
+  assert.ok(out.indexOf("Content-Security-Policy") < out.indexOf('src="https://evil.example/x.js"'));
+  assert.ok(out.includes("merhaba"));
+  assert.ok(!out.includes("unsafe-eval"));
+  assert.match(out, /connect-src 'none'/);
 });
