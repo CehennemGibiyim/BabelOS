@@ -99,7 +99,7 @@ Bu deneysel kabuk gerçek işletim sistemi değildir. Uygulama içi web görün�
 
 Bu, Windows'taki "indir → çalıştır → kur" akışının BabelOS içindeki karşılığıdır ve tarayıcı sürümünde de çalışır:
 
-1. **Ayarlar → uygulamalar → Paket dosyası seç ve kur** ile bir `.bapp` dosyası seç. Dosyalar uygulamasında `.bapp` dosyasına çift tıklamak da kurar.
+1. **Ayarlar → uygulamalar → Paket dosyası seç ve kur** ile bir `.bapp` dosyası seç. Dosyalar uygulamasında `.bapp` dosyasına çift tıklamak da kurar. **Hazır içerik için ayrıca "Hazır uygulamalar" paneli var**: Yapılacaklar, Odak Sayacı, Hesap Makinesi, Çizim Tahtası ve Not Defteri tek tıkla kurulur — AI gerekmez, sandbox CSP ile çalışır ve masaüstüne kısayol bırakır.
 2. Paket doğrulanır (biçim, sürüm, boyut ≤ 512 KB, harici betik/iframe yasağı), uygulama `/apps/<id>.html` olarak diske yazılır ve uygulama listesine eklenir.
 3. Simge **masaüstüne kısayol** olarak düşer; çift tıklayınca sandbox iframe içinde çalışır. Ayarlar'dan kısayol kapatılabilir, uygulama kaldırılabilir.
 4. **Uygulama Fabrikası**'nda üretilen uygulamayı `.bapp indir` ile — ya da **Ayarlar → Uygulamalar → Paylaş** ile — paketleyip başka bir BabelOS kopyasında kurabilirsin (imza gerekmez).
@@ -203,6 +203,15 @@ Mağazadaki **Evrensel çalıştırıcı** paneli bir dosyanın **uzantısına v
 | `[Flatpak Ref]` | flatpakref | `flatpak install --user "…"` |
 
 **Dürüst sınırlar:** plan tarayıcıda **uygulanmaz** — Wine/Waydroid/flatpak hedef sistemde kurulu olmalıdır ve kurulumları CI'da doğrulanmaz (yalnız algılama + plan `tests/runtime.test.ts` ile test edilir). **iOS `.ipa` ve macOS (Mach-O) uygulamaları desteklenmez**: Apple imza/donanım kısıtları nedeniyle açık platformda çalıştırılamaz — panel gerekçeyi gösterir. Bilinmeyen arşivler de reddedilir.
+
+### Hazır içerik (tek tıkla kurulum)
+
+Sıfırdan kurulumda boş listeler yerine, iki panel hazır paketler sunar — kullanıcı isterse kurar, ilk açılışta **otomatik kurulum yoktur**:
+
+- **Ayarlar → Uygulamalar → Hazır uygulamalar**: Yapılacaklar ☑, Odak Sayacı ⏱, Hesap Makinesi 🧮, Çizim Tahtası 🎨, Not Defteri 📝. Bunlar Uygulama Fabrikası'nın AI gerektirmeyen şablonlarıdır (`src/os/forge.ts` → `READY_APPS`): tek tıkla kurulur, `/apps/<id>.html` sanal diske yazılır, masaüstüne kısayol düşer ve sandbox CSP içinde çalışır. Kurulan kart "Kurulu" durumuna geçer; tekrar kurulum yerine günceller.
+- **Eklentiler → Hazır eklentiler**: Temiz Oku 📖, Koyu Mod 🌙, Video Odak ▶ (kural eklentileri — yalnız CSS, ağ erişimi yok) ve Zamanlayıcı ⏱ (betik — yalnız yerel masaüstü kabuğunda çalışır, web demosunda okunabilir reddedilir). Aynı paketler Eklentiler uygulamasının boş durum butonlarından da kurulur.
+
+Bu paneller mevcut e2e testlerine dokunmaz: hazır kurulum kullanıcı etkileşimiyle tetiklenir, ilk açılışta `localStorage` temiz kalır.
 
 ### Deneysel kurulum paketi oluşturma
 

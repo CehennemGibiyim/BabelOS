@@ -138,6 +138,50 @@ function pickTemplate(prompt: string) {
   return TEMPLATES.find((t) => t.keys.some((k) => q.includes(k)));
 }
 
+/* ----------------------- hazır (AI'sız) uygulamalar ----------------------- */
+
+export interface ReadyApp {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  html: string;
+}
+
+/**
+ * Fabrika şablonlarının hazır paketi: AI çağrısı olmadan tek tıkla kurulur.
+ * Ayarlar → Uygulamalar paneli bunları listeler; her biri sandbox CSP içinde çalışır.
+ */
+export const READY_APPS: ReadyApp[] = TEMPLATES.map((tpl) => ({
+  id: slugify(tpl.name),
+  name: tpl.name,
+  icon: tpl.icon,
+  desc: `Fabrika şablonu · ${tpl.name}`,
+  html: tpl.html(),
+}));
+
+/**
+ * Hazır şablonu kurar: uygulama listesine ekler, sanal diske HTML'ini yazar
+ * ve masaüstü/dock kısayolu bırakır. Aynı id ile tekrar kurulum günceller.
+ */
+export function installReadyApp(app: ReadyApp): boolean {
+  const os = useOS.getState();
+  useCustom.getState().install({
+    id: app.id,
+    name: app.name,
+    icon: app.icon,
+    html: app.html,
+    desc: app.desc,
+    createdAt: Date.now(),
+    provider: "BabelOS Fabrikası",
+    source: "forge",
+    shortcut: true,
+  });
+  const saved = os.writePath(`/apps/${app.id}.html`, app.html);
+  os.addLog("ok", `hazır uygulama: ${app.name} kuruldu${saved ? "" : " (diske yazılamadı)"}`);
+  return saved;
+}
+
 function fallbackApp(prompt: string): string {
   return `${HTML_HEAD("Babel Uygulaması")}
 <h1>${prompt.slice(0, 40) || "Babel Uygulaması"}</h1>
