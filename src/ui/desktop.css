@@ -14,6 +14,10 @@
   user-select: none;
   color: #f8faff;
   background: #04050a;
+  /* Mobil: çift dokunma sayfa yakınlaştırmasını kapat (kaydırma/pinch
+     pencere ve açılır menüler için korunur; başlık çubuğu touch-action
+    :none ile kendi sürükleme tanımıyla ayrıdır). */
+  touch-action: manipulation;
 }
 
 .desktop button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -645,5 +649,11 @@
 .disk-conflict button { flex: none; padding: 7px 10px; border-radius: 8px; background: #ffcf7140; font-weight: 700; }
 
 @media (hover: none) { .file-actions { opacity: 1; } }
+
+/* Dokunmatik cihazda odaklanan düzenlenebilir alanlar iOS'un otomatik
+   yakınlaştırmasını tetiklemesin (16px eşiği Safari'nin zoom kuralı). */
+@media (hover: none) {
+  input, textarea { font-size: 16px !important; }
+}
 
 .file-list-heading:focus-visible { outline: 2px solid #82d9ff; outline-offset: -2px; }

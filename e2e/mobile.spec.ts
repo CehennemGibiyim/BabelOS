@@ -46,3 +46,18 @@ test("terminal window fits after landscape resize", async ({ page }) => {
   await win.getByRole("button", { name: "Kapat" }).tap();
   await expect(win).toHaveCount(0);
 });
+
+test("shell guards touch scrolling and mobile input zoom", async ({ page }) => {
+  await page.goto("./");
+  // Sayfa dışı kaydırma zinciri / pull-to-refresh kapalı (overscroll kalıtımlı).
+  const body = page.locator("body");
+  expect(await body.evaluate((el) => getComputedStyle(el).overscrollBehavior)).toBe("none");
+  // Çift dokunma sayfa yakınlaştırması kapalı; kaydırma/pinch korunur.
+  expect(await page.locator(".desktop").evaluate((el) => getComputedStyle(el).touchAction)).toBe("manipulation");
+  // Dokunmatik cihazda odaklanan girdiler iOS otomatik yakınlaştırmasını tetiklemesin.
+  await page.locator('.dock-button[data-app="terminal"]').tap();
+  const input = page.getByRole("textbox", { name: "Terminal komutu" });
+  await expect(input).toBeVisible();
+  const fontSize = parseFloat(await input.evaluate((el) => getComputedStyle(el).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+});

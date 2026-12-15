@@ -23,6 +23,11 @@ body,
   background: #05060a;
   color: #e6e9f5;
   overflow: hidden;
+  /* Mobil: sayfa dışı kaydırma zinciri ve pull-to-refresh kapalı;
+     iOS yatay modda metin şişirmesi kapalı. (overscroll kalıtımlı.) */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-family: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   color-scheme: dark;
 }
