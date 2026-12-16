@@ -1,12 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { boot } from "./helpers";
 
 /** 2048: başlat, kaydır, skor/hamle doğrula. */
 test("2048 kaydırma ve skor", async ({ page }) => {
-  const w = await boot(page);
-  await w.getByTestId("startmenu-button").click();
-  await page.getByRole("button", { name: "Tümü", exact: true }).click();
-  await page.getByRole("button", { name: "2048", exact: true }).click();
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="g2048"]').click();
   const win = page.getByRole("dialog", { name: "2048" }).first();
   await expect(win).toBeVisible();
   await win.scrollIntoViewIfNeeded();
@@ -30,10 +27,8 @@ test("2048 kaydırma ve skor", async ({ page }) => {
 
 /** Solitaire: dağıtım 7 kolon + stok + yeni oyun. */
 test("Solitaire dağıtım ve desteden çekme", async ({ page }) => {
-  const w = await boot(page);
-  await w.getByTestId("startmenu-button").click();
-  await page.getByRole("button", { name: "Tümü", exact: true }).click();
-  await page.getByRole("button", { name: "Solitaire", exact: true }).click();
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="solitaire"]').click();
   const win = page.getByRole("dialog", { name: "Solitaire" }).first();
   await expect(win).toBeVisible();
   await win.scrollIntoViewIfNeeded();
