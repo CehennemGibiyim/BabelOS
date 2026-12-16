@@ -37,6 +37,8 @@ sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
 
 `.deb` ve `.exe` doğrudan tek dosyadır; `SHA256SUMS` hem parçaların hem de birleştirilmiş ISO'nun özetlerini içerir.
 
+**Canlı ortam ve kurulum:** ISO **hem BIOS hem UEFI** ile açılır (`bootmodes`: `bios.syslinux` + `uefi.systemd-boot`). CI her ISO'da üç doğrulama koşar: BIOS serial boot smoke, **UEFI install smoke** (OVMF ile canlı açılış → izole VM'de `babel-install` → kurulan diski EFI ile yeniden boot → login, `.github/scripts/install-smoke.py`) ve her PR'de kit testleri. `babel-install` **güvenlik kapağıyla** gelir: gerçek ortamda `exit 1` verir, yalnız izole VM smoke `BABELOS_ALLOW_INSTALL=1` ile açılır (asgari paket modu `BABELOS_MINIMAL=1`). Gerçek diske yazmadan önce ISO'yu kendi VM'inde dene: `make qemu`.
+
 ## Canlı masaüstü
 
 Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.

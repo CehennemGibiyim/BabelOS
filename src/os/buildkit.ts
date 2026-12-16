@@ -39,7 +39,8 @@ sudo ./build.sh                   # out/babelos-0.11.0-x86_64.iso
 # 3) Sanal makinede dene
 make qemu
 
-# Gerçek disk kurulumu devre dışıdır; yalnızca izole VM araştırması yapın.
+# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda
+# (CI install-smoke bu yolu OVMF/EFI ile doğrular; gerçek diskte çalıştırmayın.)
 \`\`\`
 
 ## Ücretsiz zeka katmanı
@@ -134,7 +135,7 @@ iso_name="babelos"
 iso_label="BABEL_OS"
 iso_version="0.11.0"
 install_dir="babel"
-bootmodes=('bios.syslinux')  # UEFI modları önyükleme doğrulanana kadar kapalı (v1.0 CI: BIOS + serial)
+bootmodes=('bios.syslinux' 'uefi.systemd-boot')  # BIOS + UEFI — install-smoke job'u OVMF ile UEFI'yi de doğrular
 
 arch="\${arch:-x86_64}"
 work_dir="\${work_dir:-/tmp/babel-build}"
@@ -176,6 +177,18 @@ LABEL arch
   LINUX /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
   INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
   APPEND archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% console=tty0 console=ttyS0,115200
+`;
+
+const EFI_LOADER_CONF = `default babelos
+timeout 3
+editor no
+`;
+
+const EFI_ENTRY = `title    BabelOS (x86_64, UEFI - CI install smoke)
+sort-key babelos
+linux    /babel/boot/x86_64/vmlinuz-linux
+initrd   /babel/boot/x86_64/initramfs-linux.img
+options  archisobasedir=babel archisolabel=BABEL_OS console=tty0 console=ttyS0,115200
 `;
 
 const PACKAGES = `# BabelOS temel paket listesi (x86_64)
@@ -325,16 +338,20 @@ echo
 `;
 
 const INSTALL_SH = `#!/usr/bin/env bash
-# BabelOS disk kurulumu — doğrulanmadı; güvenlik için devre dışı.
+# BabelOS disk kurulumu — güvenlik kapağı: yalnız izole VM smoke (CI) için
+# BABELOS_ALLOW_INSTALL=1 ile açılır. Gerçek disklerde çalıştırmayın.
 set -euo pipefail
-echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
-exit 1
+if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
+  echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
+  echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda" >&2
+  exit 1
+fi
 
 DISK="\${1:-}"
 [ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX"; exit 1; }
 
-echo "⚠  \$DISK üzerindeki tüm veriler silinecek. 10 sn içinde Ctrl+C ile vazgeç."
-sleep 10
+echo "⚠  \$DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
+sleep "\${BABELOS_INSTALL_DELAY:-10}"
 
 echo "[1/8] disk bölümleniyor..."
 sgdisk --zap-all "\$DISK"
@@ -351,8 +368,13 @@ mount "\$ROOT" /mnt
 mkdir -p /mnt/boot/efi && mount "\$ESP" /mnt/boot/efi
 
 echo "[3/8] temel sistem kuruluyor..."
-pacstrap /mnt base base-devel linux linux-firmware networkmanager sudo git curl \
-  python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium
+if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
+  # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
+  pacstrap --noconfirm /mnt base linux
+else
+  pacstrap --noconfirm /mnt base base-devel linux linux-firmware networkmanager sudo git curl \
+    python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium
+fi
 
 genfstab -U /mnt >> /mnt/etc/fstab
 
@@ -362,18 +384,30 @@ cp -r /opt/babel/. /mnt/opt/babel/
 install -Dm755 /opt/babel/babeld/babel.py /mnt/usr/local/bin/babel
 
 echo "[5/8] servisler etkinleştiriliyor..."
-arch-chroot /mnt <<'CHROOT'
-systemctl enable ollama babeld NetworkManager
-useradd -m -G wheel,audio,video,babel babel || true
-echo "babel ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/babel
-CHROOT
+if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
+  arch-chroot /mnt systemctl enable ollama babeld NetworkManager
+fi
+arch-chroot /mnt groupadd -f audio video babel
+arch-chroot /mnt useradd -m -G wheel,audio,video,babel babel || true
+arch-chroot /mnt sh -c 'echo "babel ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/babel'
 
 echo "[6/8] önyükleyici..."
+# ESP /boot/efi'ye mount'ludur; bootctl loader'ı ESP'ye yazar, kernel/initrd
+# root'ta kaldığı için ESP'ye kopyalanır — systemd-boot yalnız ESP'den okur.
+ROOT_UUID="\$(blkid -s UUID -o value "\$ROOT")"
 arch-chroot /mnt bootctl install
-cat > /mnt/boot/loader/loader.conf <<'LOADER'
+mkdir -p /mnt/boot/efi/loader/entries
+cat > /mnt/boot/efi/loader/loader.conf <<'LOADER'
 default babel
 timeout 3
 LOADER
+cp /mnt/boot/vmlinuz-linux /mnt/boot/initramfs-linux.img /mnt/boot/efi/
+cat > /mnt/boot/efi/loader/entries/babel.conf <<ENTRY
+title   BabelOS
+linux   /vmlinuz-linux
+initrd  /initramfs-linux.img
+options root=UUID=\$ROOT_UUID rw quiet
+ENTRY
 
 echo "[7/8] oturum açılışına kabuk ekleniyor..."
 mkdir -p /mnt/home/babel/.config/hypr
@@ -1142,6 +1176,8 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/profiledef.sh", content: PROFILEDEF },
     { path: "babelos-profile/pacman.conf", content: PACMAN_CONF },
     { path: "babelos-profile/syslinux/syslinux.cfg", content: SYSLINUX_CFG },
+    { path: "babelos-profile/efiboot/loader/loader.conf", content: EFI_LOADER_CONF },
+    { path: "babelos-profile/efiboot/loader/entries/babelos.conf", content: EFI_ENTRY },
     { path: "babelos-profile/packages.x86_64", content: PACKAGES },
     { path: "babelos-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf", content: MKINITCPIO_ARCHISO_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/systemd-firstboot.service", content: FIRSTBOOT_SILENT },

@@ -21,6 +21,8 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/pacman.conf",
     "babelos-profile/packages.x86_64",
     "babelos-profile/syslinux/syslinux.cfg",
+    "babelos-profile/efiboot/loader/loader.conf",
+    "babelos-profile/efiboot/loader/entries/babelos.conf",
     "babelos-profile/airootfs/etc/systemd/system/babeld.service",
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
@@ -80,8 +82,16 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.ok(kit.find((f) => f.path.endsWith("etc/locale.conf")), "etc/locale.conf yok");
 
   const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
-  assert.match(profiledef, /bootmodes=\('bios\.syslinux'\)/, "bootmodes BIOS'a sabitlenmeli");
+  assert.match(profiledef, /bootmodes=\('bios\.syslinux' 'uefi\.systemd-boot'\)/, "bootmodes BIOS + UEFI olmalı (install-smoke OVMF)");
   assert.match(profiledef, /pacman_conf="pacman\.conf"/);
+
+  // babel-install: güvenlik kapağı + CI smoke yolu + EFI boot entry.
+  const install = kit.find((f) => f.path.endsWith("/babel-install"))!.content;
+  assert.match(install, /BABELOS_ALLOW_INSTALL/, "babel-install güvenlik kapağı (env anahtarı) yok");
+  assert.match(install, /exit 1/, "babel-install kapağı exit 1 içermeli");
+  assert.match(install, /BABELOS_MINIMAL/, "babel-install minimal (CI) modu yok");
+  assert.match(install, /loader\/entries\/babel\.conf/, "EFI boot entry dosyası yazılmıyor — systemd-boot boot edemez");
+  assert.match(install, /--noconfirm/, "pacstrap --noconfirm yok (CI interaktif takılır)");
 
   // Wayland kabuk kiosk yapısı: web kabuğu otomatik tam ekran açılmalı.
   const hypr = kit.find((f) => f.path === "shell/hyprland.conf");
