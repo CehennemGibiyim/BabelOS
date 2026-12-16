@@ -784,6 +784,19 @@ export const STRINGS: Pack = {
   "files.prop.size": "Boyut",
   "files.prop.path": "Yol",
   "files.prop.modified": "Değiştirilme",
+  "set.tab.update": "güncelleme",
+  "set.update.panel": "Yazılım güncellemeleri",
+  "set.update.current": "Mevcut sürüm",
+  "set.update.check": "Güncelleme kontrolü",
+  "set.update.checking": "Kontrol ediliyor…",
+  "set.update.latest": "BabelOS güncel.",
+  "set.update.available": "Yeni sürüm yayınlandı: v{version}",
+  "set.update.release": "Release sayfası",
+  "set.update.reload": "Şimdi yenile",
+  "set.update.offline": "Güncelleme kontrolü yapılamadı — çevrimdışı olabilirsiniz; daha sonra tekrar deneyin.",
+  "set.update.note": "Kontrol GitHub Releases üzerinden yapılır. Web demosu yenilendiğinde en yeni sürüm çalışır; ISO güncellemeleri release sayfasındaki kalıplardan indirilir.",
+  "set.update.notifyT": "Yeni BabelOS sürümü",
+  "set.update.notifyB": "v{version} yayınlandı — Ayarlar → Güncelleme",
 };
 
 export const en: Pack = {
@@ -1567,6 +1580,19 @@ export const en: Pack = {
   "files.prop.size": "Size",
   "files.prop.path": "Path",
   "files.prop.modified": "Modified",
+  "set.tab.update": "updates",
+  "set.update.panel": "Software updates",
+  "set.update.current": "Current version",
+  "set.update.check": "Check for updates",
+  "set.update.checking": "Checking…",
+  "set.update.latest": "BabelOS is up to date.",
+  "set.update.available": "New version published: v{version}",
+  "set.update.release": "Release page",
+  "set.update.reload": "Reload now",
+  "set.update.offline": "Update check failed — you may be offline; try again later.",
+  "set.update.note": "Checks run against GitHub Releases. Reloading the web demo runs the newest build; ISO updates come from the release page artifacts.",
+  "set.update.notifyT": "New BabelOS version",
+  "set.update.notifyB": "v{version} published — Settings → Updates",
 };
 
 const de: Pack = {
