@@ -13,7 +13,7 @@
 - [x] Açılış/kapanış animasyonlu amblem stinger'ları
 - [x] Test Merkezi (gerçek doğrulama)
 - [x] GitHub Pages CI iş akışı
-- [ ] ISO CI ve uçtan uca kurulum doğrulaması (kit deneysel)
+- [x] ISO CI ve uçtan uca kurulum doğrulaması (kit deneysel) — **install-smoke**: OVMF/UEFI canlı boot → izole VM'de `babel-install` (minimal, `BABELOS_ALLOW_INSTALL=1` güvenlik kapağı) → kurulan diski EFI ile yeniden boot → login (`.github/scripts/install-smoke.py`, PR #60). Kurulum betiği iki gerçek bug ile birlikte düzeltildi: EFI boot entry dosyası hiç üretilmiyordu (`default babel` boştur) ve loader.conf ESP yerine root'a yazılıyordu; systemd-boot yalnız ESP'den okur → kernel/initrd ESP'ye kopyalanır. `pacstrap --noconfirm` eklendi
 
 ## 🔜 v0.10 — Dünya turu
 - [x] Tüm uygulama içi metinlerin i18n'e taşınması (v0.10: uygulama görünümleri + kabuk metinleri; os/ çekirdek katmanı — izin/durum/log/veri — bilinçli olarak dışında, README'de belgelendi)
@@ -23,7 +23,7 @@
 - [x] Mobil/ dokunmatik düzen — mevcut safe-area/dvh/44px tabanına overscroll, çift dokunma ve iOS odak zoom önlemleri + e2e kilidi (PR #41)
 
 ## 🌍 v1.0 — Nebula GA
-- [x] ISO GA: canlı ortam test matrisi — her PR kit doğrulaması (`tests/kit.test.ts`), `workflow_dispatch`/main archiso derlemesi + QEMU serial boot smoke (PR #47). **`babel-install` uçtan uca: kurulum bilinçli devre dışı (`exit 1`) — etkinleştirilene kadar kapsam dışı; UEFI boot modları doğrulanana kadar kapalı.**
+- [x] ISO GA: canlı ortam test matrisi — her PR kit doğrulaması (`tests/kit.test.ts`), `workflow_dispatch`/main archiso derlemesi + QEMU serial boot smoke (PR #47). **`babel-install` uçtan uca CI install-smoke ile doğrulanır (PR #60); güvenlik kapağı (`BABELOS_ALLOW_INSTALL=1`) gerçek disklerde kapalı kalır. UEFI açıldı: `bootmodes` BIOS + `uefi.systemd-boot`, install-smoke OVMF ile doğrular.**
 - [x] babeld v1: WebSocket akış, araç çağrısı (tool calling), dosya bağlamı — `/v1/stream` (RFC6455 delta olayları), list_dir/read_file + `--root` hapsi, `files` bağlamı, `tests/babeld.test.ts` (PR #43)
 - [x] Uygulama mağazası: fabrika çıktılarının paylaşılabilir JSON paketleri — `.bapp` (önceki turlar: kurulum/imza/iptal + e2e) + **Ayarlar → Paylaş** imzasız dışa aktarım (PR #44)
 - [x] Ses modu: tam konuşarak kullanım (STT → komut → TTS) — Assistant 🗣 konuşma modu: duyulanı otomatik gönderim + yanıtın seslendirilmesi + otomatik yeniden dinleme (3 boş turda bırakma) (PR #46)

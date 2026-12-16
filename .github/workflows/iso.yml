@@ -14,6 +14,7 @@ on:
     paths:
       - "src/os/buildkit.ts"
       - ".github/workflows/iso.yml"
+      - ".github/scripts/install-smoke.py"
 
 permissions:
   contents: read
@@ -132,3 +133,22 @@ jobs:
           fi
           echo "[OK] login prompt goruldu"
           kill -9 "$QPID" 2>/dev/null || true
+
+  # UEFI canlı boot → babel-install (minimal, BABELOS_ALLOW_INSTALL=1) →
+  # kurulan diski EFI ile yeniden boot → login. boot-smoke ile paralel koşar.
+  install-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: babelos-iso
+      - name: QEMU install smoke (UEFI + babel-install + EFI disk boot)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3
+          ISO=$(ls ./*.iso | head -n1)
+          echo "ISO: $ISO"
+          python3 .github/scripts/install-smoke.py "$ISO"
