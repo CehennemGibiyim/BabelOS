@@ -825,6 +825,12 @@ export const STRINGS: Pack = {
   "cp.shot": "Ekran görüntüsü al",
   "cp.shot.hint": "Tarayıcı onayı ister · kısayol: PrintScreen veya Ctrl+Shift+S",
   "img.cloudFail": "Görsel indirilemedi (CORS engeli olabilir) — sağlayıcı sayfasından indirmeyi deneyin.",
+  "set.theme.panel": "Tema",
+  "set.theme.dark": "Koyu",
+  "set.theme.light": "Aydınlık",
+  "set.theme.system": "Sistem",
+  "set.theme.note": "Sistem seçildiğinde işletim sistemi tercihiniz (açık/koyu) izlenir.",
+  "dock.active": "aktif",
 };
 
 export const en: Pack = {
@@ -1649,6 +1655,12 @@ export const en: Pack = {
   "cp.shot": "Take screenshot",
   "cp.shot.hint": "Asks for browser permission · shortcut: PrintScreen or Ctrl+Shift+S",
   "img.cloudFail": "Image could not be downloaded (possibly CORS) — try downloading from the provider's page.",
+  "set.theme.panel": "Theme",
+  "set.theme.dark": "Dark",
+  "set.theme.light": "Light",
+  "set.theme.system": "System",
+  "set.theme.note": "System follows your OS preference (light/dark).",
+  "dock.active": "active",
 };
 
 const de: Pack = {

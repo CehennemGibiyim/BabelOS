@@ -1,0 +1,49 @@
+import { test, expect } from "@playwright/test";
+
+/* Tema (koyu/aydınlık/sistem) + dock pencere önizlemesi. */
+
+test.describe("Tema ve dock önizleme", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
+
+  test("Ayarlar → Görünüm: aydınlık tema document'e uygulanır", async ({ page }) => {
+    await page.goto("./");
+    // Varsayılan koyu.
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: "görünüm", exact: true }).click();
+    await settings.getByRole("button", { name: "Aydınlık" }).click();
+
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
+    // Gövde zemini açık palete döner.
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
+      .toBe("rgb(233, 237, 246)");
+
+    // Sistem teması seçeneği de çalışır (media query'e bağlanır).
+    await settings.getByRole("button", { name: "Sistem" }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toMatch(/light|dark/);
+
+    // Koyuya geri dön — sonraki testler etkilenmesin.
+    await settings.getByRole("button", { name: "Koyu" }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+  });
+
+  test("dock: açık pencere üzerine gelince önizleme kartı açılır", async ({ page }) => {
+    await page.goto("./");
+    // Dosyalar'ı aç → dock'ta running.
+    await page.locator('.dock-button[data-app="files"]').click();
+    const filesBtn = page.locator('.dock-button[data-app="files"]');
+    await expect(filesBtn).toHaveAttribute("data-running", "true");
+
+    await filesBtn.hover();
+    const preview = page.locator("[data-dock-preview]");
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText("Dosyalar");
+
+    // Başka yere gelince kapanır.
+    await page.locator(".desktop").hover({ position: { x: 12, y: 220 } });
+    await expect(preview).toHaveCount(0);
+  });
+});

@@ -36,6 +36,8 @@ interface OSState {
   fsClipboard: { paths: string[]; cut: boolean } | null;
   /** Son geri alınabilir fs anı (tek seviye — sil/taşı/yeniden adlandır öncesi). */
   fsUndo: { root: FSNode } | null;
+  /** OS geneli metin panosu (Ctrl+C/X — uygulamalar arası taşıma). */
+  sysClipboard: string;
   diskConflict: boolean;
   diskStatus: "ready" | "damaged" | "unavailable";
   damagedDiskRaw: string | null;
@@ -60,6 +62,7 @@ interface OSState {
   notify: (title: string, body?: string, icon?: string, tone?: Notification["tone"]) => void;
   dismissNotice: (id: string) => void;
   clearNotifHistory: () => void;
+  setSysClipboard: (text: string) => void;
   addLog: (level: LogEntry["level"], msg: string) => void;
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
@@ -110,6 +113,7 @@ function loadSettings(): Settings {
     showClock: true,
     clock24: true,
     uiScale: 1,
+    theme: "dark",
     locale: "tr",
     kbLayout: "tr",
     ai: {
@@ -167,6 +171,7 @@ export const useOS = create<OSState>((set, get) => ({
   fs: diskSession.initial.root,
   fsClipboard: null,
   fsUndo: null,
+  sysClipboard: "",
   diskConflict: false,
   diskStatus: diskSession.initial.state,
   damagedDiskRaw: diskSession.initial.raw,
@@ -285,6 +290,7 @@ export const useOS = create<OSState>((set, get) => ({
   },
   dismissNotice: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
   clearNotifHistory: () => set({ notifHistory: [] }),
+  setSysClipboard: (text) => set({ sysClipboard: text }),
 
   addLog: (level, msg) => set((s) => ({ log: [...s.log, { at: Date.now(), level, msg }].slice(-260) })),
 

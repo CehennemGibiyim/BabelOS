@@ -222,6 +222,18 @@ export function Settings({ win }: { win: WindowState }) {
 
         {tab === "gorunum" && (
           <div className="grid items-start gap-7 p-1 md:grid-cols-[1.3fr_1fr]">
+            <Panel title={t("set.theme.panel")}>
+              <Segmented
+                value={settings.theme}
+                onChange={(v) => patchSettings({ theme: v })}
+                options={[
+                  { value: "dark", label: t("set.theme.dark") },
+                  { value: "light", label: t("set.theme.light") },
+                  { value: "system", label: t("set.theme.system") },
+                ]}
+              />
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.theme.note")}</p>
+            </Panel>
             <Appearance />
             <label className="block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>

@@ -13,6 +13,7 @@ import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
 import { WindowFrame } from "./WindowFrame";
 import "./desktop.css";
+import "./themes.css";
 
 function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -199,6 +200,48 @@ export function Desktop() {
   useEffect(() => {
     document.documentElement.style.zoom = String(settings.uiScale || 1);
   }, [settings.uiScale]);
+
+  // Tema: dark/light/system — document'e data-theme + sistem tercihi dinleyicisi.
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const mode = useOS.getState().settings.theme;
+      const resolved = mode === "system" ? (media.matches ? "light" : "dark") : mode;
+      root.dataset.theme = resolved;
+    };
+    apply();
+    media.addEventListener("change", apply);
+    const unsub = useOS.subscribe(apply);
+    return () => {
+      media.removeEventListener("change", apply);
+      unsub();
+    };
+  }, []);
+
+  // OS geneli pano: input dışında Ctrl+C/X seçimi sysClipboard'a + tarayıcı
+  // panosuna yazar; Ctrl+V tarayıcı davranışıyla kalır (hedef input'ta).
+  useEffect(() => {
+    const onCopyCut = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k !== "c" && k !== "x") return;
+      if (e.defaultPrevented) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      const sel = window.getSelection()?.toString();
+      if (!sel) return;
+      e.preventDefault();
+      useOS.getState().setSysClipboard(sel);
+      void navigator.clipboard?.writeText(sel).catch(() => { /* izin yok — iç pano yeterli */ });
+      if (k === "x") {
+        const s = window.getSelection();
+        if (s && s.rangeCount) s.deleteFromDocument();
+      }
+    };
+    window.addEventListener("keydown", onCopyCut);
+    return () => window.removeEventListener("keydown", onCopyCut);
+  }, []);
 
   // Ekran görüntüsü: PrintScreen ya da Ctrl+Shift+S (tarayıcı onayıyla).
   useEffect(() => {

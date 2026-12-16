@@ -1,0 +1,106 @@
+/* BabelOS Aydınlık tema — yalnız html[data-theme="light"] altında uygulanır.
+   Koyu varsayılan (desktop.css) bozulmaz. Kabuk yüzeyleri + uygulama
+   panellerindeki yaygın white/black utility'leri açık palete çevrilir;
+   kod blokları ve duvar kâğıdı korunur. */
+
+html[data-theme="light"] {
+  --pop-bg: rgba(250, 251, 254, 0.96);
+  color-scheme: light;
+}
+
+html[data-theme="light"] body,
+html[data-theme="light"] .desktop {
+  background: #e9edf6;
+  color: #1b1f2a;
+}
+
+/* Üst sistem çubuğu */
+html[data-theme="light"] .system-bar {
+  background: linear-gradient(180deg, rgba(248, 249, 253, 0.95), rgba(240, 243, 251, 0.9));
+  border-bottom-color: rgba(30, 40, 70, 0.14);
+  color: #242a38;
+  box-shadow: 0 5px 25px rgba(20, 30, 60, 0.12);
+}
+html[data-theme="light"] .divider { background: rgba(30, 40, 70, 0.22); }
+html[data-theme="light"] .tray-button,
+html[data-theme="light"] .nav-button,
+html[data-theme="light"] .menu-option { color: #2a3142; }
+html[data-theme="light"] .tray-button:hover,
+html[data-theme="light"] .menu-option:hover { background: rgba(40, 60, 110, 0.1); }
+html[data-theme="light"] .tray-button[aria-expanded="true"] { background-color: rgba(40, 60, 110, 0.14); }
+html[data-theme="light"] .tray-button.power-button:hover { color: #c62f2f; background-color: rgba(228, 66, 85, 0.14); }
+
+/* Açılır pencereler (--pop-bg değişimi tüm tray-popup'ları çevirir) */
+html[data-theme="light"] .tray-popup { border-color: rgba(30, 40, 70, 0.16); color: #1b1f2a; }
+html[data-theme="light"] .popup-search {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(30, 40, 70, 0.2);
+}
+html[data-theme="light"] .popup-search input { color: #141926; }
+
+/* Dock */
+html[data-theme="light"] .dock {
+  background: rgba(248, 249, 253, 0.82);
+  border-color: rgba(30, 40, 70, 0.14);
+  box-shadow: 0 12px 44px rgba(20, 30, 60, 0.2);
+}
+html[data-theme="light"] .dock-button[data-running="true"],
+html[data-theme="light"] .dock-button[data-active="true"] {
+  background: rgba(40, 60, 110, 0.16);
+  color: #1b1f2a;
+}
+
+/* Pencere çerçevesi — başlık inline stilini !important ile çevirir */
+html[data-theme="light"] .os-window {
+  border-color: rgba(30, 40, 70, 0.22);
+  box-shadow: 0 24px 70px rgba(25, 35, 70, 0.28);
+  color: #1b1f2a;
+}
+html[data-theme="light"] .os-window > div:first-child {
+  background: rgba(244, 246, 252, 0.97) !important;
+  color: #1b1f2a;
+}
+html[data-theme="light"] .window-buttons button { color: #3a4256; }
+html[data-theme="light"] .window-buttons button:hover { background: rgba(40, 60, 110, 0.14); }
+html[data-theme="light"] .window-buttons button:last-child:hover { background: #e44255; color: #fff; }
+
+/* Masaüstü kısayolları — duvar kâğıdı üstünde okunabilirlik */
+html[data-theme="light"] .desktop-shortcut {
+  color: #161b28;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.85);
+}
+html[data-theme="light"] .desktop-shortcut:hover,
+html[data-theme="light"] .desktop-shortcut:focus-visible {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(30, 40, 70, 0.22);
+}
+
+/* Uygulama içi paneller: yaygın utility sınıflarını çevir
+   (bg-white/10, bg-black/40, text-white/90, border-white/10 …) */
+html[data-theme="light"] .os-window [class*="bg-white/"] { background-color: rgba(30, 45, 85, 0.07) !important; }
+html[data-theme="light"] .os-window [class*="bg-black/"] { background-color: rgba(30, 45, 85, 0.05) !important; }
+html[data-theme="light"] .os-window [class*="text-white"] { color: #1e2432 !important; }
+html[data-theme="light"] .os-window [class*="border-white/"] { border-color: rgba(30, 45, 85, 0.18) !important; }
+
+/* Form öğeleri */
+html[data-theme="light"] .os-window input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] .os-window textarea,
+html[data-theme="light"] .os-window select {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  color: #141926 !important;
+  border-color: rgba(30, 45, 85, 0.28) !important;
+}
+html[data-theme="light"] .os-window input::placeholder,
+html[data-theme="light"] .os-window textarea::placeholder { color: #6a7386 !important; }
+
+/* Kod blokları okunabilirlik için koyu kalır */
+html[data-theme="light"] .os-window pre {
+  background: #10141f !important;
+  color: #dfe6f5 !important;
+}
+
+/* Dock önizlemesi — aydınlık */
+html[data-theme="light"] .dock-preview { border-color: rgba(30, 40, 70, 0.18); box-shadow: 0 18px 50px rgba(25, 35, 70, 0.25); }
+html[data-theme="light"] .dock-preview-title { color: #1b1f2a; }
+html[data-theme="light"] .dock-preview-list li { background: rgba(30, 45, 85, 0.08); color: #2a3142; }
+html[data-theme="light"] .dock-preview-list li.is-active { background: rgba(124, 92, 255, 0.2); color: #241a63; }
