@@ -27,6 +27,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 720, minHeight: 540,
     title: 'BabelOS', backgroundColor: '#090b16',
+    // Gerçek BabelOS logosu (Linux pencere ikonu; Windows'ta paket ikonu kullanılır).
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,
