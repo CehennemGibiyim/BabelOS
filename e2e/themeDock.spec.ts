@@ -11,8 +11,9 @@ test.describe("Tema ve dock önizleme", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
 
     await page.locator('.dock-button[data-app="settings"]').click();
-    await page.getByRole("button", { name: "görünüm", exact: true }).click();
-    await page.getByRole("button", { name: "Aydınlık" }).click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: "görünüm", exact: true }).click();
+    await settings.getByRole("button", { name: "Aydınlık" }).click();
 
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
     // Gövde zemini açık palete döner.
@@ -21,11 +22,11 @@ test.describe("Tema ve dock önizleme", () => {
       .toBe("rgb(233, 237, 246)");
 
     // Sistem teması seçeneği de çalışır (media query'e bağlanır).
-    await page.getByRole("button", { name: "Sistem" }).click();
+    await settings.getByRole("button", { name: "Sistem" }).click();
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toMatch(/light|dark/);
 
     // Koyuya geri dön — sonraki testler etkilenmesin.
-    await page.getByRole("button", { name: "Koyu" }).click();
+    await settings.getByRole("button", { name: "Koyu" }).click();
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
   });
 
