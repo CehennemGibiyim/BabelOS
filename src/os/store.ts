@@ -31,7 +31,9 @@ interface OSState {
   log: LogEntry[];
   fs: FSNode;
   /** Sağ tık menüsünden kopyalanan/taşınan öğe (Kopyala/Yapıştır). */
-  fsClipboard: { path: string; cut: boolean } | null;
+  fsClipboard: { paths: string[]; cut: boolean } | null;
+  /** Son geri alınabilir fs anı (tek seviye — sil/taşı/yeniden adlandır öncesi). */
+  fsUndo: { root: FSNode } | null;
   diskConflict: boolean;
   diskStatus: "ready" | "damaged" | "unavailable";
   damagedDiskRaw: string | null;
@@ -59,8 +61,10 @@ interface OSState {
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
   deletePath: (path: string) => boolean;
-  setFsClipboard: (clip: { path: string; cut: boolean } | null) => void;
+  setFsClipboard: (clip: { paths: string[]; cut: boolean } | null) => void;
   pasteInto: (destDir: string) => boolean;
+  movePath: (srcPath: string, destDir: string) => boolean;
+  undoFs: () => boolean;
   renamePath: (path: string, name: string) => boolean;
   setFs: (root: FSNode) => boolean;
   checkExternalDisk: () => void;
@@ -156,6 +160,7 @@ export const useOS = create<OSState>((set, get) => ({
   log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
   fs: diskSession.initial.root,
   fsClipboard: null,
+  fsUndo: null,
   diskConflict: false,
   diskStatus: diskSession.initial.state,
   damagedDiskRaw: diskSession.initial.raw,
@@ -316,14 +321,50 @@ export const useOS = create<OSState>((set, get) => ({
 
   setFsClipboard: (clip) => set({ fsClipboard: clip }),
 
-  pasteInto: (destDir) => {
-    const clip = get().fsClipboard;
-    if (!clip) return false;
-    const res = clip.cut ? moveInto(get().fs, clip.path, destDir) : copyInto(get().fs, clip.path, destDir);
+  movePath: (srcPath, destDir) => {
+    const res = moveInto(get().fs, srcPath, destDir);
     if (!res.ok) {
-      get().notify("Yapıştırılamadı", res.error, "⚠", "err");
+      get().notify("Taşınamadı", res.error, "⚠", "err");
       return false;
     }
+    const before = get().fs;
+    const result = diskSession.save(res.root);
+    if (result !== "ok") {
+      if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+      else get().notify("Disk kaydedilemedi", "Değişiklik uygulanmadı.", "⚠", "err");
+      return false;
+    }
+    set({ fs: res.root, fsUndo: { root: before } });
+    get().addLog("warn", `taşındı: ${srcPath} → ${destDir}`);
+    return true;
+  },
+
+  undoFs: () => {
+    const undo = get().fsUndo;
+    if (!undo) return false;
+    const result = diskSession.save(undo.root);
+    if (result !== "ok") {
+      get().notify("Geri alınamadı", "Disk kaydedilemedi.", "⚠", "err");
+      return false;
+    }
+    set({ fs: undo.root, fsUndo: null });
+    get().addLog("warn", "son işlem geri alındı");
+    return true;
+  },
+
+  pasteInto: (destDir) => {
+    const clip = get().fsClipboard;
+    if (!clip || !clip.paths.length) return false;
+    let root = get().fs;
+    for (const p of clip.paths) {
+      const res = clip.cut ? moveInto(root, p, destDir) : copyInto(root, p, destDir);
+      if (!res.ok) {
+        get().notify("Yapıştırılamadı", `${p}: ${res.error}`, "⚠", "err");
+        return false;
+      }
+      root = res.root;
+    }
+    const res = { root, ok: true as const };
     const result = diskSession.save(res.root);
     if (result !== "ok") {
       if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
@@ -332,8 +373,8 @@ export const useOS = create<OSState>((set, get) => ({
       else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
       return false;
     }
-    set(clip.cut ? { fs: res.root, fsClipboard: null } : { fs: res.root });
-    get().addLog("warn", `${clip.cut ? "taşındı" : "kopyalandı"}: ${clip.path} → ${destDir}`);
+    set(clip.cut ? { fs: res.root, fsUndo: { root: get().fs }, fsClipboard: null } : { fs: res.root, fsUndo: { root: get().fs } });
+    get().addLog("warn", `${clip.cut ? "taşındı" : "kopyalandı"}: ${clip.paths.join(", ")} → ${destDir}`);
     return true;
   },
 
@@ -348,7 +389,7 @@ export const useOS = create<OSState>((set, get) => ({
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
-      set({ fs: res.root });
+      set({ fs: res.root, fsUndo: { root: get().fs } });
       get().addLog("warn", `silindi: ${path}`);
       return true;
     }
@@ -366,7 +407,7 @@ export const useOS = create<OSState>((set, get) => ({
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
-      set({ fs: res.root });
+      set({ fs: res.root, fsUndo: { root: get().fs } });
       return true;
     }
     get().notify("Yeniden adlandırılamadı", res.error, "⚠", "err");

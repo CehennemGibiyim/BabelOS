@@ -797,6 +797,11 @@ export const STRINGS: Pack = {
   "set.update.note": "Kontrol GitHub Releases üzerinden yapılır. Web demosu yenilendiğinde en yeni sürüm çalışır; ISO güncellemeleri release sayfasındaki kalıplardan indirilir.",
   "set.update.notifyT": "Yeni BabelOS sürümü",
   "set.update.notifyB": "v{version} yayınlandı — Ayarlar → Güncelleme",
+  "files.copied": "{n} öğe kopyalandı — Ctrl+V ile yapıştır",
+  "files.cutted": "{n} öğe kesildi — Ctrl+V ile yapıştır",
+  "files.undone": "Son işlem geri alındı",
+  "files.selected": "{n} öğe seçildi",
+  "files.clearSel": "Seçimi temizle",
 };
 
 export const en: Pack = {
@@ -1593,6 +1598,11 @@ export const en: Pack = {
   "set.update.note": "Checks run against GitHub Releases. Reloading the web demo runs the newest build; ISO updates come from the release page artifacts.",
   "set.update.notifyT": "New BabelOS version",
   "set.update.notifyB": "v{version} published — Settings → Updates",
+  "files.copied": "{n} item(s) copied — press Ctrl+V to paste",
+  "files.cutted": "{n} item(s) cut — press Ctrl+V to paste",
+  "files.undone": "Last action undone",
+  "files.selected": "{n} item(s) selected",
+  "files.clearSel": "Clear selection",
 };
 
 const de: Pack = {
