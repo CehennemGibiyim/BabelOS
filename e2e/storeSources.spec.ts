@@ -24,10 +24,6 @@ test.describe("Mağaza kaynakları", () => {
     const whatsapp = src.locator("[data-mirror-app]", { hasText: "WhatsApp" });
     await expect(whatsapp.getByRole("button", { name: "Çalıştır" })).toBeVisible();
 
-    // Çalıştır → BabelOS tarayıcısı web karşılığıyla açılır.
-    await whatsapp.getByRole("button", { name: "Çalıştır" }).click();
-    await expect(page.getByRole("dialog", { name: "Babel Web" })).toBeVisible();
-
     // Chrome Web Store kaynağı da açılır.
     await tabs.getByRole("tab", { name: "Chrome Web Store" }).click();
     await expect(store.locator('[data-store-source="cws"]')).toBeVisible();
@@ -35,6 +31,12 @@ test.describe("Mağaza kaynakları", () => {
     // Yerel mağazaya geri dön.
     await tabs.getByRole("tab", { name: "BabelOS Mağazası" }).click();
     await expect(store.locator("[data-store-source]")).toHaveCount(0);
+
+    // Son adım: Çalıştır → Babel Web penceresi açılır (açık pencere
+    // sonraki tıklamaları engellemesin diye en sonda).
+    await tabs.getByRole("tab", { name: "Google Play" }).click();
+    await src.getByRole("button", { name: "Çalıştır" }).first().click();
+    await expect(page.getByRole("dialog", { name: "Babel Web" })).toBeVisible();
   });
 
   test("TWA köprüsü assetlinks.json üretir", async ({ page }) => {
@@ -48,7 +50,7 @@ test.describe("Mağaza kaynakları", () => {
 
     // Geçerli alanlar → üretilmiş dosya görünür.
     await store.getByLabel("Paket adı (package name)").fill("com.ornek.uygulama");
-    await store.getByLabel("İmza parmak izi (SHA-256)").fill("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC");
+    await store.getByLabel("İmza parmak izi (SHA-256)").fill("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD");
     const ready = store.locator("[data-twa-ready]");
     await expect(ready).toBeVisible();
     await expect(ready.locator("pre")).toContainText("com.ornek.uygulama");
