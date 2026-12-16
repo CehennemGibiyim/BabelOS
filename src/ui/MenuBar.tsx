@@ -67,11 +67,12 @@ function ConnectionStatus() {
   );
 }
 
-type Panel = "view" | "system" | "language" | "power" | "notif";
+type Panel = "view" | "system" | "language" | "power" | "notif" | "quick";
 
 export function MenuBar() {
   const t = useT();
   const notifHistory = useOS(s => s.notifHistory);
+  const settings = useOS(s => s.settings);
   const clearNotifHistory = useOS(s => s.clearNotifHistory);
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -165,6 +166,16 @@ export function MenuBar() {
         </div>
         <span className="divider tray-mid-divider" />
         <button
+          className="tray-button tray-quick"
+          title={t("quick.title")}
+          aria-label={t("quick.title")}
+          aria-expanded={panel === "quick"}
+          onClick={() => toggle("quick")}
+          data-quick-button
+        >
+          <SlidersHorizontal size={15} />
+        </button>
+        <button
           className="tray-button tray-notif"
           title={t("notif.center")}
           aria-label={t("notif.center")}
@@ -175,6 +186,46 @@ export function MenuBar() {
           🔔
           {notifHistory.length > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(notifHistory.length, 9)}</span>}
         </button>
+        {panel === "quick" && (
+          <div className="tray-popup quick-popup" role="dialog" aria-label={t("quick.title")} data-quick-panel>
+            <div className="quick-row">
+              <label className="quick-slider">
+                <span>☀ {t("quick.bright")}</span>
+                <input type="range" min={0.4} max={1} step={0.05} value={settings.brightness}
+                  aria-label={t("quick.bright")}
+                  onChange={(e) => useOS.getState().patchSettings({ brightness: Number(e.target.value) })} />
+                <output data-bright-value>{Math.round(settings.brightness * 100)}</output>
+              </label>
+              <label className="quick-slider">
+                <span>Aa {t("quick.textsize")}</span>
+                <input type="range" min={0.9} max={1.35} step={0.05} value={settings.uiScale}
+                  aria-label={t("quick.textsize")}
+                  onChange={(e) => useOS.getState().patchSettings({ uiScale: Number(e.target.value) })} />
+                <output>{Math.round(settings.uiScale * 100)}</output>
+              </label>
+            </div>
+            <div className="quick-toggles">
+              {([
+                ["effects", t("quick.effects")],
+                ["showIcons", t("quick.icons")],
+                ["showClock", t("quick.clock")],
+                ["clock24", t("quick.clock24")],
+              ] as const).map(([key, label]) => (
+                <button key={key} type="button" className={`quick-toggle${settings[key] ? " on" : ""}`}
+                  aria-pressed={settings[key]} data-quick-toggle={key}
+                  onClick={() => useOS.getState().patchSettings({ [key]: !settings[key] } as Partial<typeof settings>)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="quick-status">
+              <span className={navigator.onLine ? "text-emerald-300" : "text-amber-300"} data-quick-net>
+                {navigator.onLine ? t("quick.online") : t("quick.offline")}
+              </span>
+              <span className="text-white/45">{t("quick.hint")}</span>
+            </div>
+          </div>
+        )}
         {panel === "notif" && (
           <div className="tray-popup notif-popup" role="dialog" aria-label={t("notif.center")} data-notif-center>
             <div className="flex items-center justify-between px-3 pt-1 pb-2">

@@ -117,6 +117,7 @@ function loadSettings(): Settings {
     clock24: true,
     uiScale: 1,
     theme: "dark",
+    brightness: 1,
     workspaces: 1,
     locale: "tr",
     kbLayout: "tr",

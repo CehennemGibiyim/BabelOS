@@ -67,6 +67,8 @@ export interface Settings {
   uiScale: number;
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
+  /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */
+  brightness: number;
   /** Aktif çalışma alanı sayısı (1–4). */
   workspaces: number;
   locale: string;
