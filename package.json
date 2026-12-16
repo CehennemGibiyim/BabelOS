@@ -14,7 +14,7 @@
     "test:desktop": "playwright test --config=playwright.desktop.config.ts",
     "package:linux": "npm run build && electron-builder --linux deb --publish never",
     "package:windows": "npm run build && electron-builder --win nsis --publish never",
-    "asbuild": "asc assembly/game.ts --outFile public/babel-game.wasm --runtime stub --noAssert --optimizeLevel 3"
+    "asbuild": "asc assembly/game.ts --outFile public/babel-game.wasm --runtime stub --noAssert --optimizeLevel 3 && node scripts/wasm-inline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

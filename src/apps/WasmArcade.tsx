@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOS } from "../os/store";
 import { tt } from "../os/i18n";
+import { WASM_BYTES_B64 } from "../wasm/babelGame";
 
 /* WASM Arcade — Breakout.
    Mantık tamamen WebAssembly'de (assembly/game.ts → public/babel-game.wasm):
@@ -25,19 +26,20 @@ const BRICK_X0 = 18;
 const BRICK_Y0 = 42;
 const ROW_COLORS = ["#f87171", "#fb923c", "#facc15", "#4ade80", "#60a5fa"];
 
-async function loadGame(): Promise<WasmApi> {
-  const res = await fetch("babel-game.wasm");
-  if (!res.ok) throw new Error(`wasm ${res.status}`);
-  const bytes = await res.arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(bytes, {
+function loadGame(): Promise<WasmApi> {
+  // Modül base64 olarak kod gövdesinde gömülü (scripts/wasm-inline.mjs) —
+  // tek dosya (vite-plugin-singlefile) mimarisinde fetch/sunucu bağımlılığı yok.
+  const bin = atob(WASM_BYTES_B64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return WebAssembly.instantiate(bytes.buffer, {
     env: {
       abort: () => {
         throw new Error("wasm abort");
       },
       seed: () => Date.now(),
     },
-  });
-  return instance.exports as unknown as WasmApi;
+  }).then((r) => r.instance.exports as unknown as WasmApi);
 }
 
 export function WasmArcade() {

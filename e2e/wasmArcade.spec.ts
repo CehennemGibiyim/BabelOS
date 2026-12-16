@@ -32,12 +32,3 @@ test("WASM modülü yüklenir ve oyun döngüsü döner", async ({ page }) => {
   const f3 = Number(await wrap.getAttribute("data-frame"));
   expect(f3).toBeGreaterThan(f2);
 });
-
-test("WASM bağımsız modül dosyası public'ten servis edilir", async ({ request }) => {
-  const res = await request.get("babel-game.wasm");
-  expect(res.ok()).toBeTruthy();
-  const buf = await res.body();
-  // WASM magic: \0asm
-  expect(buf.subarray(0, 4).toString("latin1")).toBe("\0asm");
-  expect(buf.length).toBeGreaterThan(500);
-});
