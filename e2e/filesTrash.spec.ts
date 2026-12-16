@@ -50,7 +50,12 @@ test.describe("Dosyalar çöp ve gezinme", () => {
     await expect(fwd).toBeEnabled();
     await fwd.click();
 
-    // Ana dizine geri (hi=0): ileri açık, geri artık devre dışı.
+    // Kökteyiz (hi=1): geri açık, ileri devre dışı.
+    await expect(back).toBeEnabled();
+    await expect(fwd).toBeDisabled();
+
+    // Ana dize geri (hi=0): ileri açık, geri artık devre dışı.
+    await back.click();
     await expect(fwd).toBeEnabled();
     await expect(back).toBeDisabled();
   });
