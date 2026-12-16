@@ -190,6 +190,18 @@ export default function ControlPanel() {
         {tab === "appearance" && (
           <Panel title={t("cp.appearance")}>
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[12.5px]">{t("set.theme.panel")}</span>
+                <Segmented
+                  value={settings.theme}
+                  onChange={(v) => patchSettings({ theme: v })}
+                  options={[
+                    { value: "dark", label: t("set.theme.dark") },
+                    { value: "light", label: t("set.theme.light") },
+                    { value: "system", label: t("set.theme.system") },
+                  ]}
+                />
+              </div>
               {([
                 ["showIcons", t("cp.icons")],
                 ["showClock", t("cp.clock")],

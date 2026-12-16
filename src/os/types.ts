@@ -63,6 +63,8 @@ export interface Settings {
   clock24: boolean;
   /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */
   uiScale: number;
+  /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
+  theme: "dark" | "light" | "system";
   locale: string;
   /** XKB klavye düzeni (ör. tr, us, de) — dil değişince otomatik güncellenir. */
   kbLayout: string;

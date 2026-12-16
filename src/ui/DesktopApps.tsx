@@ -43,6 +43,7 @@ export function DesktopIcons() {
 
 export function Dock({ active }: { active?: string }) {
   const t = useT();
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const windows = useOS(s => s.windows);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
@@ -61,11 +62,30 @@ export function Dock({ active }: { active?: string }) {
       else if (win.id === active) os.minimizeWindow(win.id);
       else os.focusWindow(win.id);
     };
+    const openWins = windows.filter((w) => w.appId === id);
     return (
       <button key={id} className="dock-button" data-app={id} data-running={!!win}
-        data-active={win && win.id === active} aria-label={name} onClick={activate}>
+        data-active={win && win.id === active} aria-label={name} onClick={activate}
+        onMouseEnter={() => setPreviewId(id)} onMouseLeave={() => setPreviewId((p) => (p === id ? null : p))}
+        onFocus={() => setPreviewId(id)} onBlur={() => setPreviewId((p) => (p === id ? null : p))}>
         <AppIcon id={id} />
         <span className="dock-tip">{name}</span>
+        {previewId === id && openWins.length > 0 && (
+          <div className="dock-preview" role="tooltip" data-dock-preview>
+            <div className="dock-preview-head">
+              <AppIcon id={id} className="dock-preview-icon" />
+              <span className="dock-preview-title">{name}</span>
+            </div>
+            <ul className="dock-preview-list">
+              {openWins.map((w) => (
+                <li key={w.id} className={w.id === active ? "is-active" : undefined}>
+                  <span className="dock-preview-win-title">{w.title || name}</span>
+                  {w.id === active && <span className="dock-preview-badge">{t("dock.active")}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </button>
     );
   }

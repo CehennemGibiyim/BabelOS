@@ -657,3 +657,48 @@
 }
 
 .file-list-heading:focus-visible { outline: 2px solid #82d9ff; outline-offset: -2px; }
+
+
+/* Dock pencere önizlemesi — açık pencere(ler)in başlıkları (Windows hover
+   preview gibi); yalnız data-running butonlarda açılır. */
+.dock-preview {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 214px;
+  max-width: 280px;
+  padding: 8px;
+  background: var(--pop-bg);
+  border: 1px solid #cde2ff2a;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px #00000066;
+  backdrop-filter: blur(24px) saturate(1.3);
+  z-index: 50;
+  text-align: start;
+  pointer-events: none;
+}
+.dock-preview-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px 8px; }
+.dock-preview-icon { width: 22px; height: 22px; }
+.dock-preview-title { font-size: 12.5px; font-weight: 600; color: #eef3ff; }
+.dock-preview-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dock-preview-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #c6d2ea;
+  background: #ffffff10;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.dock-preview-list li.is-active { background: #8b5cf638; color: #fff; }
+.dock-preview-win-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-preview-badge {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  font-size: 10px;
+  background: #8b5cf666;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
