@@ -31,6 +31,7 @@ export const APPS: AppDefinition[] = [
   { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },
   { id: "docs", name: "El Kitabı", icon: "📘", color: "from-blue-500 to-indigo-600", category: "system", desc: "Mimari, kurulum, GitHub Pages, diller, ücretsiz API'ler.", w: 920, h: 640 },
   { id: "settings", name: "Ayarlar", icon: "⚙", color: "from-zinc-400 to-slate-600", category: "system", desc: "Dil, sağlayıcı, tema, kullanıcı, sıfırlama.", w: 840, h: 600 },
+  { id: "control", name: "Denetim Masası", icon: "🗔", color: "from-sky-500 to-indigo-600", category: "system", desc: "Programlar ve Özellikler, Sistem, Görünüm, Ağ — klasik panel.", w: 900, h: 640, desktop: true },
 ];
 
 export const appMeta = (id: string): AppDefinition => APPS.find((a) => a.id === id) ?? { id, name: id, icon: "▣", color: "from-slate-500 to-slate-700", category: "system", desc: "" };
