@@ -279,8 +279,10 @@ export function rename(root: FSNode, path: string, newName: string): { root: FSN
 export function copyInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {
   if (!validPath(srcPath) || !validPath(destDir) || normalize(srcPath) === "/")
     return { root, ok: false, error: "geçersiz yol" };
-  if (parentOf(srcPath) === normalize(destDir) || normalize(destDir).startsWith(normalize(srcPath) + "/"))
-    return { root, ok: false, error: "bir öğeyi kendi altına kopyalayamazsın" };
+  // Aynı klasöre kopyala serbesttir (çakışma "kopya" adıyla çözülür);
+  // yalnız kendisine veya kendi altına kopya/t taşıma engellenir.
+  if (normalize(destDir) === normalize(srcPath) || normalize(destDir).startsWith(normalize(srcPath) + "/"))
+    return { root, ok: false, error: "bir öğeyi kendisine veya altına kopyalayamazsın" };
   const dest0 = getNode(root, destDir);
   if (!dest0 || dest0.type !== "dir" || !dest0.children) return { root, ok: false, error: "hedef klasör yok" };
   const src0 = getNode(root, srcPath);
