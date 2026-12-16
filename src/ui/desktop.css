@@ -702,3 +702,21 @@
   padding: 1px 7px;
   border-radius: 99px;
 }
+
+/* Çalışma alanı geçişi + dock çalışma alanı göstergesi */
+@keyframes wsIn {
+  from { opacity: 0.45; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.desktop-windows.ws-anim { animation: wsIn 0.28s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+.dock-ws { display: flex; align-items: center; gap: 3px; padding: 0 4px; }
+.dock-ws-dot {
+  width: 22px; height: 22px; border-radius: 7px;
+  font-size: 10.5px; font-weight: 700; color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid; place-items: center; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.dock-ws-dot:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.dock-ws-dot.on { background: var(--accent, #3b82f6); color: #fff; border-color: transparent; }

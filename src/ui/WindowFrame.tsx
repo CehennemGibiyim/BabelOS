@@ -7,7 +7,7 @@ import { AppIcon } from "./AppIcon";
 
 type Dir = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
 
-export function WindowFrame({ win, children, active }: { win: WindowState; children: ReactNode; active: boolean }) {
+export function WindowFrame({ win, children, active, hidden }: { win: WindowState; children: ReactNode; active: boolean; hidden?: boolean }) {
   const { focusWindow, closeWindow, minimizeWindow, toggleMaximize, setBounds } = useOS();
   const t = useT();
   const title = win.appId.startsWith("custom:") ? win.title : t(`app.${win.appId}`);
@@ -84,8 +84,8 @@ export function WindowFrame({ win, children, active }: { win: WindowState; child
   return (
     <div
       className={`os-window anim-win absolute flex flex-col overflow-hidden rounded-2xl ${active ? "win-shadow ring-1 ring-white/12" : "shadow-2xl shadow-black/60 ring-1 ring-white/10"} ${win.minimized ? "pointer-events-none scale-95 opacity-0" : "pointer-events-auto"} transition-[opacity,scale] duration-150`}
-      inert={win.minimized} role="dialog" aria-label={title}
-      style={{ ...style, backdropFilter: "blur(28px)", background: "rgba(10,13,25,.92)" }}
+      inert={win.minimized || hidden} role="dialog" aria-label={title}
+      style={{ ...style, ...(hidden ? { display: "none" } : {}), backdropFilter: "blur(28px)", background: "rgba(10,13,25,.92)" }}
       onPointerDown={() => { if (!active) focusWindow(win.id); }}
     >
       {/* başlık çubuğu */}

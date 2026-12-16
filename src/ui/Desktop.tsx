@@ -138,6 +138,7 @@ export function Desktop() {
   const t = useT();
   const notify = useOS(s => s.notify);
   const windows = useOS(s => s.windows);
+  const activeWorkspace = useOS(s => s.activeWorkspace);
   const settings = useOS(s => s.settings);
   const diskConflict = useOS(s => s.diskConflict);
   const diskStatus = useOS(s => s.diskStatus);
@@ -148,7 +149,7 @@ export function Desktop() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
   const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
-  const active = windows.filter(w => !w.minimized).sort((a, b) => b.z - a.z)[0];
+  const active = windows.filter(w => !w.minimized && (w.workspace ?? 1) === activeWorkspace).sort((a, b) => b.z - a.z)[0];
 
   const toggleView = () => {
     if (immersive) {
@@ -175,6 +176,20 @@ export function Desktop() {
         e.preventDefault();
         if (!e.repeat) toggleMotion();
       }
+      if (e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        const max = Math.max(1, os.settings.workspaces || 1);
+        const dir = e.key === "ArrowRight" ? 1 : -1;
+        if (e.shiftKey) {
+          const top = os.windows
+            .filter((w) => (w.workspace ?? 1) === os.activeWorkspace && !w.minimized)
+            .sort((a, b) => b.z - a.z)[0];
+          if (top) os.moveToWorkspace(top.id, Math.min(max, Math.max(1, (top.workspace ?? 1) + dir)));
+        } else {
+          os.setActiveWorkspace(os.activeWorkspace + dir);
+        }
+        return;
+      }
       if (immersive) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -195,6 +210,15 @@ export function Desktop() {
       document.removeEventListener("fullscreenchange", exit);
     };
   }, [immersive]);
+
+  // Çalışma alanı geçiş animasyonu (masaüstü içeriği hafifçe kayarak girer).
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>(".desktop-windows");
+    if (!el) return;
+    el.classList.remove("ws-anim");
+    void el.offsetWidth;
+    el.classList.add("ws-anim");
+  }, [activeWorkspace]);
 
   // Erişilebilirlik ölçeği (Büyük metin — Denetim Masası → Erişilebilirlik).
   useEffect(() => {
@@ -300,7 +324,7 @@ export function Desktop() {
         {settings.showIcons && <DesktopIcons />}
         <div className="desktop-windows">
           {windows.map(w => (
-            <WindowFrame key={w.id} win={w} active={active?.id === w.id}>{renderApp(w)}</WindowFrame>
+            <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
           ))}
         </div>
         <Dock active={active?.id} />
