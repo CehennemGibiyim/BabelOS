@@ -21,7 +21,7 @@
 
 | Ne | Nereden alınır |
 | --- | --- |
-| **Web demosu** (her `main` push'unda otomatik güncellenir) | <https://cehennemgibiyim.github.io/BabelOS/> |
+| **Web demosu** (her `main` push'unda otomatik güncellenir) | <https://cehennemgibiyim.github.io/BabelOS/> — tarayıcı sekmesinde gerçek BabelOS logosu (`favicon.ico`), telefonda **Ana ekrana ekle** ile gerçek ikon (PWA `manifest.webmanifest`: 192/512 px, iOS `apple-touch-icon` 180 px), paylaşım önizlemesi `og.png` |
 | **ISO** (canlı ortam, `*.iso`) | [Releases](https://github.com/CehennemGibiyim/BabelOS/releases) — sürüm altındaki `*.iso` + `SHA256SUMS`. Alternatif: Actions → **ISO build + boot smoke** → ilgili run → **Artifacts** → `babelos-iso` (artifact'lar 3 gün saklanır) |
 | **Windows kurulumu** (`*.exe`) | Releases → ilgili sürümdeki `*.exe`. Alternatif: Actions → **Experimental desktop packages** → Artifacts → `babelos-experimental-Windows` (7 gün) |
 | **Linux paketi** (`*.deb`) | Releases → ilgili sürümdeki `*.deb`. Alternatif: Artifacts → `babelos-experimental-Linux` (7 gün) |
