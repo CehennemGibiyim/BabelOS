@@ -5,6 +5,8 @@ import { useCustom } from "../os/custom";
 import { APPS } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { uninstallPackage } from "../os/packages";
+import { useExtensions } from "../os/extensions";
+import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { Btn, Panel, Segmented } from "../ui/kit";
@@ -18,7 +20,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network";
+type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "sec";
 
 function hardware(): { renderer: string } {
   try {
@@ -43,6 +45,11 @@ function connectionInfo(): { effectiveType: string; downlink?: number; rtt?: num
   return { effectiveType: conn.effectiveType ?? "", downlink: conn.downlink, rtt: conn.rtt };
 }
 
+/** Web Bluetooth API — tarayıcı destekliyorsa eşleştirme açılabilir. */
+function btApi(): boolean {
+  return !!(navigator as Navigator & { bluetooth?: { requestDevice(o: { acceptAllDevices: boolean }): Promise<{ name?: string; id: string }> } }).bluetooth;
+}
+
 export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
@@ -54,6 +61,10 @@ export default function ControlPanel() {
   const [gpu] = useState(hardware);
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
   const [net, setNet] = useState<{ ok: boolean; checked: boolean }>({ ok: navigator.onLine, checked: false });
+  const [btResult, setBtResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [audioDevs, setAudioDevs] = useState<{ kind: string; label: string }[] | null>(null);
+  const extensions = useExtensions((s) => s.extensions);
+  const trust = useTrust();
 
   useEffect(() => {
     void navigator.storage?.estimate?.().then((e) => setStorage({ usage: e.usage ?? 0, quota: e.quota ?? 0 }));
@@ -89,6 +100,26 @@ export default function ControlPanel() {
       : all;
   }, [customApps, query, t, uninstall]);
 
+  async function pairBt() {
+    try {
+      const bt = (navigator as Navigator & { bluetooth?: { requestDevice(o: { acceptAllDevices: boolean }): Promise<{ name?: string; id: string }> } }).bluetooth;
+      if (!bt) { setBtResult({ ok: false, text: t("cp.bt.cancelled") }); return; }
+      const device = await bt.requestDevice({ acceptAllDevices: true });
+      setBtResult({ ok: true, text: device.name || device.id });
+    } catch {
+      setBtResult({ ok: false, text: t("cp.bt.cancelled") });
+    }
+  }
+
+  async function scanAudio() {
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      setAudioDevs(devs.map((d) => ({ kind: d.kind, label: d.label })));
+    } catch {
+      setAudioDevs([]);
+    }
+  }
+
   async function testConnection() {
     try {
       const res = await fetch(window.location.pathname, { method: "HEAD", cache: "no-store" });
@@ -111,6 +142,9 @@ export default function ControlPanel() {
           ["a11y", t("cp.a11y")],
           ["datetime", t("cp.datetime")],
           ["network", t("cp.network")],
+          ["bt", t("cp.bt")],
+          ["hws", t("cp.hws")],
+          ["sec", t("cp.sec")],
         ] as const).map(([id, label]) => (
           <button
             key={id}
@@ -313,6 +347,77 @@ export default function ControlPanel() {
               )}
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.network.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "bt" && (
+          <Panel title={t("cp.bt")}>
+            <div className="space-y-3" data-bt-panel>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[12.5px]">
+                <span className={btApi() ? "text-emerald-300" : "text-white/60"}>
+                  {btApi() ? "✓ Web Bluetooth" : "— Web Bluetooth"}
+                </span>
+                <Btn size="sm" variant="primary" disabled={!btApi()} onClick={() => void pairBt()}>
+                  {t("cp.bt.pair")}
+                </Btn>
+                {btResult && (
+                  <span role="status" className={btResult.ok ? "text-emerald-300" : "text-amber-200"}>
+                    {btResult.text}
+                  </span>
+                )}
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.bt.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "hws" && (
+          <Panel title={t("cp.hws")}>
+            <div className="space-y-3" data-hws-panel>
+              <div className="flex items-center gap-3">
+                <Btn variant="primary" onClick={() => void scanAudio()}>{t("cp.hws.scan")}</Btn>
+                {audioDevs && <span className="text-[12px] text-white/60">{t("cp.hws.count", { n: audioDevs.length })}</span>}
+              </div>
+              {audioDevs && (
+                <ul className="space-y-1.5" data-audio-devices>
+                  {audioDevs.map((d, i) => (
+                    <li key={i} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]">
+                      <span aria-hidden>{d.kind === "audioinput" ? "🎤" : d.kind === "audiooutput" ? "🎧" : "📷"}</span>
+                      <span className="text-white/85">{d.label || t("cp.hws.unlabeled")}</span>
+                      <span className="ml-auto text-[10.5px] text-white/40">{d.kind}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.hws.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "sec" && (
+          <Panel title={t("cp.sec")}>
+            <div className="space-y-2" data-sec-panel>
+              {[
+                [t("cp.sec.csp"), t("cp.sec.csp.v")],
+                [t("cp.sec.sandbox"), t("cp.sec.sandbox.v")],
+                [t("cp.sec.signed"), `${extensions.filter((e) => e.signatureState === "valid" || e.signatureState === "trusted").length} / ${extensions.length}`],
+                [t("cp.sec.keys"), String(trust.trusted.length)],
+                [t("cp.sec.revoked"), String(trust.revoked.length)],
+                [t("cp.sec.identity"), trust.identity ? trust.identity.name : t("cp.sec.identity.none")],
+              ].map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                  <span className="text-[12.5px] text-white/70">{k}</span>
+                  <span className="text-[12.5px] text-white/90" data-sec-value>{v}</span>
+                </div>
+              ))}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.sec.note")}
               </div>
             </div>
           </Panel>

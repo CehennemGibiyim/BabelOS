@@ -57,6 +57,34 @@ test.describe("Denetim Masası", () => {
     await expect(page.locator(".wall-option").first()).toBeVisible();
   });
 
+  test("Güvenlik, Bluetooth ve Donanım/Ses kategorileri açılır", async ({ page }) => {
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    const nav = page.locator(".cp-nav");
+
+    // Güvenlik: imza/anahtar/CSP künyesi.
+    await nav.locator(".cp-nav-item", { hasText: "Güvenlik" }).click();
+    const sec = page.locator("[data-sec-panel]");
+    await expect(sec).toBeVisible();
+    await expect(sec).toContainText("Ana CSP");
+    await expect(sec).toContainText("İmzalı eklentiler");
+    await expect(sec).toContainText("Güvenilen anahtarlar");
+
+    // Bluetooth: Web Bluetooth destek satırı + eşleştirme butonu.
+    await nav.locator(".cp-nav-item", { hasText: "Bluetooth" }).click();
+    const bt = page.locator("[data-bt-panel]");
+    await expect(bt).toBeVisible();
+    await expect(bt).toContainText("Web Bluetooth");
+
+    // Donanım ve Ses: tarama → aygıt listesi.
+    await nav.locator(".cp-nav-item", { hasText: "Donanım ve Ses" }).click();
+    const hws = page.locator("[data-hws-panel]");
+    await expect(hws).toBeVisible();
+    await hws.getByRole("button", { name: "Ses aygıtlarını tara" }).click();
+    await expect(hws.locator("[data-audio-devices]")).toBeVisible();
+    await expect(hws).toContainText("bluez".replace("bluez", "PipeWire"));
+  });
+
   test("kurulan program listede görünür ve Kaldır ile silinir", async ({ page }) => {
     // Fabrika uygulaması gibi kurulmuş bir program ekle (localStorage → reload).
     await page.goto("./");
