@@ -78,6 +78,7 @@ export function MenuBar() {
   const openApp = useOS(s => s.openApp);
   const locale = useOS(s => s.settings.locale);
   const windows = useOS(s => s.windows);
+  const activeWorkspace = useOS(s => s.activeWorkspace);
   const close = () => setPanel(null);
   const toggle = (id: Panel) => setPanel(prev => prev === id ? null : id);
   const launch = (id: string, tab?: string) => {
@@ -140,7 +141,7 @@ export function MenuBar() {
                   close();
                   useOS.setState({ windows: windows.map(w => ({ ...w, minimized: true })) });
                 }}><Monitor />{t("menu.desktop")}</button>
-                {windows.map(w => (
+                {windows.filter(w => (w.workspace ?? 1) === activeWorkspace).map(w => (
                   <button className="menu-option" key={w.id} onClick={() => { close(); useOS.getState().focusWindow(w.id); }}>
                     <AppIcon id={w.appId} /> <span className="truncate">{w.title}</span>
                   </button>

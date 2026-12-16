@@ -45,6 +45,8 @@ export function Dock({ active }: { active?: string }) {
   const t = useT();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const windows = useOS(s => s.windows);
+  const activeWorkspace = useOS(s => s.activeWorkspace);
+  const workspaces = useOS(s => s.settings.workspaces);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const running = [...new Set(windows.map(w => w.appId))];
@@ -92,6 +94,16 @@ export function Dock({ active }: { active?: string }) {
 
   return (
     <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} aria-label="Dock">
+      {workspaces > 1 && (
+        <div className="dock-ws" role="group" aria-label={t("dock.ws.group")}>
+          {Array.from({ length: workspaces }, (_, i) => (
+            <button key={i} type="button" className={`dock-ws-dot${activeWorkspace === i + 1 ? " on" : ""}`}
+              aria-label={t("dock.ws", { n: i + 1 })}
+              aria-current={activeWorkspace === i + 1 ? "true" : undefined}
+              onClick={() => useOS.getState().setActiveWorkspace(i + 1)}>{i + 1}</button>
+          ))}
+        </div>
+      )}
       <button className="dock-button launcher-button" aria-label={t("menu.apps")}
         onClick={() => useOS.getState().setLauncher(true)}>
         <span className="launcher-glyph" aria-hidden="true">

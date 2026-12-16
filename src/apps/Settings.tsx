@@ -234,6 +234,14 @@ export function Settings({ win }: { win: WindowState }) {
               />
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.theme.note")}</p>
             </Panel>
+            <Panel title={t("set.ws.panel")}>
+              <Segmented
+                value={String(settings.workspaces ?? 1)}
+                onChange={(v) => patchSettings({ workspaces: Number(v) })}
+                options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
+              />
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.ws.note")}</p>
+            </Panel>
             <Appearance />
             <label className="block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>

@@ -34,6 +34,8 @@ export interface WindowState {
   z: number;
   minimized: boolean;
   maximized: boolean;
+  /** Çalışma alanı no (1..settings.workspaces); yoksa 1. */
+  workspace?: number;
   props?: Record<string, unknown>;
 }
 
@@ -65,6 +67,8 @@ export interface Settings {
   uiScale: number;
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
+  /** Aktif çalışma alanı sayısı (1–4). */
+  workspaces: number;
   locale: string;
   /** XKB klavye düzeni (ör. tr, us, de) — dil değişince otomatik güncellenir. */
   kbLayout: string;

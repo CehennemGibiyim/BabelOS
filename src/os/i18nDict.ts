@@ -851,6 +851,10 @@ export const STRINGS: Pack = {
   "cp.sec.identity": "Yayıncı kimliği",
   "cp.sec.identity.none": "yok",
   "cp.sec.note": "Kurulumda her eklentinin imzası doğrulanır; iptal edilmiş anahtarla imzalı paketler reddedilir. Güvenlik testleri CI'da sürekli koşar (e2e + unit).",
+  "set.ws.panel": "Çalışma Alanları",
+  "set.ws.note": "Pencereler çalışma alanlarına göre ayrılır. Ctrl+Alt+Ok ile alanlar arasında geçiş, Ctrl+Alt+Shift+Ok ile odaktaki pencereyi taşıma yapılır. Dock'taki numaralar bir alana tıklayarak geçiş sağlar.",
+  "dock.ws.group": "Çalışma alanları",
+  "dock.ws": "Çalışma alanı {n}",
 };
 
 export const en: Pack = {
@@ -1701,6 +1705,10 @@ export const en: Pack = {
   "cp.sec.identity": "Publisher identity",
   "cp.sec.identity.none": "none",
   "cp.sec.note": "Every extension signature is verified at install; packages signed by revoked keys are rejected. Security suites run continuously in CI (e2e + unit).",
+  "set.ws.panel": "Workspaces",
+  "set.ws.note": "Windows are grouped per workspace. Ctrl+Alt+Arrow switches spaces, Ctrl+Alt+Shift+Arrow moves the focused window. Click a dock number to jump.",
+  "dock.ws.group": "Workspaces",
+  "dock.ws": "Workspace {n}",
 };
 
 const de: Pack = {

@@ -26,6 +26,7 @@ interface OSState {
   powerMode: PowerMode;
   bootLines: string[];
   windows: WindowState[];
+  activeWorkspace: number;
   processes: ProcessInfo[];
   notifications: Notification[];
   /** Bildirim merkezi geçmişi (kapak100 — aktif toast'lardan bağımsız). */
@@ -57,6 +58,8 @@ interface OSState {
   minimizeWindow: (id: string) => void;
   toggleMaximize: (id: string) => void;
   setBounds: (id: string, b: Partial<Pick<WindowState, "x" | "y" | "w" | "h">>) => void;
+  setActiveWorkspace: (n: number) => void;
+  moveToWorkspace: (id: string, n: number) => void;
   setWindowTitle: (id: string, title: string) => void;
   kill: (pid: number) => void;
   notify: (title: string, body?: string, icon?: string, tone?: Notification["tone"]) => void;
@@ -114,6 +117,7 @@ function loadSettings(): Settings {
     clock24: true,
     uiScale: 1,
     theme: "dark",
+    workspaces: 1,
     locale: "tr",
     kbLayout: "tr",
     ai: {
@@ -164,6 +168,7 @@ export const useOS = create<OSState>((set, get) => ({
   powerMode: "shutdown",
   bootLines: [],
   windows: [],
+  activeWorkspace: 1,
   processes: pidOfSystem,
   notifications: [],
   notifHistory: [],
@@ -211,6 +216,7 @@ export const useOS = create<OSState>((set, get) => ({
     const state = get();
     const existing = state.windows.find((w) => w.appId === appId && !props);
     if (existing) {
+      if ((existing.workspace ?? 1) !== state.activeWorkspace) get().setActiveWorkspace(existing.workspace ?? 1);
       set({ windows: state.windows.map((w) => (w.id === existing.id ? { ...w, minimized: false, z: state.topZ + 1 } : w)), topZ: state.topZ + 1 });
       return existing.id;
     }
@@ -233,6 +239,7 @@ export const useOS = create<OSState>((set, get) => ({
       h,
       z: state.topZ + 1,
       minimized: false,
+      workspace: get().activeWorkspace,
       maximized: false,
       props,
     };
@@ -272,6 +279,8 @@ export const useOS = create<OSState>((set, get) => ({
 
   toggleMaximize: (id) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
 
+  setActiveWorkspace: (n) => set((s) => ({ activeWorkspace: Math.min(Math.max(1, n), Math.max(1, s.settings.workspaces || 1)) })),
+  moveToWorkspace: (id, n) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, workspace: Math.max(1, n) } : w)) })),
   setBounds: (id, b) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...b } : w)) })),
 
   setWindowTitle: (id, title) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, title } : w)) })),
@@ -476,7 +485,7 @@ export const useOS = create<OSState>((set, get) => ({
       return;
     }
     try { localStorage.removeItem(SETTINGS_KEY); } catch { /* tarayıcı depolaması engellenmiş */ }
-    set({ fs: root, settings: loadSettings(), windows: [], processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
+    set({ fs: root, settings: loadSettings(), windows: [], activeWorkspace: 1, processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
   },
 
   runFile: (path) => {
