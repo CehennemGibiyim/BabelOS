@@ -855,6 +855,19 @@ export const STRINGS: Pack = {
   "set.ws.note": "Pencereler çalışma alanlarına göre ayrılır. Ctrl+Alt+Ok ile alanlar arasında geçiş, Ctrl+Alt+Shift+Ok ile odaktaki pencereyi taşıma yapılır. Dock'taki numaralar bir alana tıklayarak geçiş sağlar.",
   "dock.ws.group": "Çalışma alanları",
   "dock.ws": "Çalışma alanı {n}",
+  "store.src.aria": "Mağaza kaynakları",
+  "store.src.local": "BabelOS Mağazası",
+  "store.src.ms": "Microsoft Store",
+  "store.src.play": "Google Play",
+  "store.src.cws": "Chrome Web Store",
+  "store.src.openNew": "Yeni sekmede aç",
+  "store.src.reload": "Yenile",
+  "store.src.liveNote": "Canlı mağaza çerçeve (iframe) politikası nedeniyle boş görünürse katalog aynasını kullanın.",
+  "store.src.mirror": "Çevrimdışı katalog aynası",
+  "store.src.mirrorNote": "Bağlantı olmadan göz atın. 'Çalıştır' uygulamanın web karşılığını BabelOS tarayıcısında açar.",
+  "store.src.webBadge": "Web'de çalışır",
+  "store.src.run": "Çalıştır",
+  "store.src.page": "Mağazada aç",
 };
 
 export const en: Pack = {
@@ -1709,6 +1722,19 @@ export const en: Pack = {
   "set.ws.note": "Windows are grouped per workspace. Ctrl+Alt+Arrow switches spaces, Ctrl+Alt+Shift+Arrow moves the focused window. Click a dock number to jump.",
   "dock.ws.group": "Workspaces",
   "dock.ws": "Workspace {n}",
+  "store.src.aria": "Store sources",
+  "store.src.local": "BabelOS Store",
+  "store.src.ms": "Microsoft Store",
+  "store.src.play": "Google Play",
+  "store.src.cws": "Chrome Web Store",
+  "store.src.openNew": "Open in new tab",
+  "store.src.reload": "Reload",
+  "store.src.liveNote": "If the live store stays blank due to framing (iframe) policy, use the offline catalog mirror.",
+  "store.src.mirror": "Offline catalog mirror",
+  "store.src.mirrorNote": "Browse without a connection. 'Run' opens the app's web counterpart in the BabelOS browser.",
+  "store.src.webBadge": "Runs on the web",
+  "store.src.run": "Run",
+  "store.src.page": "Open in store",
 };
 
 const de: Pack = {

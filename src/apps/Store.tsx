@@ -27,6 +27,7 @@ import { parsePackage } from "../os/appPackage";
 import type { Verification } from "../os/signing";
 import { useT } from "../os/i18n";
 import { Btn, Panel } from "../ui/kit";
+import { EXTERNAL_SOURCES, SOURCE_IDS, type ExternalSourceId } from "../os/storeSources";
 import type { WindowState } from "../os/types";
 
 type CatalogState =
@@ -47,6 +48,7 @@ export function Store({ win }: { win: WindowState }) {
   const [state, setState] = useState<CatalogState>({ kind: "empty" });
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [source, setSource] = useState<"local" | ExternalSourceId>("local");
   const native = canLoadScriptExtensions();
 
   const installedById = new Map(installed.map((entry) => [entry.id, entry]));
@@ -307,6 +309,19 @@ export function Store({ win }: { win: WindowState }) {
   return (
     <div className="h-full overflow-y-auto p-4">
       <div className="mx-auto max-w-3xl space-y-3">
+        <div className="store-sources" role="tablist" aria-label={t("store.src.aria")}>
+          <button type="button" role="tab" aria-selected={source === "local"} className={`store-source${source === "local" ? " on" : ""}`}
+            onClick={() => setSource("local")}>{t("store.src.local")}</button>
+          {SOURCE_IDS.map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={source === id} className={`store-source${source === id ? " on" : ""}`}
+              onClick={() => setSource(id)}>{t(`store.src.${id}`)}</button>
+          ))}
+        </div>
+
+        {source !== "local" && <ExternalStoreView id={source} />}
+
+        {source === "local" && (
+          <>
         <Panel title={t("store.panel")}>
           <p className="text-[12px] leading-relaxed text-white/55">{t("store.intro")}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -450,7 +465,51 @@ export function Store({ win }: { win: WindowState }) {
           {t("store.footer", { update: t("store.update") })}
           {win.props?.seed ? ` ${t("store.lastAction", { seed: String(win.props.seed) })}` : ""}
         </div>
+          </>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Harici mağaza: canlı web arayüzü (çerçeve politikası engellerse boş kalır) + çevrimdışı katalog aynası. */
+function ExternalStoreView({ id }: { id: ExternalSourceId }) {
+  const t = useT();
+  const src = EXTERNAL_SOURCES[id];
+  const [frameKey, setFrameKey] = useState(0);
+  return (
+    <div className="space-y-3" data-store-source={id}>
+      <Panel title={t(`store.src.${id}`)}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn size="sm" onClick={() => window.open(src.home, "_blank", "noopener")}>{t("store.src.openNew")}</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setFrameKey((k) => k + 1)}>{t("store.src.reload")}</Btn>
+          <span className="text-[10.5px] leading-relaxed text-white/40">{t("store.src.liveNote")}</span>
+        </div>
+        <div className="store-frame-wrap mt-2.5">
+          <iframe key={frameKey} src={src.home} title={t(`store.src.${id}`)} className="store-frame"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" />
+        </div>
+      </Panel>
+      <Panel title={t("store.src.mirror")}>
+        <p className="text-[11px] leading-relaxed text-white/45">{t("store.src.mirrorNote")}</p>
+        <ul className="mt-2 space-y-2">
+          {src.apps.map((app) => (
+            <li key={app.name} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5" data-mirror-app>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</span>
+                {app.web && <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-200">{t("store.src.webBadge")}</span>}
+                <div className="ms-auto flex flex-wrap gap-1.5">
+                  {app.web && (
+                    <Btn size="sm" variant="primary" onClick={() => useOS.getState().openApp("browser", { url: app.web })}>{t("store.src.run")}</Btn>
+                  )}
+                  <Btn size="sm" variant="ghost" onClick={() => window.open(app.page, "_blank", "noopener")}>{t("store.src.page")}</Btn>
+                </div>
+              </div>
+              <p className="mt-0.5 text-[11px] text-white/45">{app.desc}</p>
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </div>
   );
 }

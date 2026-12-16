@@ -61,7 +61,7 @@ export function renderApp(win: WindowState) {
     case "image":
       return <ImageStudio win={win} />;
     case "browser":
-      return <Browser />;
+      return <Browser win={win} />;
     case "extensions":
       return <Extensions win={win} />;
     case "store":

@@ -720,3 +720,19 @@
 }
 .dock-ws-dot:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .dock-ws-dot.on { background: var(--accent, #3b82f6); color: #fff; border-color: transparent; }
+
+/* Mağaza harici kaynakları: kaynak barı + canlı çerçeve + katalog aynası */
+.store-sources { display: flex; flex-wrap: wrap; gap: 6px; }
+.store-source {
+  padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.store-source:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.store-source.on { background: var(--accent, #3b82f6); border-color: transparent; color: #fff; }
+
+.store-frame-wrap {
+  position: relative; height: 420px; border-radius: 12px; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: #0b0f19;
+}
+.store-frame { width: 100%; height: 100%; border: 0; background: #fff; }
