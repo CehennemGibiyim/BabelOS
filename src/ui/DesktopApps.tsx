@@ -7,7 +7,7 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
-const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store"];
+const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store", "control"];
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
