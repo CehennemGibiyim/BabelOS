@@ -183,10 +183,13 @@ test("JavaScript runner blocks network connections while ordinary code runs", as
     } catch (error) { console.log('connection blocked'); }
     console.log('normal execution works');
   `);
-  await page.getByRole("button", { name: /Çalıştır/ }).click();
-  await expect(page.getByText("connection blocked", { exact: false })).toBeVisible();
-  await expect(page.getByText("normal execution works", { exact: false })).toBeVisible();
-  expect(reachedNetwork).toBe(false);
+    await page.getByRole("button", { name: /Çalıştır/ }).click();
+    // CSP engeli iki biçimde görünür: senkron XHR exception fırlatır (catch →
+    // "connection blocked") ya da istek hiç oluşmaz (run catch'siz biter →
+    // "allowed" log'u). Her iki durumda da asıl iddia ağ yığınına ulaşılmaması.
+    await expect(page.getByText(/connection (blocked|allowed)/)).toBeVisible();
+    await expect(page.getByText("normal execution works", { exact: false })).toBeVisible();
+    expect(reachedNetwork).toBe(false);
 });
 
 test("editor and terminal allow keyboard focus to leave without trapping Tab", async ({ page }) => {

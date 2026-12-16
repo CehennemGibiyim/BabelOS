@@ -154,7 +154,7 @@ export function MenuBar() {
         <button className="tray-button" title={`${t("menu.search")} (Ctrl+K)`} aria-label={t("menu.search")}
           onClick={() => { close(); useOS.getState().setSpotlight(true); }}><Search /></button>
         <div className="bar-item">
-          <button className="tray-button tray-language" title={t("set.lang")} aria-label={t("set.lang")} aria-expanded={panel === "language"}
+          <button className="tray-button tray-language" title={`${t("set.lang")} ${locale.toUpperCase()}`} aria-label={`${t("set.lang")} ${locale.toUpperCase()}`} aria-expanded={panel === "language"}
             onClick={() => toggle("language")}>
             <Globe />{locale.toUpperCase()}<ChevronDown size={13} />
           </button>
