@@ -108,7 +108,7 @@ export interface AppDefinition {
   name: string;
   icon: string;
   color: string;
-  category: "ai" | "dev" | "system" | "media" | "net" | "tools";
+  category: "ai" | "dev" | "system" | "media" | "net" | "tools" | "games";
   desc: string;
   w?: number;
   h?: number;

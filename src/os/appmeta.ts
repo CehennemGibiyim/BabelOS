@@ -26,6 +26,8 @@ export const APPS: AppDefinition[] = [
   { id: "browser", name: "Babel Web", icon: "◍", color: "from-cyan-500 to-sky-600", category: "net", desc: "Gömülü tarayıcı + okuma modu.", w: 960, h: 620, dock: true },
   { id: "writer", name: "Yazar", icon: "✎", color: "from-rose-400 to-red-500", category: "ai", desc: "Zeka destekli doküman ve metin editörü.", w: 880, h: 600, dock: true },
   { id: "weather", name: "Hava Durumu", icon: "⛅", color: "from-lime-400 to-emerald-500", category: "net", desc: "Open-Meteo ücretsiz API, anahtar yok.", w: 720, h: 540, dock: true },
+  { id: "solitaire", name: "Solitaire", icon: "🃏", color: "from-emerald-500 to-green-700", category: "games", desc: "Klasik klondike kağıt oyunu.", w: 880, h: 660, dock: true },
+  { id: "g2048", name: "2048", icon: "🔢", color: "from-amber-300 to-orange-500", category: "games", desc: "Kaydır, birleştir, 2048’i yap.", w: 660, h: 780, dock: true },
   { id: "monitor", name: "Görev Yöneticisi", icon: "▤", color: "from-slate-500 to-zinc-700", category: "system", desc: "Süreçler, kaynaklar, çekirdek günlüğü.", w: 880, h: 580 },
   { id: "iso", name: "ISO Stüdyosu", icon: "⌸", color: "from-indigo-500 to-purple-700", category: "system", desc: "Gerçek ISO derleme kiti + CI + kurulum paketi.", w: 940, h: 620, desktop: true, dock: true },
   { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },

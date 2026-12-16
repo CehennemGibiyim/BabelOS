@@ -37,6 +37,7 @@
 
 - [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
 
+- [x] **Oyunlar: Solitaire + 2048**: `src/apps/Games.tsx` — **2048** (klasik kaydır-birleştir, skor/en iyi, dokunmatik ok tuşları, oyun sonu/zafer ekranı) ve **Solitaire/Klondike** (52 kart dağıtım, stok/waste, 4 fondasyon, kolon taşıma kuralları — kırmızı-siyah sıralı, seç-bırak); Mağaza kategorisi `games`, dock'ta — `e2e/games.spec.ts`
 - [x] **Gezgini tarzı çöp + geri/ileri**: Dosyalar'da **Çöp kutusu** görünümü (`deletePath` artık çöpe taşır — `TrashItem` kaydı: orijinal yol + zaman; **Geri yükle** (`insertAt` ile çakışma numaralama) ve **Boşalt**), **←/→ geri-ileri** gezinme geçmişi (toolbar), çöp butonu toggle — `e2e/filesTrash.spec.ts`
 - [x] **Hızlı Ayarlar paneli** (Windows Win+A karşılığı): MenuBar tepsi butonu → **parlaklık** slider (ekran karartma katmanı), **metin boyutu** (uiScale), hızlı anahtarlar (animasyonlar/simgeler/saat/24 saat, `aria-pressed`), çevrimiçilik durumu — `settings.brightness` + `e2e/quickPanel.spec.ts`
 - [x] **Uyumluluk Merkezi** (Denetim Masası → Uyumluluk): üç ayak tek ekranda — **Windows .exe** (Wine + DXVK/VKD3D/Proton), **Android .apk** (Waydroid LXC+binder+Wayland), **Mağazalar** (TWA + katalog aynası); her kartta web/ISO durum rozetleri, plan, dürüst sınır ve GitHub belge linki + ISO entegrasyon sırası özeti — `e2e/controlPanel.spec.ts` uyumluluk testi
