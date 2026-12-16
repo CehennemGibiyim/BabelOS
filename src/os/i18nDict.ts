@@ -773,6 +773,17 @@ export const STRINGS: Pack = {
   "cp.ok": "Ağ bağlantısı çalışıyor.",
   "cp.fail": "Bağlantı kurulamadı — çevrimdışı olabilirsiniz.",
   "cp.network.note": "Tarayıcı gizliliği gereği yerel IP ve MAC adresi okunamaz; ağ adı ve sürücü bilgisi ISO ortamında görünür.",
+  "files.ctx.aria": "Dosya menüsü",
+  "files.copy": "Kopyala",
+  "files.cut": "Taşı",
+  "files.paste": "Yapıştır",
+  "files.props": "Özellikler",
+  "files.propsClose": "Kapat",
+  "files.prop.name": "Ad",
+  "files.prop.kind": "Tür",
+  "files.prop.size": "Boyut",
+  "files.prop.path": "Yol",
+  "files.prop.modified": "Değiştirilme",
 };
 
 export const en: Pack = {
@@ -1545,6 +1556,17 @@ export const en: Pack = {
   "cp.ok": "Network connection works.",
   "cp.fail": "Connection could not be established — you may be offline.",
   "cp.network.note": "Browser privacy rules block local IP and MAC addresses; network name and driver details are visible in the ISO environment.",
+  "files.ctx.aria": "File menu",
+  "files.copy": "Copy",
+  "files.cut": "Cut",
+  "files.paste": "Paste",
+  "files.props": "Properties",
+  "files.propsClose": "Close",
+  "files.prop.name": "Name",
+  "files.prop.kind": "Type",
+  "files.prop.size": "Size",
+  "files.prop.path": "Path",
+  "files.prop.modified": "Modified",
 };
 
 const de: Pack = {

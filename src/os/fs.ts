@@ -274,6 +274,46 @@ export function rename(root: FSNode, path: string, newName: string): { root: FSN
   return { root: next, ok: true };
 }
 
+/** Kopyalama: `srcPath` düğümünü `destDir` altına yerleştirir; çakışmada
+ *  Windows gibi "ad - kopya" üretir. Dizini de recursive kopyalar. */
+export function copyInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(srcPath) || !validPath(destDir) || normalize(srcPath) === "/")
+    return { root, ok: false, error: "geçersiz yol" };
+  if (parentOf(srcPath) === normalize(destDir) || normalize(destDir).startsWith(normalize(srcPath) + "/"))
+    return { root, ok: false, error: "bir öğeyi kendi altına kopyalayamazsın" };
+  const dest0 = getNode(root, destDir);
+  if (!dest0 || dest0.type !== "dir" || !dest0.children) return { root, ok: false, error: "hedef klasör yok" };
+  const src0 = getNode(root, srcPath);
+  if (!src0) return { root, ok: false, error: "böyle bir yol yok" };
+  const next = clone(root);
+  const dest = getNode(next, destDir);
+  const src = getNode(next, srcPath);
+  if (!dest || dest.type !== "dir" || !dest.children || !src) return { root, ok: false, error: "hedef klasör yok" };
+  let name = src.name;
+  if (owns(dest.children, name)) {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    let i = 1;
+    while (owns(dest.children, `${stem} - kopya${i > 1 ? ` ${i}` : ""}${ext}`)) i++;
+    name = `${stem} - kopya${i > 1 ? ` ${i}` : ""}${ext}`;
+  }
+  const copied = clone(src);
+  copied.name = name;
+  copied.modified = Date.now();
+  dest.children[name] = copied;
+  return { root: next, ok: true };
+}
+
+/** Taşıma: kopyala + kaynak sil (aynı atomik kök üzerinde). */
+export function moveInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {
+  const copied = copyInto(root, srcPath, destDir);
+  if (!copied.ok) return copied;
+  const removed = remove(copied.root, srcPath);
+  if (!removed.ok) return { root, ok: false, error: removed.error };
+  return removed;
+}
+
 export function listDir(root: FSNode, path: string): FSNode[] {
   const n = getNode(root, path);
   if (!n || n.type !== "dir" || !n.children) return [];

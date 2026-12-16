@@ -8,10 +8,13 @@ import { Btn } from "../ui/kit";
 
 export function Files({ win }: { win: WindowState }) {
   const t = useT();
-  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings } = useOS();
+  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard } = useOS();
   const [cwd, setCwd] = useState<string>((win.props?.path as string) ?? "/home/babel");
   const listHeading = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
+  /** Sağ tık menüsü: node=null ise boş alan menüsü. */
+  const [ctx, setCtx] = useState<null | { x: number; y: number; node: { name: string; type: string } | null }>(null);
+  const [props, setProps] = useState<string | null>(null);
   const [creating, setCreating] = useState<null | "dir" | "file">(null);
   const [name, setName] = useState("");
   const usage = useMemo(() => diskUsage(fs), [fs]);
@@ -164,7 +167,13 @@ export function Files({ win }: { win: WindowState }) {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto p-2"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220), node: null });
+          }}
+        >
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
             {t("files.hint")}
           </div>
@@ -176,6 +185,12 @@ export function Files({ win }: { win: WindowState }) {
                 key={n.name}
                 onClick={() => setSel(path)}
                 onDoubleClick={() => openNode(n)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSel(path);
+                  setCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 320), node: { name: n.name, type: n.type } });
+                }}
                 className={`group flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] transition ${sel === path ? "bg-violet-500/20" : "hover:bg-white/[0.06]"}`}
               >
                 <button
@@ -246,6 +261,72 @@ export function Files({ win }: { win: WindowState }) {
           </div>
         )}
       </div>
+
+      {/* Sağ tık menüsü — Windows Gezgini gibi: öğe veya boş alan */}
+      {ctx && (
+        <div className="menu-dismiss" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx(null); }}>
+          <div className="tray-popup context-popup" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()} role="menu" aria-label={t("files.ctx.aria")}>
+            {ctx.node ? (
+              <>
+                <button className="menu-option" role="menuitem" onClick={() => { const node = ctx.node!; setCtx(null); openNode(node as never); }}>{t("files.open")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ path: normalize(`${cwd}/${ctx.node!.name}`), cut: false }); }}>{t("files.copy")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ path: normalize(`${cwd}/${ctx.node!.name}`), cut: true }); }}>{t("files.cut")}</button>
+                {ctx.node.type === "dir" && fsClipboard && (
+                  <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); pasteInto(p); }}>{t("files.paste")}</button>
+                )}
+                <hr />
+                <button className="menu-option" role="menuitem" onClick={() => {
+                  const node = ctx.node!;
+                  setCtx(null);
+                  const nn = prompt(t("files.newName"), node.name);
+                  if (nn && renamePath(normalize(`${cwd}/${node.name}`), nn)) setSel(normalize(`${cwd}/${nn}`));
+                }}>{t("files.rename")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); deletePath(p); setSel(null); }}>{t("files.delete")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setProps(normalize(`${cwd}/${ctx.node!.name}`)); }}>{t("files.props")}</button>
+              </>
+            ) : (
+              <>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setCreating("dir"); setName(""); }}>{t("files.newDir")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setCreating("file"); setName(""); }}>{t("files.newFile")}</button>
+                {fsClipboard && (
+                  <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); pasteInto(cwd); }}>{t("files.paste")}</button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Özellikler — seçili öğenin künyesi */}
+      {props && (() => {
+        const node = getNode(fs, props);
+        if (!node) { setProps(null); return null; }
+        const rows: [string, string][] = [
+          [t("files.prop.name"), node.name],
+          [t("files.prop.kind"), node.type === "dir" ? t("files.kind.dir") : t("files.kind.file")],
+          [t("files.prop.size"), node.type === "dir" ? t("files.dirTag") : formatBytes((node.content ?? "").length)],
+          [t("files.prop.path"), props],
+          [t("files.prop.modified"), new Date(node.modified).toLocaleString(settings.locale)],
+        ];
+        return (
+          <div className="menu-dismiss" onClick={() => setProps(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setProps(null); }}>
+            <div className="tray-popup context-popup" style={{ left: "50%", top: "42%", transform: "translate(-50%, -50%)" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("files.props")} data-file-props>
+              <div className="px-3 pt-1 pb-2 text-[12.5px] font-semibold">{node.name}</div>
+              <dl className="space-y-1 px-3 pb-2 text-[11.5px]">
+                {rows.map(([k, v]) => (
+                  <div key={k} className="flex gap-2">
+                    <dt className="w-24 shrink-0 text-white/45">{k}</dt>
+                    <dd className="min-w-0 break-all text-white/85">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex justify-end px-3 pb-1">
+                <Btn size="sm" onClick={() => setProps(null)}>{t("files.propsClose")}</Btn>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

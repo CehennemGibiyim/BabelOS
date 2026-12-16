@@ -11,7 +11,7 @@ const customApps = () => {
     return [];
   }
 };
-import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode } from "./fs";
+import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, copyInto, moveInto } from "./fs";
 import { layoutFor } from "./kbLayout";
 import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
@@ -30,6 +30,8 @@ interface OSState {
   notifications: Notification[];
   log: LogEntry[];
   fs: FSNode;
+  /** Sağ tık menüsünden kopyalanan/taşınan öğe (Kopyala/Yapıştır). */
+  fsClipboard: { path: string; cut: boolean } | null;
   diskConflict: boolean;
   diskStatus: "ready" | "damaged" | "unavailable";
   damagedDiskRaw: string | null;
@@ -57,6 +59,8 @@ interface OSState {
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
   deletePath: (path: string) => boolean;
+  setFsClipboard: (clip: { path: string; cut: boolean } | null) => void;
+  pasteInto: (destDir: string) => boolean;
   renamePath: (path: string, name: string) => boolean;
   setFs: (root: FSNode) => boolean;
   checkExternalDisk: () => void;
@@ -151,6 +155,7 @@ export const useOS = create<OSState>((set, get) => ({
   notifications: [],
   log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
   fs: diskSession.initial.root,
+  fsClipboard: null,
   diskConflict: false,
   diskStatus: diskSession.initial.state,
   damagedDiskRaw: diskSession.initial.raw,
@@ -307,6 +312,29 @@ export const useOS = create<OSState>((set, get) => ({
     }
     get().addLog("err", `dizin oluşturulamadı: ${path}`);
     return false;
+  },
+
+  setFsClipboard: (clip) => set({ fsClipboard: clip }),
+
+  pasteInto: (destDir) => {
+    const clip = get().fsClipboard;
+    if (!clip) return false;
+    const res = clip.cut ? moveInto(get().fs, clip.path, destDir) : copyInto(get().fs, clip.path, destDir);
+    if (!res.ok) {
+      get().notify("Yapıştırılamadı", res.error, "⚠", "err");
+      return false;
+    }
+    const result = diskSession.save(res.root);
+    if (result !== "ok") {
+      if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+      else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
+      else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
+      else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      return false;
+    }
+    set(clip.cut ? { fs: res.root, fsClipboard: null } : { fs: res.root });
+    get().addLog("warn", `${clip.cut ? "taşındı" : "kopyalandı"}: ${clip.path} → ${destDir}`);
+    return true;
   },
 
   deletePath: (path) => {
