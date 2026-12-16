@@ -477,6 +477,17 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
   const t = useT();
   const src = EXTERNAL_SOURCES[id];
   const [frameKey, setFrameKey] = useState(0);
+  const [twaPkg, setTwaPkg] = useState("");
+  const [twaKey, setTwaKey] = useState("");
+  const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(twaPkg.trim());
+  const keyOk = /^[0-9a-f]{2}(:[0-9a-f]{2}){19}$/i.test(twaKey.trim());
+  const twaReady = pkgOk && keyOk;
+  const assetlinks = twaReady
+    ? JSON.stringify([{
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: { namespace: "android_app", package_name: twaPkg.trim(), sha256_cert_fingerprints: [twaKey.trim().toUpperCase()] },
+      }], null, 2)
+    : "";
   return (
     <div className="space-y-3" data-store-source={id}>
       <Panel title={t(`store.src.${id}`)}>
@@ -498,6 +509,7 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</span>
                 {app.web && <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-200">{t("store.src.webBadge")}</span>}
+                {app.web && <span className="rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] text-violet-200" data-twa-candidate>TWA</span>}
                 <div className="ms-auto flex flex-wrap gap-1.5">
                   {app.web && (
                     <Btn size="sm" variant="primary" onClick={() => useOS.getState().openApp("browser", { url: app.web })}>{t("store.src.run")}</Btn>
@@ -510,6 +522,46 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
           ))}
         </ul>
       </Panel>
+
+      {id === "play" && (
+        <Panel title={t("store.twa.panel")}>
+          <p className="text-[11px] leading-relaxed text-white/45">{t("store.twa.intro")}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-[11px] text-white/55">{t("store.twa.pkg")}</span>
+              <input aria-label={t("store.twa.pkg")} value={twaPkg} onChange={(e) => setTwaPkg(e.target.value)}
+                placeholder="com.ornek.uygulama"
+                className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] text-white/55">{t("store.twa.key")}</span>
+              <input aria-label={t("store.twa.key")} value={twaKey} onChange={(e) => setTwaKey(e.target.value)}
+                placeholder="AA:BB:CC:...:FF"
+                className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-[11.5px] text-white/75" />
+            </label>
+          </div>
+          {twaPkg && !pkgOk && <p className="mt-1 text-[10.5px] text-amber-200" role="status">{t("store.twa.pkgBad")}</p>}
+          {twaKey && !keyOk && <p className="mt-1 text-[10.5px] text-amber-200" role="status">{t("store.twa.keyBad")}</p>}
+          {twaReady && (
+            <div className="mt-2.5" data-twa-ready>
+              <pre className="max-h-40 overflow-auto rounded-lg border border-white/10 bg-black/50 p-2.5 font-mono text-[10.5px] leading-relaxed text-emerald-100/90">{assetlinks}</pre>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Btn size="sm" variant="primary" onClick={() => {
+                  const blob = new Blob([assetlinks], { type: "application/json" });
+                  const href = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = href; a.download = "assetlinks.json";
+                  document.body.appendChild(a); a.click(); a.remove();
+                  setTimeout(() => URL.revokeObjectURL(href), 4000);
+                }}>{t("store.twa.download")}</Btn>
+                <Btn size="sm" variant="ghost" onClick={() => window.open("https://www.pwabuilder.com/", "_blank", "noopener")}>PWABuilder</Btn>
+                <span className="text-[10.5px] text-white/40">{t("store.twa.note")}</span>
+              </div>
+            </div>
+          )}
+          <p className="mt-2 text-[10.5px] leading-relaxed text-white/35">{t("store.twa.cmd")}</p>
+        </Panel>
+      )}
     </div>
   );
 }

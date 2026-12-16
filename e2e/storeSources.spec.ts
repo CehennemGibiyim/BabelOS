@@ -36,4 +36,27 @@ test.describe("Mağaza kaynakları", () => {
     await tabs.getByRole("tab", { name: "BabelOS Mağazası" }).click();
     await expect(store.locator("[data-store-source]")).toHaveCount(0);
   });
+
+  test("TWA köprüsü assetlinks.json üretir", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="store"]').click();
+    const store = page.getByRole("dialog", { name: "Mağaza" });
+    await store.getByRole("tab", { name: "Google Play" }).click();
+
+    // Web karşılığı olan uygulamalar TWA adayı rozeti taşır.
+    await expect(store.locator("[data-twa-candidate]").first()).toBeVisible();
+
+    // Geçerli alanlar → üretilmiş dosya görünür.
+    await store.getByLabel("Paket adı (package name)").fill("com.ornek.uygulama");
+    await store.getByLabel("İmza parmak izi (SHA-256)").fill("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC");
+    const ready = store.locator("[data-twa-ready]");
+    await expect(ready).toBeVisible();
+    await expect(ready.locator("pre")).toContainText("com.ornek.uygulama");
+    await expect(ready.getByRole("button", { name: "assetlinks.json indir" })).toBeVisible();
+
+    // Geçersiz parmak izi → uyarı, dosya yok.
+    await store.getByLabel("İmza parmak izi (SHA-256)").fill("bozuk");
+    await expect(ready).toHaveCount(0);
+    await expect(store.getByText("20 çift hex, iki noktalı (AA:BB:...)")).toBeVisible();
+  });
 });
