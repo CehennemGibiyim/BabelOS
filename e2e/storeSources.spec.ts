@@ -60,6 +60,21 @@ test.describe("Mağaza kaynakları", () => {
     await expect(store.getByText("20 çift hex, iki noktalı (AA:BB:...)")).toBeVisible();
   });
 
+  test("Windows uyumluluk kartı Microsoft Store kaynağında görünür", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="store"]').click();
+    const store = page.getByRole("dialog", { name: "Mağaza" });
+    await store.getByRole("tab", { name: "Microsoft Store" }).click();
+    const wc = store.locator("[data-win-compat]");
+    await expect(wc).toBeVisible();
+    await expect(wc).toContainText("Web demosunda kapalı");
+    await expect(wc).toContainText("Wine + DXVK");
+    await expect(wc).toContainText("anti-cheat");
+    // Yerel mağazada görünmez.
+    await store.getByRole("tab", { name: "BabelOS Mağazası" }).click();
+    await expect(store.locator("[data-win-compat]")).toHaveCount(0);
+  });
+
   test("Android Runtime durum kartı Play kaynağında görünür", async ({ page }) => {
     await page.goto("./");
     await page.locator('.dock-button[data-app="store"]').click();
