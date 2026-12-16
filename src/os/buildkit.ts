@@ -179,6 +179,18 @@ LABEL arch
   APPEND archisobasedir=%INSTALL_DIR% archisolabel=%ARCHISO_LABEL% console=tty0 console=ttyS0,115200
 `;
 
+const EFI_LOADER_CONF = `default babelos
+timeout 3
+editor no
+`;
+
+const EFI_ENTRY = `title    BabelOS (x86_64, UEFI - CI install smoke)
+sort-key babelos
+linux    /babel/boot/x86_64/vmlinuz-linux
+initrd   /babel/boot/x86_64/initramfs-linux.img
+options  archisobasedir=babel archisolabel=BABEL_OS console=tty0 console=ttyS0,115200
+`;
+
 const PACKAGES = `# BabelOS temel paket listesi (x86_64)
 base
 base-devel
@@ -1164,6 +1176,8 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/profiledef.sh", content: PROFILEDEF },
     { path: "babelos-profile/pacman.conf", content: PACMAN_CONF },
     { path: "babelos-profile/syslinux/syslinux.cfg", content: SYSLINUX_CFG },
+    { path: "babelos-profile/efiboot/loader/loader.conf", content: EFI_LOADER_CONF },
+    { path: "babelos-profile/efiboot/loader/entries/babelos.conf", content: EFI_ENTRY },
     { path: "babelos-profile/packages.x86_64", content: PACKAGES },
     { path: "babelos-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf", content: MKINITCPIO_ARCHISO_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/systemd-firstboot.service", content: FIRSTBOOT_SILENT },

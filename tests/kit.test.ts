@@ -21,6 +21,8 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/pacman.conf",
     "babelos-profile/packages.x86_64",
     "babelos-profile/syslinux/syslinux.cfg",
+    "babelos-profile/efiboot/loader/loader.conf",
+    "babelos-profile/efiboot/loader/entries/babelos.conf",
     "babelos-profile/airootfs/etc/systemd/system/babeld.service",
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
