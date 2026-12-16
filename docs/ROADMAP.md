@@ -37,6 +37,7 @@
 
 - [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
 
+- [x] **WASM oyun (tarayıcı)**: `assembly/game.ts` (AssemblyScript) → `npm run asbuild` → `public/babel-game.wasm` — **Breakout çekirdeği tamamen WebAssembly'de** (fizik, tuğla çarpışması, can/skor); JS tarafı sadece girdi + canvas; yeni **WASM Arcade** uygulaması (fare/ok/dokunma, duraklat, WASM rozeti) — `e2e/wasmArcade.spec.ts` (modül yükleme + döngü frame + wasm magic bytes)
 - [x] **Oyunlar: Solitaire + 2048**: `src/apps/Games.tsx` — **2048** (klasik kaydır-birleştir, skor/en iyi, dokunmatik ok tuşları, oyun sonu/zafer ekranı) ve **Solitaire/Klondike** (52 kart dağıtım, stok/waste, 4 fondasyon, kolon taşıma kuralları — kırmızı-siyah sıralı, seç-bırak); Mağaza kategorisi `games`, dock'ta — `e2e/games.spec.ts`
 - [x] **Gezgini tarzı çöp + geri/ileri**: Dosyalar'da **Çöp kutusu** görünümü (`deletePath` artık çöpe taşır — `TrashItem` kaydı: orijinal yol + zaman; **Geri yükle** (`insertAt` ile çakışma numaralama) ve **Boşalt**), **←/→ geri-ileri** gezinme geçmişi (toolbar), çöp butonu toggle — `e2e/filesTrash.spec.ts`
 - [x] **Hızlı Ayarlar paneli** (Windows Win+A karşılığı): MenuBar tepsi butonu → **parlaklık** slider (ekran karartma katmanı), **metin boyutu** (uiScale), hızlı anahtarlar (animasyonlar/simgeler/saat/24 saat, `aria-pressed`), çevrimiçilik durumu — `settings.brightness` + `e2e/quickPanel.spec.ts`

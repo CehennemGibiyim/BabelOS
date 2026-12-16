@@ -12,6 +12,7 @@ import { Extensions } from "./Extensions";
 import { Files } from "./Files";
 import { Forge } from "./Forge";
 import { G2048, Solitaire } from "./Games";
+import { WasmArcade } from "./WasmArcade";
 import { ImageStudio } from "./ImageStudio";
 import { IsoStudio } from "./IsoStudio";
 import { Monitor } from "./Monitor";
@@ -73,6 +74,8 @@ export function renderApp(win: WindowState) {
       return <Solitaire />;
     case "g2048":
       return <G2048 />;
+    case "arcade":
+      return <WasmArcade />;
     case "weather":
       return <Weather />;
     case "monitor":

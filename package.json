@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run asbuild && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
@@ -13,7 +13,8 @@
     "desktop": "npm run build && electron native/main.cjs",
     "test:desktop": "playwright test --config=playwright.desktop.config.ts",
     "package:linux": "npm run build && electron-builder --linux deb --publish never",
-    "package:windows": "npm run build && electron-builder --win nsis --publish never"
+    "package:windows": "npm run build && electron-builder --win nsis --publish never",
+    "asbuild": "asc assembly/game.ts --outFile public/babel-game.wasm --runtime stub --noAssert --optimizeLevel 3"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -35,6 +36,7 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",
+    "assemblyscript": "^0.28.21",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "tailwindcss": "4.1.17",
