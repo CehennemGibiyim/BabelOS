@@ -524,6 +524,23 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
       </Panel>
 
       {id === "play" && (
+        <div data-android-runtime>
+        <Panel title={t("store.art.panel")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10.5px] text-red-200">{t("store.art.state.off")}</span>
+            <span className="text-[11.5px] text-white/70">{t("store.art.head")}</span>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-white/45">{t("store.art.body")}</p>
+          <div className="mt-2.5 grid gap-1.5 text-[11px] text-white/55">
+            <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.art.web")}</span><span className="text-emerald-200/90">{t("store.art.web.v")}</span></div>
+            <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.art.iso")}</span><span className="text-amber-200/90">{t("store.art.iso.v")}</span></div>
+            <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.art.plan")}</span><span className="text-white/75">Waydroid (LXC + binder + Wayland)</span></div>
+          </div>
+        </Panel>
+        </div>
+      )}
+
+      {id === "play" && (
         <Panel title={t("store.twa.panel")}>
           <p className="text-[11px] leading-relaxed text-white/45">{t("store.twa.intro")}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">

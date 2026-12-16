@@ -877,6 +877,15 @@ export const STRINGS: Pack = {
   "store.twa.download": "assetlinks.json indir",
   "store.twa.note": "Play Console → App integrity → app signing key parmak izini kullanın.",
   "store.twa.cmd": "Paketleme: bubblewrap init --manifest=<url> → bubblewrap build → .aab; veya PWABuilder ile web'den paket üretin.",
+  "store.art.panel": "Android Runtime",
+  "store.art.state.off": "Web demosunda kapalı",
+  "store.art.head": "Native Android uygulamaları için çalışma zamanı",
+  "store.art.body": "Web/PWA karşılığı olmayan uygulamalar (oyun, bankacılık) konteyner tabanlı Android runtime gerektirir. Tarayıcı sandbox'ı bunu çalıştıramaz; ISO hedefimiz Waydroid (LXC + binder + Wayland) ile etkinleşir — araştırması docs/ANDROID-RUNTIME.md.",
+  "store.art.web": "Web demosu",
+  "store.art.web.v": "Play uygulamalarının web karşılıkları çalışır (Çalıştır)",
+  "store.art.iso": "ISO hedefi",
+  "store.art.iso.v": "Waydroid gömülü planlanıyor — Android uygulamaları masaüstü penceresi",
+  "store.art.plan": "Plan",
 };
 
 export const en: Pack = {
@@ -1753,6 +1762,15 @@ export const en: Pack = {
   "store.twa.download": "Download assetlinks.json",
   "store.twa.note": "Use the app signing key fingerprint from Play Console → App integrity.",
   "store.twa.cmd": "Packaging: bubblewrap init --manifest=<url> → bubblewrap build → .aab; or build online with PWABuilder.",
+  "store.art.panel": "Android Runtime",
+  "store.art.state.off": "Off in the web demo",
+  "store.art.head": "Runtime for native Android apps",
+  "store.art.body": "Apps without a web/PWA counterpart (games, banking) need a container-based Android runtime. The browser sandbox cannot run one; our ISO target enables it via Waydroid (LXC + binder + Wayland) — research in docs/ANDROID-RUNTIME.md.",
+  "store.art.web": "Web demo",
+  "store.art.web.v": "Web counterparts of Play apps run (Run)",
+  "store.art.iso": "ISO target",
+  "store.art.iso.v": "Waydroid planned built-in — Android apps as desktop windows",
+  "store.art.plan": "Plan",
 };
 
 const de: Pack = {
