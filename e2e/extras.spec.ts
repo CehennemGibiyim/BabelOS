@@ -74,7 +74,8 @@ test.describe("Eksik tamamlama", () => {
     await dt.locator('input[type="checkbox"]').click();
     const h12 = await preview.textContent();
     expect(h12).not.toBe(h24);
-    expect(h12).toMatch(/AM|PM/);
+    // tr "ÖS/ÖN", en "AM/PM" —12 saat belirtisi her dilde görünür.
+    expect(h12).toMatch(/AM|PM|ÖS|ÖN/);
   });
 
   test("masaüstü kısayol sağ tık → Özellikler dialogu", async ({ page }) => {
@@ -82,7 +83,11 @@ test.describe("Eksik tamamlama", () => {
     const shortcut = page.locator('.desktop-shortcut[data-app="terminal"]');
     await expect(shortcut).toBeVisible();
     await shortcut.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Özellikler" }).click();
+    const menu = page.locator(".context-popup");
+    await expect(menu).toBeVisible();
+    const propsBtn = menu.locator("[data-menu-props]");
+    await expect(propsBtn).toBeVisible();
+    await propsBtn.click();
     const props = page.locator("[data-app-props]");
     await expect(props).toBeVisible();
     await expect(props).toContainText("terminal");
