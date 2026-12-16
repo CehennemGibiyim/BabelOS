@@ -25,6 +25,7 @@ export function Files({ win }: { win: WindowState }) {
   const items = listDir(fs, cwd);
   const selNode = sel && parentOf(sel) === normalize(cwd) ? getNode(fs, sel) : null;
   const isSvg = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".svg");
+  const isImage = selNode?.type === "file" && (selNode.content ?? "").startsWith("data:image/");
   let svgPreview: string | null = null;
   if (isSvg && selNode?.content) {
     try {
@@ -91,13 +92,18 @@ export function Files({ win }: { win: WindowState }) {
   const download = (path: string) => {
     const node = getNode(fs, path);
     if (!node || node.type !== "file") return;
-    const mime = node.name.toLowerCase().endsWith(".svg") ? "image/svg+xml;charset=utf-8" : "text/plain;charset=utf-8";
-    const blob = new Blob([node.content ?? ""], { type: mime });
+    const content = node.content ?? "";
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    if (content.startsWith("data:image/") || content.startsWith("data:application/")) {
+      // PNG gibi binary içerik data URL olarak saklanır — doğrudan indir.
+      a.href = content;
+    } else {
+      const mime = node.name.toLowerCase().endsWith(".svg") ? "image/svg+xml;charset=utf-8" : "text/plain;charset=utf-8";
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
     a.download = node.name;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   };
 
   /* Klavye kısayolları — Windows Gezgini: Ctrl+C/X/V/Z, F2, Delete.
@@ -358,7 +364,11 @@ export function Files({ win }: { win: WindowState }) {
                 </Btn>
               </div>
             </div>
-            {isSvg && svgPreview ? (
+            {isImage ? (
+              <div>
+                <img src={selNode.content} alt={selNode.name} className="max-h-40 rounded-lg border border-white/10 bg-black/50" />
+              </div>
+            ) : isSvg && svgPreview ? (
               <div>
                 <iframe title={t("files.svgTitle", { name: selNode.name })} sandbox="" srcDoc={svgPreview} className="h-32 w-full rounded-lg border border-white/10 bg-black/50" />
                 <p className="mt-1 text-[10.5px] text-white/50">{t("files.svgNote")}</p>
