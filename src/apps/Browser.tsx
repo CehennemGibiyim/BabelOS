@@ -15,9 +15,10 @@ const LINKS = [
   { label: "GitHub", url: "https://github.com" },
 ];
 
-export function Browser() {
+export function Browser({ win }: { win?: { props?: Record<string, unknown> } }) {
   const t = useT();
-  const [url, setUrl] = useState("https://tr.wikipedia.org/wiki/Yapay_zek%C3%A2");
+  const initial = typeof win?.props?.url === "string" ? (win.props.url as string) : "https://tr.wikipedia.org/wiki/Yapay_zek%C3%A2";
+  const [url, setUrl] = useState(initial);
   const [input, setInput] = useState(url);
   const [mode, setMode] = useState<"frame" | "reader">("frame");
   const [reader, setReader] = useState("");
