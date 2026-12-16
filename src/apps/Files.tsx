@@ -3,6 +3,7 @@ import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from ".
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
+import { useCustom } from "../os/custom";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
 
@@ -411,6 +412,31 @@ export function Files({ win }: { win: WindowState }) {
               <span>· {formatBytes((selNode.content ?? "").length)}</span>
               <span>· {new Date(selNode.modified).toLocaleString(settings.locale)}</span>
               <div className="ml-auto flex gap-1.5">
+                {selNode.name.toLowerCase().endsWith(".html") && (
+                  <Btn
+                    size="sm"
+                    onClick={() => {
+                      const content = selNode.content ?? "";
+                      const fileName = selNode.name.replace(/\.html?$/i, "");
+                      const slug = fileName.toLocaleLowerCase("tr").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "uygulama";
+                      const id = `my-${slug}`;
+                      const existing = useCustom.getState().apps.find((a) => a.id === id);
+                      useCustom.getState().install({
+                        id,
+                        name: fileName,
+                        icon: existing?.icon ?? "🧩",
+                        html: content,
+                        desc: existing?.desc ?? t("files.installApp.desc"),
+                        createdAt: existing?.createdAt ?? Date.now(),
+                        provider: "dosyalar",
+                        shortcut: true,
+                      });
+                      notify(t("files.installApp.ok", { name: fileName }), id, "🚀", "ok");
+                    }}
+                  >
+                    {t("files.installApp")}
+                  </Btn>
+                )}
                 <Btn size="sm" onClick={() => openApp("code", { path: sel, mode: "run" })}>
                   {t("files.openCode")}
                 </Btn>

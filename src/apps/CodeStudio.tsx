@@ -3,6 +3,7 @@ import { chatOnce } from "../os/ai";
 import { getNode } from "../os/fs";
 import { useT } from "../os/i18n";
 import { languageOf, previewHTML, runJS, type RunOutput } from "../os/sandbox";
+import { useCustom } from "../os/custom";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Segmented } from "../ui/kit";
@@ -29,6 +30,26 @@ export function CodeStudio({ win }: { win: WindowState }) {
     if (n?.type === "file") setCode(n.content ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
+
+  /** Kod Stüdyosu'ndaki HTML'i kalıcı bir kullanıcı uygulamasına dönüştürür (kodlanabilirlik). */
+  const installAsApp = () => {
+    const fileName = path.split("/").pop() ?? "uygulama.html";
+    const base = fileName.replace(/\.html?$/i, "") || "uygulama";
+    const slug = base.toLocaleLowerCase("tr").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "uygulama";
+    const id = `my-${slug}`;
+    const existing = useCustom.getState().apps.find((a) => a.id === id);
+    useCustom.getState().install({
+      id,
+      name: base,
+      icon: existing?.icon ?? "🧩",
+      html: code,
+      desc: existing?.desc ?? t("code.asApp.desc"),
+      createdAt: existing?.createdAt ?? Date.now(),
+      provider: "kod-studyosu",
+      shortcut: true,
+    });
+    notify(t("code.asApp.ok", { name: base }), id, "🚀", "ok");
+  };
 
   const run = async () => {
     setRunning(true);
@@ -112,6 +133,11 @@ export function CodeStudio({ win }: { win: WindowState }) {
           <Btn size="sm" variant="ghost" onClick={() => { if (writePath(path, code)) notify(t("code.saved"), path, "💾", "ok"); }}>
             {t("code.save")}
           </Btn>
+          {isHTML && (
+            <Btn size="sm" onClick={installAsApp} data-testid="code-as-app">
+              {t("code.asApp")}
+            </Btn>
+          )}
           <Btn size="sm" variant="primary" onClick={() => void run()} disabled={running}>
             {running ? t("code.running") : t("code.run")}
           </Btn>
