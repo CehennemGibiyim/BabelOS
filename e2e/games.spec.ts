@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 /** 2048: başlat, kaydır, skor/hamle doğrula. */
 test("2048 kaydırma ve skor", async ({ page }) => {
   await page.goto("./");
-  await page.locator('.dock-button[data-app="g2048"]').click();
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("2048");
+  await page.locator(".launcher-app").first().click();
   const win = page.getByRole("dialog", { name: "2048" }).first();
   await expect(win).toBeVisible();
   await win.scrollIntoViewIfNeeded();
@@ -28,7 +30,9 @@ test("2048 kaydırma ve skor", async ({ page }) => {
 /** Solitaire: dağıtım 7 kolon + stok + yeni oyun. */
 test("Solitaire dağıtım ve desteden çekme", async ({ page }) => {
   await page.goto("./");
-  await page.locator('.dock-button[data-app="solitaire"]').click();
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Solitaire");
+  await page.locator(".launcher-app").first().click();
   const win = page.getByRole("dialog", { name: "Solitaire" }).first();
   await expect(win).toBeVisible();
   await win.scrollIntoViewIfNeeded();
