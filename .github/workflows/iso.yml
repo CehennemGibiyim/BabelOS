@@ -150,7 +150,7 @@ jobs:
       - name: apt install (qemu + ovmf)
         run: |
           set +e
-          out=$(sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3 2>&1)
+          out=$(sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf python3 2>&1)
           rc=$?
           echo "$out" | tail -n 30
           if [ "$rc" -ne 0 ]; then
