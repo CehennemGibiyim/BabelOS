@@ -11,9 +11,9 @@ const customApps = () => {
     return [];
   }
 };
-import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, copyInto, moveInto } from "./fs";
+import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, insertAt, parentOf, copyInto, moveInto } from "./fs";
 import { layoutFor } from "./kbLayout";
-import type { AISettings, ChatMessage, FSNode, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
+import type { AISettings, ChatMessage, FSNode, TrashItem, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
 interface LogEntry {
   at: number;
@@ -37,6 +37,7 @@ interface OSState {
   fsClipboard: { paths: string[]; cut: boolean } | null;
   /** Son geri alınabilir fs anı (tek seviye — sil/taşı/yeniden adlandır öncesi). */
   fsUndo: { root: FSNode } | null;
+  trash: TrashItem[];
   /** OS geneli metin panosu (Ctrl+C/X — uygulamalar arası taşıma). */
   sysClipboard: string;
   diskConflict: boolean;
@@ -70,6 +71,8 @@ interface OSState {
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
   deletePath: (path: string) => boolean;
+  trashRestore: (id: string) => boolean;
+  trashEmpty: () => void;
   setFsClipboard: (clip: { paths: string[]; cut: boolean } | null) => void;
   pasteInto: (destDir: string) => boolean;
   movePath: (srcPath: string, destDir: string) => boolean;
@@ -177,6 +180,7 @@ export const useOS = create<OSState>((set, get) => ({
   fs: diskSession.initial.root,
   fsClipboard: null,
   fsUndo: null,
+  trash: [],
   sysClipboard: "",
   diskConflict: false,
   diskStatus: diskSession.initial.state,
@@ -402,6 +406,7 @@ export const useOS = create<OSState>((set, get) => ({
   },
 
   deletePath: (path) => {
+    const removed = getNode(get().fs, path);
     const res = fsRemove(get().fs, path);
     if (res.ok) {
       const result = diskSession.save(res.root);
@@ -412,11 +417,45 @@ export const useOS = create<OSState>((set, get) => ({
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
-      set({ fs: res.root, fsUndo: { root: get().fs } });
+      const trashItem: TrashItem = {
+        id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        node: removed ?? { name: path.split("/").pop() ?? path, type: "file", modified: Date.now() },
+        origin: parentOf(path),
+        at: Date.now(),
+      };
+      set({ fs: res.root, fsUndo: { root: get().fs }, trash: [trashItem, ...get().trash].slice(0, 200) });
       get().addLog("warn", `silindi: ${path}`);
       return true;
     }
     return false;
+  },
+
+  trashRestore: (id) => {
+    const s = get();
+    const item = s.trash.find((t) => t.id === id);
+    if (!item) return false;
+    // Orijinal ad çakışıyorsa numaralandır.
+    let name = item.node.name;
+    const dest = () => `${item.origin}/${name}`;
+    let k = 1;
+    while (getNode(s.fs, dest())) {
+      const dot = name.lastIndexOf(".");
+      name = dot > 0 ? `${name.slice(0, dot)} (${k})${name.slice(dot)}` : `${name} (${k})`;
+      k += 1;
+      if (k > 50) return false;
+    }
+    const res = insertAt(s.fs, item.origin, { ...item.node, name });
+    if (!res.ok) return false;
+    const saved = diskSession.save(res.root);
+    if (saved !== "ok") return false;
+    set({ fs: res.root, fsUndo: { root: s.fs }, trash: s.trash.filter((t) => t.id !== id) });
+    get().addLog("ok", `geri yüklendi: ${dest()}`);
+    return true;
+  },
+
+  trashEmpty: () => {
+    set({ trash: [] });
+    get().addLog("warn", "çöp boşaltıldı");
   },
 
   renamePath: (path, name) => {
