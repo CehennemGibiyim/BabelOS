@@ -84,6 +84,8 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   const profiledef = kit.find((f) => f.path.endsWith("profiledef.sh"))!.content;
   assert.match(profiledef, /bootmodes=\('bios\.syslinux' 'uefi\.systemd-boot'\)/, "bootmodes BIOS + UEFI olmalı (install-smoke OVMF)");
   assert.match(profiledef, /pacman_conf="pacman\.conf"/);
+  assert.match(profiledef, /file_permissions/, "profiledef file_permissions yok (execute bitleri)");
+  assert.match(profiledef, /babel-hwreport/, "babel-hwreport execute izni yok");
 
   // babel-install: güvenlik kapağı + CI smoke yolu + EFI boot entry.
   const install = kit.find((f) => f.path.endsWith("/babel-install"))!.content;
@@ -92,6 +94,19 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(install, /BABELOS_MINIMAL/, "babel-install minimal (CI) modu yok");
   assert.match(install, /loader\/entries\/babel\.conf/, "EFI boot entry dosyası yazılmıyor — systemd-boot boot edemez");
   assert.match(install, /--noconfirm/, "pacstrap --noconfirm yok (CI interaktif takılır)");
+  assert.match(install, /--nvidia/, "babel-install --nvidia (NVIDIA sürücü seçeneği) yok");
+  assert.match(install, /babel-hwreport/, "babel-install --help donanım raporunu anmıyor");
+
+  // Donanım envanteri: rapor komutu + araç paketleri + execute izni.
+  const hw = kit.find((f) => f.path === "babelos-profile/airootfs/usr/local/bin/babel-hwreport");
+  assert.ok(hw, "babel-hwreport airootfs'te yok");
+  assert.match(hw!.content, /lspci -k/, "rapor PCI sürücü bilgisi içermiyor");
+  assert.match(hw!.content, /libinput list-devices/, "rapor dokunmatik/giriş aygıtlarını içermiyor");
+  const packages = kit.find((f) => f.path === "babelos-profile/packages.x86_64")!.content;
+  for (const pkg of ["pciutils", "usbutils", "hwinfo", "libinput", "bluez", "sof-firmware"]) {
+    assert.ok(packages.split("\n").includes(pkg), `packages.x86_64 ${pkg} paketi eksik`);
+  }
+
 
   // Wayland kabuk kiosk yapısı: web kabuğu otomatik tam ekran açılmalı.
   const hypr = kit.find((f) => f.path === "shell/hyprland.conf");
@@ -102,6 +117,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
     "web kabuğu exec-once satırı tam ekran değil",
   );
   assert.match(hypr!.content, /exec-once = \/usr\/bin\/python3 .*babeld\.py/, "babeld autostart yok");
+  assert.match(hypr!.content, /input:touchdevice/, "dokunmatik ekran/tablet girişi (input:touchdevice) yok");
 
   const syslinux = kit.find((f) => f.path.endsWith("syslinux/syslinux.cfg"))!.content;
   assert.match(syslinux, /SERIAL 0 115200/, "serial konsol açık olmalı (boot smoke)");
