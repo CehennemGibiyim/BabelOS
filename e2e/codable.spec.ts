@@ -30,7 +30,7 @@ test("kendi uygulamanı yaz, kur ve çalıştır", async ({ page }) => {
   );
 
   // 4) Kaydet (fs'e) + Uygulama olarak kaydet (kalıcı custom app).
-  await studio.getByRole("button", { name: "Kaydet" }).click();
+  await studio.getByRole("button", { name: "Kaydet", exact: true }).click();
   await studio.getByRole("button", { name: "Uygulama olarak kaydet" }).click();
   await expect(page.getByText("Hayalim Uygulaması olarak kaydedildi")).toBeVisible();
 
