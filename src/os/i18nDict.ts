@@ -886,6 +886,16 @@ export const STRINGS: Pack = {
   "store.art.iso": "ISO hedefi",
   "store.art.iso.v": "Waydroid gömülü planlanıyor — Android uygulamaları masaüstü penceresi",
   "store.art.plan": "Plan",
+  "store.wc.panel": "Windows Uygulamaları (.exe)",
+  "store.wc.state.off": "Web demosunda kapalı",
+  "store.wc.head": "Wine uyumluluk katmanı ile çalıştırma",
+  "store.wc.body": "Windows programları emüle edilmez: Wine Windows API'lerini Linux çağrılarına çevirir, CPU native çalışır (DXVK/VKD3D ile Direct3D → Vulkan). Tarayıcı sandbox'ı bunu çalıştıramaz; ISO hedefimiz Wine + Proton ile etkinleşir — araştırması docs/WINE-COMPAT.md.",
+  "store.wc.web": "Web demosu",
+  "store.wc.web.v": "Karşılığı olan programlar web'de çalışır (Çalıştır)",
+  "store.wc.iso": "ISO hedefi",
+  "store.wc.iso.v": "Wine + DXVK gömülü planlanıyor — .exe masaüstünde pencere açar",
+  "store.wc.plan": "Plan",
+  "store.wc.limit": "Sınırlar: kernel anti-cheat (Ring 0) ve DRM'li oyunlar çalışmaz; Wine sandbox değildir — süreç konteynerle sarmalanır.",
 };
 
 export const en: Pack = {
@@ -1771,6 +1781,16 @@ export const en: Pack = {
   "store.art.iso": "ISO target",
   "store.art.iso.v": "Waydroid planned built-in — Android apps as desktop windows",
   "store.art.plan": "Plan",
+  "store.wc.panel": "Windows apps (.exe)",
+  "store.wc.state.off": "Off in the web demo",
+  "store.wc.head": "Runs via the Wine compatibility layer",
+  "store.wc.body": "Windows programs are not emulated: Wine translates Windows APIs to Linux calls while the CPU runs native (Direct3D → Vulkan via DXVK/VKD3D). The browser sandbox cannot run one; our ISO target enables it with Wine + Proton — research in docs/WINE-COMPAT.md.",
+  "store.wc.web": "Web demo",
+  "store.wc.web.v": "Counterpart programs run on the web (Run)",
+  "store.wc.iso": "ISO target",
+  "store.wc.iso.v": "Wine + DXVK planned built-in — .exe opens as a desktop window",
+  "store.wc.plan": "Plan",
+  "store.wc.limit": "Limits: kernel anti-cheat (Ring 0) and DRM'd games won't run; Wine is not a sandbox — the process is wrapped in a container.",
 };
 
 const de: Pack = {

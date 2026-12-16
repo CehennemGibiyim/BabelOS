@@ -523,6 +523,24 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
         </ul>
       </Panel>
 
+      {id === "ms" && (
+        <div data-win-compat>
+          <Panel title={t("store.wc.panel")}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10.5px] text-red-200">{t("store.wc.state.off")}</span>
+              <span className="text-[11.5px] text-white/70">{t("store.wc.head")}</span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-white/45">{t("store.wc.body")}</p>
+            <div className="mt-2.5 grid gap-1.5 text-[11px] text-white/55">
+              <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.wc.web")}</span><span className="text-emerald-200/90">{t("store.wc.web.v")}</span></div>
+              <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.wc.iso")}</span><span className="text-amber-200/90">{t("store.wc.iso.v")}</span></div>
+              <div className="flex gap-2"><span className="w-24 shrink-0 text-white/40">{t("store.wc.plan")}</span><span className="text-white/75">Wine + DXVK/VKD3D (Proton)</span></div>
+            </div>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-white/35">{t("store.wc.limit")}</p>
+          </Panel>
+        </div>
+      )}
+
       {id === "play" && (
         <div data-android-runtime>
         <Panel title={t("store.art.panel")}>
