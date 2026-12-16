@@ -1,0 +1,245 @@
+import { useEffect, useMemo, useState } from "react";
+import pkg from "../../package.json";
+import { useOS } from "../os/store";
+import { useCustom } from "../os/custom";
+import { APPS } from "../os/appmeta";
+import { useT } from "../os/i18n";
+import { uninstallPackage } from "../os/packages";
+import { installReadyApp, READY_APPS } from "../os/forge";
+import { Btn, Panel } from "../ui/kit";
+import { Appearance } from "../ui/Appearance";
+import { AppIcon } from "../ui/AppIcon";
+
+
+/* Denetim Masası — Windows Control Panel'in dört klasik kategorisi:
+   Programlar ve Özellikler (kurulu tüm programlar + kaldırma), Sistem
+   (donanım/çevre bilgisi — tarayıcıdan okunabilen gerçek veriler),
+   Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
+   web demosunda da birebir görünür. */
+
+type Tab = "programs" | "system" | "appearance" | "network";
+
+function hardware(): { renderer: string } {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as WebGLRenderingContext | null;
+    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+    return { renderer };
+  } catch {
+    return { renderer: "" };
+  }
+}
+
+function memoryGB(): number | undefined {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return nav.deviceMemory;
+}
+
+function connectionInfo(): { effectiveType: string; downlink?: number; rtt?: number } | null {
+  const conn = (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; rtt?: number } }).connection;
+  if (!conn) return null;
+  return { effectiveType: conn.effectiveType ?? "", downlink: conn.downlink, rtt: conn.rtt };
+}
+
+export default function ControlPanel() {
+  const t = useT();
+  const [tab, setTab] = useState<Tab>("programs");
+  const settings = useOS((s) => s.settings);
+  const patchSettings = useOS((s) => s.patchSettings);
+  const customApps = useCustom((s) => s.apps);
+  const uninstall = useCustom((s) => s.uninstall);
+  const [query, setQuery] = useState("");
+  const [gpu] = useState(hardware);
+  const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null);
+  const [net, setNet] = useState<{ ok: boolean; checked: boolean }>({ ok: navigator.onLine, checked: false });
+
+  useEffect(() => {
+    void navigator.storage?.estimate?.().then((e) => setStorage({ usage: e.usage ?? 0, quota: e.quota ?? 0 }));
+  }, []);
+
+  /* Programlar ve Özellikler: yerleşik (sistem) + kurulmuş (paket/fabrika)
+     tek ada göre sıralı listede — Windows Add/Remove Programs gibi. */
+  const rows = useMemo(() => {
+    const all = [
+      ...APPS.map((a) => ({
+        id: a.id, name: a.name, desc: a.desc, core: true as const,
+        source: t("cp.core"), remove: null as null | (() => void), install: null as null | (() => void),
+      })),
+      ...READY_APPS.filter((r) => !customApps.some((a) => a.id === r.id)).map((r) => ({
+        id: r.id, name: r.name, desc: r.desc, core: false as const,
+        source: t("cp.ready"), remove: null as null | (() => void),
+        install: () => installReadyApp(r),
+      })),
+      ...customApps.map((a) => ({
+        id: `custom:${a.id}`, name: a.name, desc: a.desc, core: false as const,
+        source: a.source === "package" ? t("set.apps.source.package") : t("set.apps.source.factory"),
+        remove: () => {
+          if (!confirm(t("ext.removeConfirm", { name: a.name }))) return;
+          uninstall(a.id);
+          uninstallPackage(a.id);
+        },
+        install: null as null | (() => void),
+      })),
+    ];
+    const q = query.trim().toLowerCase();
+    return q
+      ? all.filter((r) => r.name.toLowerCase().includes(q) || r.source.toLowerCase().includes(q))
+      : all;
+  }, [customApps, query, t, uninstall]);
+
+  async function testConnection() {
+    try {
+      const res = await fetch(window.location.pathname, { method: "HEAD", cache: "no-store" });
+      setNet({ ok: res.ok || res.type === "basic", checked: true });
+    } catch {
+      setNet({ ok: false, checked: true });
+    }
+  }
+
+  const fmtBytes = (n: number) =>
+    n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(n / (1 << 20)))} MB`;
+
+  return (
+    <div className="control-panel flex h-full text-white/90">
+      <nav className="cp-nav w-44 shrink-0 border-r border-white/10 bg-black/25 p-2 space-y-1" aria-label={t("cp.title")}>
+        {([
+          ["programs", t("cp.programs")],
+          ["system", t("cp.system")],
+          ["appearance", t("cp.appearance")],
+          ["network", t("cp.network")],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            className={`cp-nav-item w-full rounded-lg px-3 py-2 text-left text-[12.5px] transition ${tab === id ? "bg-white/15 font-semibold text-white" : "text-white/70 hover:bg-white/[0.07]"}`}
+            aria-current={tab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="min-w-0 flex-1 overflow-y-auto p-4">
+        {tab === "programs" && (
+          <Panel title={t("cp.programs")} right={<span className="text-[11px] text-white/50">{t("cp.count", { n: rows.length })}</span>}>
+            <input
+              className="mb-3 w-full rounded-lg border border-white/10 bg-black/25 px-3 py-1.5 text-[12.5px] outline-none focus:border-white/25"
+              placeholder={t("cp.search")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={t("cp.search")}
+            />
+            {!rows.length && <div className="py-6 text-center text-[12px] text-white/45">{t("cp.empty")}</div>}
+            <ul className="space-y-1.5" data-program-list>
+              {rows.map((r) => (
+                <li key={r.id} data-program={r.id} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                  <AppIcon id={r.id.startsWith("custom:") ? (r.id.startsWith("custom:ready:") ? r.id.replace("custom:ready:", "custom:") : r.id) : r.id} className="h-8 w-8 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-semibold text-white/90">{r.name}</div>
+                    <div className="truncate text-[10.5px] text-white/45">{r.source}{r.desc ? ` · ${r.desc}` : ""}</div>
+                  </div>
+                  {r.core && <Btn size="sm" variant="ghost" onClick={() => useOS.getState().openApp(r.id)}>{t("set.apps.open")}</Btn>}
+                  {r.remove && (
+                    <Btn size="sm" variant="danger" onClick={r.remove}>{t("ext.remove")}</Btn>
+                  )}
+                  {"install" in r && r.install && (
+                    <Btn size="sm" variant="primary" onClick={() => r.install?.()}>{t("set.ready.install")}</Btn>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-white/55">
+              {t("cp.programs.note")}
+            </div>
+          </Panel>
+        )}
+
+        {tab === "system" && (
+          <Panel title={t("cp.system")}>
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-system-info>
+              {[
+                [t("cp.os"), `BabelOS ${pkg.version}`],
+                [t("cp.cpu"), navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency}` : t("cp.unknown")],
+                [t("cp.memory"), memoryGB() ? `${memoryGB()} GB` : t("cp.unknown")],
+                [t("cp.gpu"), gpu.renderer || t("cp.unknown")],
+                [t("cp.screen"), `${screen.width}×${screen.height} @${window.devicePixelRatio}x`],
+                [t("cp.storage"), storage ? `${fmtBytes(storage.usage)} / ${fmtBytes(storage.quota)}` : t("cp.unknown")],
+                [t("cp.lang"), navigator.language],
+                [t("cp.browser"), navigator.userAgent.replace(/^Mozilla\//, "")],
+              ].map(([k, v]) => (
+                <div key={k} className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                  <dt className="text-[10.5px] uppercase tracking-wide text-white/45">{k}</dt>
+                  <dd className="mt-0.5 break-words text-[12.5px] text-white/90">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-[11px] leading-relaxed text-amber-100/90">
+              {t("cp.system.note")}
+            </div>
+          </Panel>
+        )}
+
+        {tab === "appearance" && (
+          <Panel title={t("cp.appearance")}>
+            <div className="space-y-4">
+              {([
+                ["showIcons", t("cp.icons")],
+                ["showClock", t("cp.clock")],
+                ["effects", t("cp.motion")],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                  <span className="text-[12.5px]">{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={settings[key]}
+                    onChange={(e) => patchSettings({ [key]: e.target.checked })}
+                  />
+                </label>
+              ))}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <div className="mb-2 text-[12.5px] font-semibold">{t("cp.wallpaper")}</div>
+                <Appearance />
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "network" && (
+          <Panel title={t("cp.network")}>
+            <div className="space-y-3" data-network>
+              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${navigator.onLine ? "bg-emerald-400" : "bg-red-400"}`} />
+                <div className="flex-1">
+                  <div className="text-[12.5px] font-semibold">
+                    {navigator.onLine ? t("cp.online") : t("cp.offline")}
+                  </div>
+                  <div className="text-[11px] text-white/50">
+                    {(() => {
+                      const c = connectionInfo();
+                      if (!c) return t("cp.conn.unknown");
+                      return [
+                        c.effectiveType && c.effectiveType.toUpperCase(),
+                        c.downlink != null ? `${c.downlink} Mbps` : null,
+                        c.rtt != null ? `${c.rtt} ms` : null,
+                      ].filter(Boolean).join(" · ") || t("cp.conn.unknown");
+                    })()}
+                  </div>
+                </div>
+                <Btn size="sm" onClick={() => void testConnection()}>{t("cp.test")}</Btn>
+              </div>
+              {net.checked && (
+                <div role="status" className={`rounded-xl border p-3 text-[12px] ${net.ok ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-100" : "border-red-400/25 bg-red-400/10 text-red-100"}`}>
+                  {net.ok ? t("cp.ok") : t("cp.fail")}
+                </div>
+              )}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.network.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}

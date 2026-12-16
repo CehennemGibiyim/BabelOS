@@ -6,6 +6,7 @@ import type { WindowState } from "../os/types";
 import { Assistant } from "./Assistant";
 import { Browser } from "./Browser";
 import { CodeStudio } from "./CodeStudio";
+import ControlPanel from "./ControlPanel";
 import { Docs } from "./Docs";
 import { Extensions } from "./Extensions";
 import { Files } from "./Files";
@@ -73,6 +74,8 @@ export function renderApp(win: WindowState) {
       return <Monitor />;
     case "settings":
       return <Settings win={win} />;
+    case "control":
+      return <ControlPanel />;
     case "iso":
       return <IsoStudio />;
     case "verify":

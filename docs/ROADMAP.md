@@ -37,6 +37,7 @@
 
 - [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
 
+- [x] **Denetim Masası** (Windows Control Panel): `apps/ControlPanel.tsx` — 4 kategori: Programlar ve Özellikler (yerleşik + kurulmuş tüm programlar, arama, Kaldır/Kur), Sistem (CPU/bellek/GPU/ekran/depolama/ürün), Görünüm (ikon/saat/efekt toggle + duvar kâğıdı seçici), Ağ (durum + bağlantı denemesi) — `e2e/controlPanel.spec.ts` (3 test), `desktop: true` kısayolu, `control.webp` ikonu (resvg hattı)
 - [x] Erişilebilirlik matrisi: `e2e/a11y.spec.ts` axe-core taraması (critical/serious sıfır hedefi, yalnız ana masaüstü + Ayarlar, chromium'da tek tur). Eşzamanlı yazma: `createDiskSession` çift-check + conflict zaten korumalı (`fs.test.ts`) — atomik CAS yokluğu ölçülmüş sınır olarak README'de. **Ana uygulama CSP ertelendi**: meta CSP srcdoc sandbox frame'lerine mirasından iki e2e testi kırıldı (connection/voice) — ayrı PR'da debug annotation ile teşhis edilip geri gelecek (PR #62)
 
 ## Katkı vermek

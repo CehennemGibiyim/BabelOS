@@ -16,6 +16,7 @@ export const ROWS = {
   "menu.maximize": ["Büyüt", "Maximize", "Maximieren", "Agrandir", "Maximizar", "Развернуть", "تكبير", "最大化", "最大化", "Maximizar", "Ingrandisci"],
   "menu.restore": ["Geri yükle", "Restore", "Wiederherstellen", "Restaurer", "Restaurar", "Восстановить", "استعادة", "还原", "元に戻す", "Restaurar", "Ripristina"],
   "app.computer": ["Bilgisayarım", "Computer", "Computer", "Ordinateur", "Equipo", "Компьютер", "جهازي", "此电脑", "コンピュータ", "Computador", "Computer"],
+  "app.control": ["Denetim Masası", "Control Panel", "Systemsteuerung", "Panneau de configuration", "Panel de control", "Панель управления", "لوحة التحكم", "控制面板", "コントロールパネル", "Painel de controle", "Pannello di controllo"],
   "app.files": ["Dosyalar", "Files", "Dateien", "Fichiers", "Archivos", "Файлы", "الملفات", "文件", "ファイル", "Arquivos", "File"],
   "app.code": ["Kod Stüdyosu", "Code Studio", "Code-Studio", "Studio de code", "Estudio de código", "Студия кода", "محرر الكود", "代码工作室", "コードスタジオ", "Estúdio de código", "Studio di codice"],
   "app.forge": ["Uygulama Fabrikası", "App Forge", "App-Werkstatt", "Créateur d’applis", "Fábrica de apps", "Фабрика приложений", "مصنع التطبيقات", "应用工厂", "アプリ工房", "Fábrica de apps", "Crea app"],

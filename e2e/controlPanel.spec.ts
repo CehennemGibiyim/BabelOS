@@ -1,0 +1,82 @@
+import { test, expect } from "@playwright/test";
+
+/* Denetim Masası — Windows Control Panel'in dört kategorisi:
+   Programlar ve Özellikler (liste + arama + kaldırma), Sistem (donanım
+   bilgisi), Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı denemesi). */
+
+test.describe("Denetim Masası", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
+
+  test("dört kategori sırayla açılır ve programlar listesi çalışır", async ({ page }) => {
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    const nav = page.locator(".cp-nav");
+    await expect(nav).toBeVisible();
+
+    // Programlar ve Özellikler (varsayılan): yerleşik + Denetim Masası bile listede.
+    const list = page.locator("[data-program-list]");
+    await expect(list).toBeVisible();
+    await expect(page.locator('[data-program="terminal"]')).toBeVisible();
+    await expect(page.locator('[data-program="control"]')).toBeVisible();
+    await expect(page.locator('[data-program="settings"]')).toBeVisible();
+
+    // Arama filtresi.
+    await page.getByLabel("Program ara").fill("terminal");
+    await expect(page.locator("[data-program-list] li")).toHaveCount(1);
+    await page.getByLabel("Program ara").fill("");
+
+    // Sistem kategorisi: gerçek donanım/çevre bilgisi satırları.
+    await nav.locator(".cp-nav-item", { hasText: "Sistem" }).click();
+    const info = page.locator("[data-system-info]");
+    await expect(info).toBeVisible();
+    await expect(info).toContainText("BabelOS");
+    await expect(info).toContainText(/×\d/); // ekran çözünürlüğü
+
+    // Ağ kategorisi: durum + bağlantı denemesi sonucu.
+    await nav.locator(".cp-nav-item", { hasText: "Ağ" }).click();
+    const net = page.locator("[data-network]");
+    await expect(net).toBeVisible();
+    await page.getByRole("button", { name: "Bağlantıyı dene" }).click();
+    await expect(net.getByRole("status")).toBeVisible();
+  });
+
+  test("Görünüm kategorisi masaüstü seçeneklerini anında uygular", async ({ page }) => {
+    await page.goto("./");
+    await expect(page.locator(".desktop-clock, .clock")).toBeVisible();
+    await page.getByTitle("Denetim Masası").click();
+    await page.locator(".cp-nav-item", { hasText: "Görünüm" }).click();
+
+    // Saati kapat → masaüstünden kaybolur; geri aç → döner.
+    const clockRow = page.locator("label", { hasText: "Masaüstü saati" });
+    await clockRow.click();
+    await expect(page.locator(".desktop-clock, .clock")).toHaveCount(0);
+    await clockRow.click();
+    await expect(page.locator(".desktop-clock, .clock")).toBeVisible();
+
+    // Duvar kâğıdı seçici (Appearance) Görünüm sekmesine gömülü.
+    await expect(page.locator(".wall-option").first()).toBeVisible();
+  });
+
+  test("kurulan program listede görünür ve Kaldır ile silinir", async ({ page }) => {
+    // Fabrika uygulaması gibi kurulmuş bir program ekle (localStorage → reload).
+    await page.goto("./");
+    await page.evaluate(() => {
+      localStorage.setItem("babelos.customapps.v1", JSON.stringify([
+        { id: "demoprog", name: "Deneme Programı", icon: "🧪", html: "<h1>deneme</h1>", desc: "deneme", provider: "test", source: "forge", createdAt: 1, shortcut: false },
+      ]));
+    });
+    await page.reload();
+
+    await page.getByTitle("Denetim Masası").click();
+    await page.getByLabel("Program ara").fill("Deneme");
+    const row = page.locator('[data-program="custom:demoprog"]');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("fabrika");
+
+    // Kaldır (confirm dialoğunu onayla) → listeden düşer.
+    page.once("dialog", (d) => void d.accept());
+    await row.getByRole("button", { name: "Kaldır" }).click();
+    await expect(row).toHaveCount(0);
+    await expect(page.locator("[data-program-list] li")).toHaveCount(0);
+  });
+});
