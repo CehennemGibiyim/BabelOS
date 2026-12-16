@@ -148,6 +148,12 @@ airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' 
 bootstrap_pkg_list=""
 
 fileformats=('efi' 'img' 'syslinux')
+
+# airootfs komut dosyaları — mkarchiso execute bitini korur (smoke bu yolla çalışır)
+file_permissions=(
+  ["/usr/local/bin/babel-install"]="755"
+  ["/usr/local/bin/babel-hwreport"]="755"
+)
 `;
 
 const PACMAN_CONF = `# mkarchiso airootfs kurulumu için pacman yapılandırması
@@ -226,6 +232,16 @@ ollama
 
 # Tarayıcı tabanlı arayüz (BabelOS Web Kabuğu)
 chromium
+
+# Donanım envanteri + sürücü araçları (babel-hwreport raporu; dokunmatik/tablet
+# libinput, bluetooth bluez, ses sof-firmware — donanım otomatik algılanır)
+pciutils
+usbutils
+hwinfo
+libinput
+bluez
+bluez-utils
+sof-firmware
 
 # Araçlar
 git
@@ -339,6 +355,48 @@ fi
 echo
 `;
 
+const HWREPORT = `#!/usr/bin/env bash
+# babel-hwreport — BabelOS canlı ortam donanım/sürücü raporu
+# Kullanım: babel-hwreport [çıktı-dosyası]   (varsayılan: ~/donanim-raporu.txt)
+set -uo pipefail
+OUT="\${1:-/home/babel/donanim-raporu.txt}"
+{
+  echo "=== BabelOS Donanım Raporu ==="
+  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)"
+  echo
+  echo "--- CPU ---"
+  grep -m1 "model name" /proc/cpuinfo || grep -m1 "Model" /proc/cpuinfo || true
+  echo "çekirdek: \$(nproc)"
+  echo
+  echo "--- Bellek ---"
+  free -h
+  echo
+  echo "--- Depolama ---"
+  lsblk -o NAME,SIZE,TYPE,MODEL 2>/dev/null || true
+  echo
+  echo "--- PCI (sürücüler dahil) ---"
+  lspci -k 2>/dev/null || echo "pciutils yok"
+  echo
+  echo "--- USB ---"
+  lsusb 2>/dev/null || echo "usbutils yok"
+  echo
+  echo "--- Giriş aygıtları (dokunmatik dahil) ---"
+  libinput list-devices 2>/dev/null | grep -E "^(Device|Capabilities|Kernel)" || echo "libinput yok"
+  echo
+  echo "--- Ağ ---"
+  ip -br link 2>/dev/null || true
+  ip -br addr 2>/dev/null || true
+  echo
+  echo "--- Ekranlar ---"
+  (hyprctl monitors 2>/dev/null || wlr-randr 2>/dev/null || echo "ekran bilgisi yok")
+  echo
+  echo "--- Sürücü özeti ---"
+  hwinfo --short 2>/dev/null || echo "hwinfo yok"
+} | tee "\$OUT"
+echo
+echo "Rapor kaydedildi: \$OUT"
+`;
+
 const INSTALL_SH = `#!/usr/bin/env bash
 # BabelOS disk kurulumu — güvenlik kapağı: yalnız izole VM smoke (CI) için
 # BABELOS_ALLOW_INSTALL=1 ile açılır. Gerçek disklerde çalıştırmayın.
@@ -349,8 +407,19 @@ if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
   exit 1
 fi
 
+NVIDIA=0
+for arg in "\$@"; do
+  case "\$arg" in
+    --nvidia) NVIDIA=1 ;;
+    -h|--help)
+      echo "kullanım: babel-install /dev/sdX [--nvidia]"
+      echo "  --nvidia  NVIDIA GPU için özel sürücü (nvidia + nvidia-utils) kur"
+      echo "  Canlı ortamda donanım raporu: babel-hwreport"
+      exit 0 ;;
+  esac
+done
 DISK="\${1:-}"
-[ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX"; exit 1; }
+[ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX [--nvidia]"; exit 1; }
 
 echo "⚠  \$DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
 sleep "\${BABELOS_INSTALL_DELAY:-10}"
@@ -374,8 +443,9 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
   pacstrap --noconfirm /mnt base linux
 else
-  pacstrap --noconfirm /mnt base base-devel linux linux-firmware networkmanager sudo git curl \
-    python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium
+  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware"
+  [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
+  pacstrap --noconfirm /mnt \$PKGS
 fi
 
 genfstab -U /mnt >> /mnt/etc/fstab
@@ -1003,6 +1073,12 @@ general { gaps_in = 8; gaps_out = 14; border_size = 1; col.active_border = rgba(
 
 input { kb_layout = tr; follow_mouse = 1 }
 
+# Dokunmatik ekran/tablet (libinput) — tüm monitörlerde etkin; dokunmatik
+# paneli olan cihazlarda (tablet, 2'si 1 arada) girişi doğrudan alır.
+input:touchdevice {
+  output =
+}
+
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
 exec-once = waybar
@@ -1150,6 +1226,18 @@ Kitteki iş akışları deneysel şablonlardır; başarı veya ücretsiz kota ga
 ## Donanım gereksinimleri
 - ISO denemesi: 4 GB RAM, UEFI/BIOS önyükleme
 - Kalıcı kurulum: 12 GB disk, GPU önerilir (Ollama için)
+
+## Donanım, sürücüler ve tablet/dokunmatik
+
+- **Otomatik algılama**: Arch çekirdeği tüm donanımı hotplug ile otomatik tanır;
+  \`linux-firmware\` kartların firmware dosyalarını içerir. Bluetooth (\`bluez\`),
+  dokunmatik (\`libinput\`) ve ses (\`sof-firmware\`) ISO'da hazır kuruludur.
+- **Donanım raporu**: canlı ortamda \`babel-hwreport\` — lspci/lsusb/hwinfo/libinput
+  çıktısını \`~/donanim-raporu.txt\` yazar (sürücü + dokunmatik aygıtlar dahil).
+- **NVIDIA**: \`babel-install /dev/sdX --nvidia\` özel sürücüyü kurar
+  (varsayılan: açık kaynak Nouveau).
+- **Tablet/dokunmatik**: Hyprland \`input:touchdevice\` ile tüm monitörlerde
+  dokunmatik girişi etkindir; ekran dönüşü tablet modunda \`hyprctl\` ile ayarlanır.
 `;
 
 const FREE_MD = `# Ücretsiz sağlayıcı rehberi
@@ -1188,6 +1276,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
     { path: ".github/workflows/pages.yml", content: PAGES_YML },
