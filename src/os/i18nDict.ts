@@ -896,6 +896,21 @@ export const STRINGS: Pack = {
   "store.wc.iso.v": "Wine + DXVK gömülü planlanıyor — .exe masaüstünde pencere açar",
   "store.wc.plan": "Plan",
   "store.wc.limit": "Sınırlar: kernel anti-cheat (Ring 0) ve DRM'li oyunlar çalışmaz; Wine sandbox değildir — süreç konteynerle sarmalanır.",
+  "cp.compat": "Uyumluluk",
+  "cp.compat.off": "Web demosunda kapalı",
+  "cp.compat.iso": "ISO: yolda",
+  "cp.compat.plan": "Plan",
+  "cp.compat.doc": "Belge",
+  "cp.compat.win": "Windows uygulamaları (.exe)",
+  "cp.compat.win.body": "Wine, Windows API'lerini Linux çağrılarına çevirir; CPU native çalışır. DXVK/VKD3D ile Direct3D → Vulkan. ISO'da wine + winetricks + DXVK gömülü olacak; her program ayrı prefix'te kurulur.",
+  "cp.compat.win.limit": "Sınır: Ring 0 anti-cheat ve DRM çalışmaz.",
+  "cp.compat.droid": "Android uygulamaları (.apk)",
+  "cp.compat.droid.body": "Waydroid, LineageOS'u LXC konteynerinde host kernel'le koşar; binder + Wayland ile masaüstü penceresi olarak açılır. ISO'da waydroid paketi + binder çekirdek bayrakları gelir.",
+  "cp.compat.droid.limit": "Sınır: kamera/Bluetooth passthrough yok, Play Integrity kontrolü.",
+  "cp.compat.stores": "Mağazalar (Microsoft Store / Google Play / Chrome Web Store)",
+  "cp.compat.stores.body": "Harici mağazalar Mağaza'da canlı çerçeve + çevrimdışı katalog aynası olarak açılır; TWA köprüsü assetlinks.json üretir. Web karşılığı olan uygulamalar zaten çalışır.",
+  "cp.compat.stores.limit": "Sınır: çerçeve politikası engellerse yeni sekme.",
+  "cp.compat.road": "ISO entegrasyon sırası: 1) çekirdek bayrakları (binder, PSI, 32-bit, Vulkan) 2) wine + waydroid paketleri 3) mağaza .exe/.apk kurulum köprüleri 4) pano/bildirim paylaşımı. Ayrıntı: docs/WINE-COMPAT.md, docs/ANDROID-RUNTIME.md, docs/TWA-BRIDGE.md.",
 };
 
 export const en: Pack = {
@@ -1791,6 +1806,21 @@ export const en: Pack = {
   "store.wc.iso.v": "Wine + DXVK planned built-in — .exe opens as a desktop window",
   "store.wc.plan": "Plan",
   "store.wc.limit": "Limits: kernel anti-cheat (Ring 0) and DRM'd games won't run; Wine is not a sandbox — the process is wrapped in a container.",
+  "cp.compat": "Compatibility",
+  "cp.compat.off": "Off in the web demo",
+  "cp.compat.iso": "ISO: on the way",
+  "cp.compat.plan": "Plan",
+  "cp.compat.doc": "Doc",
+  "cp.compat.win": "Windows apps (.exe)",
+  "cp.compat.win.body": "Wine translates Windows APIs to Linux calls; the CPU runs native. DXVK/VKD3D maps Direct3D → Vulkan. The ISO ships wine + winetricks + DXVK; each program installs in its own prefix.",
+  "cp.compat.win.limit": "Limit: Ring 0 anti-cheat and DRM won't run.",
+  "cp.compat.droid": "Android apps (.apk)",
+  "cp.compat.droid.body": "Waydroid runs LineageOS in an LXC container on the host kernel; binder + Wayland open apps as desktop windows. The ISO ships the waydroid package + binder kernel flags.",
+  "cp.compat.droid.limit": "Limit: no camera/Bluetooth passthrough, Play Integrity checks.",
+  "cp.compat.stores": "Stores (Microsoft Store / Google Play / Chrome Web Store)",
+  "cp.compat.stores.body": "External stores open in the Store app as a live frame + offline catalog mirror; the TWA bridge generates assetlinks.json. Web counterparts already run.",
+  "cp.compat.stores.limit": "Limit: framing policy blocks it → new tab.",
+  "cp.compat.road": "ISO integration order: 1) kernel flags (binder, PSI, 32-bit, Vulkan) 2) wine + waydroid packages 3) store .exe/.apk install bridges 4) clipboard/notification sharing. Details: docs/WINE-COMPAT.md, docs/ANDROID-RUNTIME.md, docs/TWA-BRIDGE.md.",
 };
 
 const de: Pack = {

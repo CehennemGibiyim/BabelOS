@@ -20,7 +20,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "sec";
+type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "sec" | "compat";
 
 function hardware(): { renderer: string } {
   try {
@@ -145,6 +145,7 @@ export default function ControlPanel() {
           ["bt", t("cp.bt")],
           ["hws", t("cp.hws")],
           ["sec", t("cp.sec")],
+          ["compat", t("cp.compat")],
         ] as const).map(([id, label]) => (
           <button
             key={id}
@@ -418,6 +419,40 @@ export default function ControlPanel() {
               ))}
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.sec.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "compat" && (
+          <Panel title={t("cp.compat")}>
+            <div className="space-y-3" data-compat-panel>
+              {([
+                { k: t("cp.compat.win"), plan: "Wine + DXVK/VKD3D (Proton)", doc: "WINE-COMPAT.md",
+                  body: t("cp.compat.win.body"), limit: t("cp.compat.win.limit") },
+                { k: t("cp.compat.droid"), plan: "Waydroid (LXC + binder + Wayland)", doc: "ANDROID-RUNTIME.md",
+                  body: t("cp.compat.droid.body"), limit: t("cp.compat.droid.limit") },
+                { k: t("cp.compat.stores"), plan: "TWA + çevrimdışı katalog aynası", doc: "TWA-BRIDGE.md",
+                  body: t("cp.compat.stores.body"), limit: t("cp.compat.stores.limit") },
+              ]).map((row) => (
+                <div key={row.k} className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-compat-card>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12.5px] font-semibold text-white/90">{row.k}</span>
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10.5px] text-amber-200">{t("cp.compat.off")}</span>
+                    <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10.5px] text-cyan-200">{t("cp.compat.iso")}</span>
+                    <a className="ms-auto text-[11px] text-sky-300 underline-offset-2 hover:underline"
+                      href={`https://github.com/CehennemGibiyim/BabelOS/blob/main/docs/${row.doc}`}
+                      target="_blank" rel="noreferrer noopener">{t("cp.compat.doc")}</a>
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">{row.body}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                    <span className="text-white/75"><b className="text-white/45">{t("cp.compat.plan")}:</b> {row.plan}</span>
+                    <span className="text-amber-200/80">{row.limit}</span>
+                  </div>
+                </div>
+              ))}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.compat.road")}
               </div>
             </div>
           </Panel>
