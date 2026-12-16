@@ -59,4 +59,18 @@ test.describe("Mağaza kaynakları", () => {
     await expect(ready).toHaveCount(0);
     await expect(store.getByText("20 çift hex, iki noktalı (AA:BB:...)")).toBeVisible();
   });
+
+  test("Android Runtime durum kartı Play kaynağında görünür", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="store"]').click();
+    const store = page.getByRole("dialog", { name: "Mağaza" });
+    await store.getByRole("tab", { name: "Google Play" }).click();
+    const art = store.locator("[data-android-runtime]");
+    await expect(art).toBeVisible();
+    await expect(art).toContainText("Web demosunda kapalı");
+    await expect(art).toContainText("Waydroid");
+    // Yerel mağazada görünmez.
+    await store.getByRole("tab", { name: "BabelOS Mağazası" }).click();
+    await expect(store.locator("[data-android-runtime]")).toHaveCount(0);
+  });
 });
