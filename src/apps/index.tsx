@@ -11,6 +11,7 @@ import { Docs } from "./Docs";
 import { Extensions } from "./Extensions";
 import { Files } from "./Files";
 import { Forge } from "./Forge";
+import { G2048, Solitaire } from "./Games";
 import { ImageStudio } from "./ImageStudio";
 import { IsoStudio } from "./IsoStudio";
 import { Monitor } from "./Monitor";
@@ -68,6 +69,10 @@ export function renderApp(win: WindowState) {
       return <Store win={win} />;
     case "writer":
       return <Writer win={win} />;
+    case "solitaire":
+      return <Solitaire />;
+    case "g2048":
+      return <G2048 />;
     case "weather":
       return <Weather />;
     case "monitor":
