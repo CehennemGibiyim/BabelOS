@@ -35,6 +35,8 @@
 - [x] Özgün SVG ikon seti: hazır uygulama/eklenti ikonları emoji'likten çıktı — `src/os/readyIcons.ts` içinde 9 özgün vektör ikon (her biri farklı renk/form/konsept), `Glyph` bileşeni data-URI ile emoji'yi ayırt eder, `AppIcon` masaüstü kısayollarında data-URI ikonu kullanır (PR #57)
 - [x] Gerçek ikonlar her yüzeyde: **web** — `favicon.ico` (16/32/48) + `favicon-32.png`, **telefon kısayolu** — PWA `manifest.webmanifest` (192/512 px, maskable) + iOS `apple-touch-icon` (180 px), **paylaşım** — `og.png` 1200×630 + twitter/og meta, **Windows/Linux** — `build/icon.ico` (electron-builder `win.icon`) + `build/icon.png` (`linux.icon` + `BrowserWindow` pencere ikonu); kaynak logo `babel.webp`'den ImageMagick ile üretildi, `public/` build'de `dist/`'e kopyalanır (PR #59)
 
+- [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
+
 ## Katkı vermek
 En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).
 Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tartışalım.

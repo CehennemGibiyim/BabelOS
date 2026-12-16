@@ -90,6 +90,8 @@ jobs:
             echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | son: $tail12"
             exit "$rc"
           fi
+          ISO_FILE=$(ls out/*.iso | head -n1)
+          echo "::notice title=ISO boyutu::$(du -h "$ISO_FILE" | cut -f1) — $ISO_FILE"
       - uses: actions/upload-artifact@v7
         with:
           name: babelos-iso

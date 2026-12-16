@@ -219,8 +219,10 @@ ttf-jetbrains-mono-nerd
 # Yapay zeka yığını
 python
 python-pip
+# ollama-cuda BİLEREK YOK: canlı ISO'da NVIDIA sürücüsü kurulu değil,
+# CUDA zaten yüklenemez → GB'lerce ölü ağırlık. CPU-only ollama yeterli
+# (kurulum betiği de yalnız ollama pacstrap eder). ISO ~5.2GB → ciddi düşüş.
 ollama
-ollama-cuda
 
 # Tarayıcı tabanlı arayüz (BabelOS Web Kabuğu)
 chromium
