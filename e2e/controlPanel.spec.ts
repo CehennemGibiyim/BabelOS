@@ -81,8 +81,34 @@ test.describe("Denetim Masası", () => {
     const hws = page.locator("[data-hws-panel]");
     await expect(hws).toBeVisible();
     await hws.getByRole("button", { name: "Ses aygıtlarını tara" }).click();
-    await expect(hws.locator("[data-audio-devices]")).toBeVisible();
-    await expect(hws).toContainText("bluez".replace("bluez", "PipeWire"));
+    // Ortamda ses cihazı olmasa bile sayaç görünür (0 aygıt — dürüst sonuç).
+    await expect(hws).toContainText(/\d+ aygıt/);
+    await expect(hws).toContainText("PipeWire");
+  });
+
+  test("Uyumluluk merkezi üç ayağı toplar", async ({ page }) => {
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    const nav = page.locator(".cp-nav");
+
+    await nav.locator(".cp-nav-item", { hasText: "Uyumluluk" }).click();
+    const compat = page.locator("[data-compat-panel]");
+    await expect(compat).toBeVisible();
+
+    // Üç kart: Windows, Android, Mağazalar.
+    const cards = compat.locator("[data-compat-card]");
+    await expect(cards).toHaveCount(3);
+    await expect(compat).toContainText("Windows uygulamaları (.exe)");
+    await expect(compat).toContainText("Wine + DXVK");
+    await expect(compat).toContainText("Android uygulamaları (.apk)");
+    await expect(compat).toContainText("Waydroid");
+    await expect(compat).toContainText("Mağazalar");
+    await expect(compat).toContainText("TWA");
+    // ISO yol haritası özeti.
+    await expect(compat).toContainText("ISO entegrasyon sırası");
+    // Her kartın belge linki GitHub'da.
+    const link = cards.first().getByRole("link", { name: "Belge" });
+    await expect(link).toHaveAttribute("href", /docs\/WINE-COMPAT\.md/);
   });
 
   test("kurulan program listede görünür ve Kaldır ile silinir", async ({ page }) => {

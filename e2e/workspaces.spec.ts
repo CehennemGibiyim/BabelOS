@@ -32,7 +32,9 @@ test.describe("Çoklu masaüstü", () => {
     await expect(files).toBeVisible();
     await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");
 
-    // Geri al (sonraki testleri etkilemesin).
+    // Geri al (sonraki testleri etkilemesin): önce Dosyalar'ı kapat ki
+    // Ayarlar'ın "1" butonu üstte kalmasın.
+    await files.getByRole("button", { name: "Kapat" }).click();
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
