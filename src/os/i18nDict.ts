@@ -921,6 +921,16 @@ export const STRINGS: Pack = {
   "quick.online": "● Çevrimiçi",
   "quick.offline": "● Çevrimdışı",
   "quick.hint": "Daha fazlası: Denetim Masası",
+  "files.back": "Geri",
+  "files.fwd": "İleri",
+  "files.trash": "Çöp",
+  "files.trash.hint": "Çöp kutusu — silinen öğeler burada tutulur; geri yüklemeden önce kalıcı olarak silinmez.",
+  "files.trash.empty": "Çöp boş.",
+  "files.trash.restore": "Geri yükle",
+  "files.trash.purge": "Boşalt",
+  "files.trash.origin": "Kaynak: {path}",
+  "files.trash.restored": "Geri yüklendi",
+  "files.trash.purged": "Çöp boşaltıldı",
 };
 
 export const en: Pack = {
@@ -1841,6 +1851,16 @@ export const en: Pack = {
   "quick.online": "● Online",
   "quick.offline": "● Offline",
   "quick.hint": "More: Control Panel",
+  "files.back": "Back",
+  "files.fwd": "Forward",
+  "files.trash": "Trash",
+  "files.trash.hint": "Trash — deleted items are kept here; they are not permanently lost until you empty.",
+  "files.trash.empty": "Trash is empty.",
+  "files.trash.restore": "Restore",
+  "files.trash.purge": "Empty",
+  "files.trash.origin": "From: {path}",
+  "files.trash.restored": "Restored",
+  "files.trash.purged": "Trash emptied",
 };
 
 const de: Pack = {

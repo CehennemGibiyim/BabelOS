@@ -274,6 +274,19 @@ export function rename(root: FSNode, path: string, newName: string): { root: FSN
   return { root: next, ok: true };
 }
 
+/** Çöp geri yükleme: `node`'u `destDir` altına yerleştirir (ad çakışması
+ *  çağırıcıda çözülmüştür). Dizini de recursive taşır. */
+export function insertAt(root: FSNode, destDir: string, node: FSNode): { root: FSNode; ok: boolean; error?: string } {
+  if (!validPath(destDir) || !validName(node.name)) return { root, ok: false, error: "geçersiz yol" };
+  const next = clone(root);
+  const dir = getNode(next, destDir);
+  if (!dir || dir.type !== "dir" || !dir.children) return { root, ok: false, error: "hedef klasör yok" };
+  if (owns(dir.children, node.name)) return { root, ok: false, error: "hedef zaten var" };
+  dir.children[node.name] = clone(node);
+  dir.modified = Date.now();
+  return { root: next, ok: true };
+}
+
 /** Kopyalama: `srcPath` düğümünü `destDir` altına yerleştirir; çakışmada
  *  Windows gibi "ad - kopya" üretir. Dizini de recursive kopyalar. */
 export function copyInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {

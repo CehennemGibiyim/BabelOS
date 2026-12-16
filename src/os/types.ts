@@ -10,6 +10,14 @@ export interface FSNode {
   modified: number;
 }
 
+/** Çöp kutusu kaydı: silinen öğe + orijinal konumu. */
+export interface TrashItem {
+  id: string;
+  node: FSNode;
+  origin: string;
+  at: number;
+}
+
 export interface ProcessInfo {
   pid: number;
   appId: string;

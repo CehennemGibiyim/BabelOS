@@ -8,8 +8,22 @@ import { Btn } from "../ui/kit";
 
 export function Files({ win }: { win: WindowState }) {
   const t = useT();
-  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard, movePath, undoFs } = useOS();
-  const [cwd, setCwd] = useState<string>((win.props?.path as string) ?? "/home/babel");
+  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard, movePath, undoFs, trash, trashRestore, trashEmpty } = useOS();
+  const initialPath = (win.props?.path as string) ?? "/home/babel";
+  const [cwd, setCwdState] = useState<string>(initialPath);
+  /** Gezgin tarzı geri/ileri gezinme geçmişi. */
+  const [hist, setHist] = useState<string[]>([initialPath]);
+  const [hi, setHi] = useState(0);
+  const navigate = (path: string) => {
+    setView("fs");
+    if (path === hist[hi]) { setCwdState(path); return; }
+    const next = [...hist.slice(0, hi + 1), path];
+    setHist(next);
+    setHi(next.length - 1);
+    setCwdState(path);
+  };
+  /** fs görünümü mü, çöp kutusu mu. */
+  const [view, setView] = useState<"fs" | "trash">("fs");
   const listHeading = useRef<HTMLDivElement>(null);
   const [sels, setSels] = useState<string[]>([]);
   const lastIdxRef = useRef<number | null>(null);
@@ -72,7 +86,7 @@ export function Files({ win }: { win: WindowState }) {
   const openNode = (n: { name: string; type: string }, keyboard = false) => {
     const path = normalize(`${cwd}/${n.name}`);
     if (n.type === "dir") {
-      setCwd(path);
+      navigate(path);
       setSels([]);
       if (keyboard) requestAnimationFrame(() => listHeading.current?.focus());
       return;
@@ -160,7 +174,7 @@ export function Files({ win }: { win: WindowState }) {
         ].map((s) => (
           <button
             key={s.path}
-            onClick={() => setCwd(s.path)}
+            onClick={() => navigate(s.path)}
             className={`rounded-lg px-2.5 py-1.5 text-left text-[12px] transition ${cwd === s.path ? "bg-violet-500/25 text-white" : "text-white/55 hover:bg-white/[0.07]"}`}
           >
             {s.label}
@@ -176,23 +190,35 @@ export function Files({ win }: { win: WindowState }) {
       {/* ana liste */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-1.5 border-b border-white/[0.07] px-3 py-2">
-          <button onClick={() => setCwd(parentOf(cwd))} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
+          <button aria-label={t("files.back")} disabled={hi === 0} onClick={() => { setHi((i) => i - 1); setCwdState(hist[hi - 1]); }}
+            className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15 disabled:cursor-default disabled:opacity-35">
+            ←
+          </button>
+          <button aria-label={t("files.fwd")} disabled={hi >= hist.length - 1} onClick={() => { setHi((i) => i + 1); setCwdState(hist[hi + 1]); }}
+            className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15 disabled:cursor-default disabled:opacity-35">
+            →
+          </button>
+          <button onClick={() => navigate(parentOf(cwd))} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
             {t("files.up")}
           </button>
-          <button aria-label={t("files.home")} onClick={() => setCwd("/home/babel")} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
+          <button aria-label={t("files.home")} onClick={() => navigate("/home/babel")} className="rounded-md bg-white/[0.07] px-2 py-1 text-[11px] text-white/60 hover:bg-white/15">
             ∿
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[11.5px] text-white/45">
-            <button onClick={() => setCwd("/")} className="hover:text-white/80">vfs://</button>
+            <button onClick={() => navigate("/")} className="hover:text-white/80">vfs://</button>
             {crumbs.map((c) => (
               <span key={c.path} className="flex items-center gap-1">
-                <button onClick={() => setCwd(c.path)} className="whitespace-nowrap hover:text-white/80">
+                <button onClick={() => navigate(c.path)} className="whitespace-nowrap hover:text-white/80">
                   {c.label}
                 </button>
                 <span className="text-white/20">/</span>
               </span>
             ))}
           </div>
+          <Btn size="sm" variant={view === "trash" ? "primary" : undefined} aria-pressed={view === "trash"}
+            onClick={() => setView((v) => (v === "fs" ? "trash" : "fs"))}>
+            {t("files.trash")}
+          </Btn>
           <Btn size="sm" onClick={() => { setCreating("dir"); setName(""); }}>
             {t("files.newDir")}
           </Btn>
@@ -250,10 +276,10 @@ export function Files({ win }: { win: WindowState }) {
           }}
         >
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
-            {t("files.hint")}
+            {view === "trash" ? t("files.trash.hint") : t("files.hint")}
           </div>
-          {!items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
-          {items.map((n, idx) => {
+          {view === "fs" && !items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
+          {view === "fs" && items.map((n, idx) => {
             const path = normalize(`${cwd}/${n.name}`);
             return (
               <div
@@ -330,7 +356,7 @@ export function Files({ win }: { win: WindowState }) {
               </div>
             );
           })}
-          {sels.length > 1 && (
+          {view === "fs" && sels.length > 1 && (
             <div className="mt-1 flex items-center gap-3 rounded-xl border border-violet-400/25 bg-violet-500/15 px-3 py-2 text-[11.5px]" data-selection-bar>
               <span className="text-violet-100">{t("files.selected", { n: sels.length })}</span>
               <button className="rounded bg-white/10 px-2 py-1 hover:bg-white/20" onClick={() => { setFsClipboard({ paths: sels, cut: false }); notify(t("files.copied", { n: sels.length }), "", "📋", "ok"); }}>
@@ -345,6 +371,35 @@ export function Files({ win }: { win: WindowState }) {
               <button className="ml-auto rounded bg-white/10 px-2 py-1 hover:bg-white/20" onClick={() => setSels([])}>
                 {t("files.clearSel")}
               </button>
+            </div>
+          )}
+
+          {view === "trash" && (
+            <div data-trash-list>
+              {!trash.length && (
+                <div className="p-6 text-center text-[12px] text-white/30">{t("files.trash.empty")}</div>
+              )}
+              {trash.map((item) => (
+                <div key={item.id} data-trash-row className="flex items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] hover:bg-white/[0.06]">
+                  <span aria-hidden className="text-[16px]">{item.node.type === "dir" ? "📁" : "📄"}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-white/90">{item.node.name}</div>
+                    <div className="truncate text-[10.5px] text-white/40">
+                      {t("files.trash.origin", { path: item.origin })} · {new Date(item.at).toLocaleString(settings.locale)}
+                    </div>
+                  </div>
+                  <Btn size="sm" onClick={() => {
+                    if (trashRestore(item.id)) notify(t("files.trash.restored"), item.node.name, "↩️", "ok");
+                  }}>{t("files.trash.restore")}</Btn>
+                </div>
+              ))}
+              {trash.length > 0 && (
+                <div className="px-3 py-2">
+                  <Btn size="sm" onClick={() => { trashEmpty(); notify(t("files.trash.purged"), "", "🗑", "warn"); }}>
+                    {t("files.trash.purge")}
+                  </Btn>
+                </div>
+              )}
             </div>
           )}
         </div>
