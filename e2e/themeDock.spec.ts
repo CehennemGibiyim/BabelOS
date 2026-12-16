@@ -11,7 +11,7 @@ test.describe("Tema ve dock önizleme", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
 
     await page.locator('.dock-button[data-app="settings"]').click();
-    await page.getByRole("button", { name: "görünüm" }).click();
+    await page.getByRole("button", { name: "görünüm", exact: true }).click();
     await page.getByRole("button", { name: "Aydınlık" }).click();
 
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");
