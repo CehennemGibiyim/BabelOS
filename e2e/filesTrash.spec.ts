@@ -38,18 +38,21 @@ test.describe("Dosyalar çöp ve gezinme", () => {
     await page.locator('.dock-button[data-app="files"]').click();
     const files = page.getByRole("dialog", { name: "Dosyalar" });
 
-    // Ana dizine git (kök) → geri → başlangıç yolu.
-    await files.getByRole("button", { name: "Ana dizine git" }).click();
+    // Başlangıç /home/babel — köke git (farklı yol) → geçmişe yazılır.
+    await files.getByRole("button", { name: "vfs://" }).click();
     const back = files.getByRole("button", { name: "Geri" });
-    await expect(back).toBeEnabled();
-    await back.click();
-    await expect(files.getByRole("button", { name: "Geri" })).toBeVisible();
-
-    // İleri tekrar köke götürür; geri artık başlangıçta devre dışı.
     const fwd = files.getByRole("button", { name: "İleri" });
+    await expect(back).toBeEnabled();
+    await expect(fwd).toBeDisabled();
+
+    // Geri → ana dize; İleri → köke.
+    await back.click();
     await expect(fwd).toBeEnabled();
     await fwd.click();
-    await expect(back).toBeEnabled();
+
+    // Tek adım geri: tekrar ana dize, ileri yine yok, geri devre dışı.
+    await back.click();
+    await expect(fwd).toBeEnabled();
     await back.click();
     await expect(back).toBeDisabled();
   });
