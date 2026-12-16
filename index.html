@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Ana uygulama CSP: iframe/sandbox ayrı dünyadır; burası web kabuğu.
+         Dürüst sınır: meta CSP header'sızdır → frame-ancestors uygulanmaz;
+         connect-src geniş tutuldu (Ollama/puter/Groq köprüleri). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://js.puter.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob: https: http: ws: wss:; frame-src https: http: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="description" content="Kuantum Ötesi ve Hiperküp canlı masaüstleri, çok dilli kabuk ve yapay zeka araçlarıyla açık kaynak BabelOS web demosu." />
     <meta name="theme-color" content="#080b13" />
     <meta property="og:title" content="BabelOS · Canlı masaüstü" />
