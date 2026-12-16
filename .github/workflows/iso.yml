@@ -145,10 +145,16 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: babelos-iso
+      - name: QEMU paketleri
+        run: |
+          sudo apt-get update 2>&1 | tee /tmp/apt-update.log || {
+            echo "::error title=apt update::$(tail -c 3000 /tmp/apt-update.log | tr '\n' '|')"; exit 100; }
+          sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3 2>&1 | tee /tmp/apt-install.log || {
+            echo "::error title=apt install::$(tail -c 3000 /tmp/apt-install.log | tr '\n' '|')"; exit 100; }
+          command -v qemu-system-x86_64 && command -v qemu-img && python3 --version
       - name: QEMU install smoke (UEFI + babel-install + EFI disk boot)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3
           ISO=$(ls ./*.iso | head -n1)
           echo "ISO: $ISO"
-          python3 .github/scripts/install-smoke.py "$ISO"
+          python3 .github/scripts/install-smoke.py "$ISO" 2>&1 | tee /tmp/smoke.log || {
+            echo "::error title=install-smoke::$(tail -c 20000 /tmp/smoke.log | tr '\n' '|')"; exit 1; }
