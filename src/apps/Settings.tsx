@@ -6,6 +6,8 @@ import { CURATED, isLearned, LOCALES, useT } from "../os/i18n";
 import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "../os/fs";
 import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
+import { checkUpdate, type UpdateInfo } from "../os/update";
+import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
@@ -23,12 +25,19 @@ import {
   useTrust,
 } from "../os/trust";
 
-type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "hakkinda";
+type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "update" | "hakkinda";
 
 export function Settings({ win }: { win: WindowState }) {
   const t = useT();
   const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
   const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
+  const [upd, setUpd] = useState<{ status: "idle" | "checking" | "latest" | "available" | "offline"; info?: UpdateInfo }>({ status: "idle" });
+
+  async function runUpdateCheck() {
+    setUpd({ status: "checking" });
+    const info = await checkUpdate(pkg.version);
+    setUpd(info ? { status: "available", info } : { status: "offline" });
+  }
   const [test, setTest] = useState<string>("");
   const [testing, setTesting] = useState(false);
   const [models, setModels] = useState<string[]>([]);
@@ -131,6 +140,7 @@ export function Settings({ win }: { win: WindowState }) {
             { value: "gorunum", label: t("set.tab.view") },
             { value: "kullanici", label: t("set.tab.user") },
             { value: "depo", label: t("set.tab.storage") },
+            { value: "update", label: t("set.tab.update") },
             { value: "hakkinda", label: t("set.tab.about") },
           ] as { value: Tab; label: string }[]}
         />
@@ -506,6 +516,45 @@ export function Settings({ win }: { win: WindowState }) {
               </div>
             </Panel>
           </>
+        )}
+
+        {tab === "update" && (
+          <Panel title={t("set.update.panel")}>
+            <div className="space-y-3" data-update-panel>
+              <div className="flex items-center gap-2 text-[12.5px]">
+                <span className="text-white/55">{t("set.update.current")}</span>
+                <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[11.5px]">v{pkg.version}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Btn variant="primary" disabled={upd.status === "checking"} onClick={() => void runUpdateCheck()}>
+                  {upd.status === "checking" ? t("set.update.checking") : t("set.update.check")}
+                </Btn>
+                {upd.status === "latest" && <span className="text-[12px] text-emerald-300">{t("set.update.latest")}</span>}
+              </div>
+              {upd.status === "offline" && (
+                <div role="status" className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[12px] text-white/60">
+                  {t("set.update.offline")}
+                </div>
+              )}
+              {upd.status === "available" && upd.info && (
+                <div role="status" className="rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-3 text-[12px]" data-update-available>
+                  <div className="font-semibold text-emerald-100">{t("set.update.available", { version: upd.info.version })}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-3">
+                    <a className="underline hover:text-white" href={upd.info.url} target="_blank" rel="noreferrer">
+                      {t("set.update.release")}
+                    </a>
+                    <button
+                      className="underline hover:text-white"
+                      onClick={() => { window.location.href = window.location.pathname + "?updated=" + Date.now(); }}
+                    >
+                      {t("set.update.reload")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <p className="text-[11px] leading-relaxed text-white/45">{t("set.update.note")}</p>
+            </div>
+          </Panel>
         )}
 
         {tab === "hakkinda" && (

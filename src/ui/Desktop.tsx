@@ -4,6 +4,8 @@ import { ArrowRight, FolderPlus, Maximize, Minimize, Pause, Play, SkipForward, W
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
 import { useOS } from "../os/store";
+import { checkUpdate } from "../os/update";
+import pkg from "../../package.json";
 import { AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher } from "./DesktopApps";
 import { MenuBar } from "./MenuBar";
@@ -122,8 +124,12 @@ function Notices() {
   );
 }
 
+/** Otomatik güncelleme kontrolü — oturumda bir kez, masaüstü açıldıktan sonra. */
+let updateNoticeDone = false;
+
 export function Desktop() {
   const t = useT();
+  const notify = useOS(s => s.notify);
   const windows = useOS(s => s.windows);
   const settings = useOS(s => s.settings);
   const diskConflict = useOS(s => s.diskConflict);
@@ -180,6 +186,18 @@ export function Desktop() {
       document.removeEventListener("fullscreenchange", exit);
     };
   }, [immersive]);
+
+  useEffect(() => {
+    if (updateNoticeDone) return;
+    updateNoticeDone = true;
+    const timer = window.setTimeout(() => {
+      void checkUpdate(pkg.version).then((info) => {
+        if (info) notify(t("set.update.notifyT"), t("set.update.notifyB", { version: info.version }), "🔔", "info");
+      });
+    }, 8000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
