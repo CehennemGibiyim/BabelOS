@@ -37,7 +37,7 @@
 
 - [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
 
-- [x] Ana uygulama CSP + erişilebilirlik matrisi: `index.html` meta CSP (`object-src/base-uri/form-action 'none'`, `unsafe-eval` yok, puter.js izinli — `tests/securityMeta.test.ts`) + `e2e/a11y.spec.ts` axe-core taraması (critical/serious sıfır hedefi, yalnız ana masaüstü + Ayarlar, chromium'da tek tur). Eşzamanlı yazma: `createDiskSession` çift-check + conflict zaten korumalı (`fs.test.ts`) — atomik CAS yokluğu ölçülmüş sınır olarak README'de (PR #62)
+- [x] Erişilebilirlik matrisi: `e2e/a11y.spec.ts` axe-core taraması (critical/serious sıfır hedefi, yalnız ana masaüstü + Ayarlar, chromium'da tek tur). Eşzamanlı yazma: `createDiskSession` çift-check + conflict zaten korumalı (`fs.test.ts`) — atomik CAS yokluğu ölçülmüş sınır olarak README'de. **Ana uygulama CSP ertelendi**: meta CSP srcdoc sandbox frame'lerine mirasından iki e2e testi kırıldı (connection/voice) — ayrı PR'da debug annotation ile teşhis edilip geri gelecek (PR #62)
 
 ## Katkı vermek
 En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).
