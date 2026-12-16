@@ -148,7 +148,15 @@ jobs:
       - name: apt update
         run: sudo apt-get update
       - name: apt install (qemu + ovmf)
-        run: sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3
+        run: |
+          set +e
+          out=$(sudo apt-get install -y --no-recommends qemu-system-x86 qemu-utils ovmf python3 2>&1)
+          rc=$?
+          echo "$out" | tail -n 30
+          if [ "$rc" -ne 0 ]; then
+            echo "::error title=apt install rc=$rc::$(echo "$out" | tail -c 3000 | tr '\n' '|')"
+            exit "$rc"
+          fi
       - name: araçları doğrula
         run: |
           command -v qemu-system-x86_64 || { echo "::error::qemu-system-x86_64 yok"; exit 1; }
