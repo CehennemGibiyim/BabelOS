@@ -320,6 +320,11 @@ export function Desktop() {
             if (window.confirm(t("disk.confirm"))) window.location.reload();
           }}>{t("disk.reload")}</button>
         </div>}
+        {settings.brightness < 1 && (
+          <div data-bright-overlay aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[9999] bg-black"
+            style={{ opacity: 1 - settings.brightness }} />
+        )}
         {settings.showClock && <Clock />}
         {settings.showIcons && <DesktopIcons />}
         <div className="desktop-windows">

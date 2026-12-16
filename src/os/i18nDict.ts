@@ -911,6 +911,16 @@ export const STRINGS: Pack = {
   "cp.compat.stores.body": "Harici mağazalar Mağaza'da canlı çerçeve + çevrimdışı katalog aynası olarak açılır; TWA köprüsü assetlinks.json üretir. Web karşılığı olan uygulamalar zaten çalışır.",
   "cp.compat.stores.limit": "Sınır: çerçeve politikası engellerse yeni sekme.",
   "cp.compat.road": "ISO entegrasyon sırası: 1) çekirdek bayrakları (binder, PSI, 32-bit, Vulkan) 2) wine + waydroid paketleri 3) mağaza .exe/.apk kurulum köprüleri 4) pano/bildirim paylaşımı. Ayrıntı: docs/WINE-COMPAT.md, docs/ANDROID-RUNTIME.md, docs/TWA-BRIDGE.md.",
+  "quick.title": "Hızlı Ayarlar",
+  "quick.bright": "Parlaklık",
+  "quick.textsize": "Metin boyutu",
+  "quick.effects": "Animasyonlar",
+  "quick.icons": "Masaüstü simgeleri",
+  "quick.clock": "Saat",
+  "quick.clock24": "24 saat",
+  "quick.online": "● Çevrimiçi",
+  "quick.offline": "● Çevrimdışı",
+  "quick.hint": "Daha fazlası: Denetim Masası",
 };
 
 export const en: Pack = {
@@ -1821,6 +1831,16 @@ export const en: Pack = {
   "cp.compat.stores.body": "External stores open in the Store app as a live frame + offline catalog mirror; the TWA bridge generates assetlinks.json. Web counterparts already run.",
   "cp.compat.stores.limit": "Limit: framing policy blocks it → new tab.",
   "cp.compat.road": "ISO integration order: 1) kernel flags (binder, PSI, 32-bit, Vulkan) 2) wine + waydroid packages 3) store .exe/.apk install bridges 4) clipboard/notification sharing. Details: docs/WINE-COMPAT.md, docs/ANDROID-RUNTIME.md, docs/TWA-BRIDGE.md.",
+  "quick.title": "Quick settings",
+  "quick.bright": "Brightness",
+  "quick.textsize": "Text size",
+  "quick.effects": "Animations",
+  "quick.icons": "Desktop icons",
+  "quick.clock": "Clock",
+  "quick.clock24": "24-hour",
+  "quick.online": "● Online",
+  "quick.offline": "● Offline",
+  "quick.hint": "More: Control Panel",
 };
 
 const de: Pack = {
