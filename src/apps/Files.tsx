@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
@@ -8,10 +8,14 @@ import { Btn } from "../ui/kit";
 
 export function Files({ win }: { win: WindowState }) {
   const t = useT();
-  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard } = useOS();
+  const { fs, writePath, makeDir, deletePath, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard, movePath, undoFs } = useOS();
   const [cwd, setCwd] = useState<string>((win.props?.path as string) ?? "/home/babel");
   const listHeading = useRef<HTMLDivElement>(null);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sels, setSels] = useState<string[]>([]);
+  const lastIdxRef = useRef<number | null>(null);
+  const [dropDir, setDropDir] = useState<string | null>(null);
+  /** Tek seçim türevi — alt panel ve tekil işlemler için. */
+  const sel = sels.length === 1 ? sels[0] : null;
   /** Sağ tık menüsü: node=null ise boş alan menüsü. */
   const [ctx, setCtx] = useState<null | { x: number; y: number; node: { name: string; type: string } | null }>(null);
   const [props, setProps] = useState<string | null>(null);
@@ -39,6 +43,25 @@ export function Files({ win }: { win: WindowState }) {
       return acc;
     }, []);
 
+  /** Windows Gezgini seçim modeli: tık = tek, Ctrl = aç/kapa, Shift = aralık. */
+  const selectAt = (e: React.MouseEvent, path: string, index: number) => {
+    if (e.ctrlKey || e.metaKey) {
+      setSels((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]));
+      lastIdxRef.current = index;
+    } else if (e.shiftKey && lastIdxRef.current !== null) {
+      const a = Math.min(lastIdxRef.current, index);
+      const b = Math.max(lastIdxRef.current, index);
+      setSels(items.slice(a, b + 1).map((n) => normalize(`${cwd}/${n.name}`)));
+    } else {
+      setSels([path]);
+      lastIdxRef.current = index;
+    }
+  };
+
+  /** Sağ tık hedefi: çoklu seçimin üzerindeyse tüm seçim, değilse o öğe. */
+  const ctxTargets = (path: string): string[] =>
+    sels.length > 1 && sels.includes(path) ? sels : [path];
+
   const icon = (n: { type: string; name: string }) => {
     if (n.type === "dir") return "▸";
     const e = n.name.split(".").pop() ?? "";
@@ -49,7 +72,7 @@ export function Files({ win }: { win: WindowState }) {
     const path = normalize(`${cwd}/${n.name}`);
     if (n.type === "dir") {
       setCwd(path);
-      setSel(null);
+      setSels([]);
       if (keyboard) requestAnimationFrame(() => listHeading.current?.focus());
       return;
     }
@@ -76,6 +99,44 @@ export function Files({ win }: { win: WindowState }) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   };
+
+  /* Klavye kısayolları — Windows Gezgini: Ctrl+C/X/V/Z, F2, Delete.
+     Yazı alanındayken (input/textarea) devre dışı. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "c" && sels.length) {
+        e.preventDefault();
+        setFsClipboard({ paths: sels, cut: false });
+        notify(t("files.copied", { n: sels.length }), "", "📋", "ok");
+      } else if (mod && key === "x" && sels.length) {
+        e.preventDefault();
+        setFsClipboard({ paths: sels, cut: true });
+        notify(t("files.cutted", { n: sels.length }), "", "✂️", "ok");
+      } else if (mod && key === "v") {
+        e.preventDefault();
+        if (fsClipboard) pasteInto(cwd);
+      } else if (mod && key === "z") {
+        e.preventDefault();
+        if (undoFs()) notify(t("files.undone"), "", "↩️", "ok");
+      } else if (e.key === "F2" && sel) {
+        e.preventDefault();
+        const nn = prompt(t("files.newName"), sel.split("/").pop() ?? "");
+        if (nn && renamePath(sel, nn)) setSels([normalize(`${parentOf(sel)}/${nn}`)]);
+      } else if (e.key === "Delete" && sels.length) {
+        e.preventDefault();
+        sels.forEach((p) => deletePath(p));
+        setSels([]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sels, sel, cwd, fsClipboard]);
+
 
   return (
     <div className="flex h-full">
@@ -173,31 +234,59 @@ export function Files({ win }: { win: WindowState }) {
             e.preventDefault();
             setCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 220), node: null });
           }}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("text/plain")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const srcPath = e.dataTransfer.getData("text/plain");
+            if (srcPath && parentOf(srcPath) !== normalize(cwd)) movePath(srcPath, cwd);
+          }}
         >
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
             {t("files.hint")}
           </div>
           {!items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
-          {items.map((n) => {
+          {items.map((n, idx) => {
             const path = normalize(`${cwd}/${n.name}`);
             return (
               <div
                 key={n.name}
-                onClick={() => setSel(path)}
+                data-file-row={n.name}
+                onClick={(e) => selectAt(e, path, idx)}
                 onDoubleClick={() => openNode(n)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setSel(path);
+                  if (!sels.includes(path)) setSels([path]);
                   setCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 320), node: { name: n.name, type: n.type } });
                 }}
-                className={`group flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] transition ${sel === path ? "bg-violet-500/20" : "hover:bg-white/[0.06]"}`}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/plain", path);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  if (n.type === "dir" && e.dataTransfer.types.includes("text/plain")) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setDropDir(path);
+                  }
+                }}
+                onDragLeave={() => setDropDir((d) => (d === path ? null : d))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropDir(null);
+                  const srcPath = e.dataTransfer.getData("text/plain");
+                  if (srcPath && n.type === "dir" && srcPath !== path) movePath(srcPath, path);
+                }}
+                className={`group flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] transition ${sels.includes(path) ? "bg-violet-500/20" : "hover:bg-white/[0.06]"} ${dropDir === path ? "ring-2 ring-violet-400/70" : ""}`}
               >
                 <button
                   type="button"
                   aria-label={`${n.type === "dir" ? t("files.kind.dir") : t("files.kind.file")}: ${n.name}`}
-                  aria-pressed={sel === path}
-                  onClick={() => setSel(path)}
+                  aria-pressed={sels.includes(path)}
+                  onClick={(e) => { e.stopPropagation(); selectAt(e, path, idx); }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") { event.preventDefault(); openNode(n, true); }
                   }}
@@ -216,7 +305,7 @@ export function Files({ win }: { win: WindowState }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       const nn = prompt(t("files.newName"), n.name);
-                      if (nn && renamePath(path, nn)) setSel(normalize(`${cwd}/${nn}`));
+                      if (nn && renamePath(path, nn)) setSels([normalize(`${cwd}/${nn}`)]);
                     }}
                     title={t("files.rename")} aria-label={t("files.renameAria", { name: n.name })}
                     className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-amber-500/40"
@@ -228,13 +317,30 @@ export function Files({ win }: { win: WindowState }) {
                       ⤓
                     </button>
                   )}
-                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSel(null); }} title={t("files.delete")} aria-label={t("files.deleteAria", { name: n.name })} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
+                  <button onClick={(e) => { e.stopPropagation(); deletePath(path); setSels([]); }} title={t("files.delete")} aria-label={t("files.deleteAria", { name: n.name })} className="rounded bg-white/10 px-1.5 text-[11px] hover:bg-red-500/50">
                     ✕
                   </button>
                 </div>
               </div>
             );
           })}
+          {sels.length > 1 && (
+            <div className="mt-1 flex items-center gap-3 rounded-xl border border-violet-400/25 bg-violet-500/15 px-3 py-2 text-[11.5px]" data-selection-bar>
+              <span className="text-violet-100">{t("files.selected", { n: sels.length })}</span>
+              <button className="rounded bg-white/10 px-2 py-1 hover:bg-white/20" onClick={() => { setFsClipboard({ paths: sels, cut: false }); notify(t("files.copied", { n: sels.length }), "", "📋", "ok"); }}>
+                {t("files.copy")}
+              </button>
+              <button className="rounded bg-white/10 px-2 py-1 hover:bg-white/20" onClick={() => { setFsClipboard({ paths: sels, cut: true }); notify(t("files.cutted", { n: sels.length }), "", "✂️", "ok"); }}>
+                {t("files.cut")}
+              </button>
+              <button className="rounded bg-red-500/25 px-2 py-1 hover:bg-red-500/40" onClick={() => { sels.forEach((p) => deletePath(p)); setSels([]); }}>
+                {t("files.delete")}
+              </button>
+              <button className="ml-auto rounded bg-white/10 px-2 py-1 hover:bg-white/20" onClick={() => setSels([])}>
+                {t("files.clearSel")}
+              </button>
+            </div>
+          )}
         </div>
 
         {selNode && selNode.type === "file" && (
@@ -266,11 +372,14 @@ export function Files({ win }: { win: WindowState }) {
       {ctx && (
         <div className="menu-dismiss" onClick={() => setCtx(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setCtx(null); }}>
           <div className="tray-popup context-popup" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()} role="menu" aria-label={t("files.ctx.aria")}>
-            {ctx.node ? (
+            {ctx.node ? (() => {
+              const target = normalize(`${cwd}/${ctx.node!.name}`);
+              const targets = ctxTargets(target);
+              return (
               <>
                 <button className="menu-option" role="menuitem" onClick={() => { const node = ctx.node!; setCtx(null); openNode(node as never); }}>{t("files.open")}</button>
-                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ path: normalize(`${cwd}/${ctx.node!.name}`), cut: false }); }}>{t("files.copy")}</button>
-                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ path: normalize(`${cwd}/${ctx.node!.name}`), cut: true }); }}>{t("files.cut")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ paths: targets, cut: false }); notify(t("files.copied", { n: targets.length }), "", "📋", "ok"); }}>{t("files.copy")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ paths: targets, cut: true }); notify(t("files.cutted", { n: targets.length }), "", "✂️", "ok"); }}>{t("files.cut")}</button>
                 {ctx.node.type === "dir" && fsClipboard && (
                   <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); pasteInto(p); }}>{t("files.paste")}</button>
                 )}
@@ -279,12 +388,13 @@ export function Files({ win }: { win: WindowState }) {
                   const node = ctx.node!;
                   setCtx(null);
                   const nn = prompt(t("files.newName"), node.name);
-                  if (nn && renamePath(normalize(`${cwd}/${node.name}`), nn)) setSel(normalize(`${cwd}/${nn}`));
+                  if (nn && renamePath(normalize(`${cwd}/${node.name}`), nn)) setSels([normalize(`${cwd}/${nn}`)]);
                 }}>{t("files.rename")}</button>
-                <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); deletePath(p); setSel(null); }}>{t("files.delete")}</button>
-                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setProps(normalize(`${cwd}/${ctx.node!.name}`)); }}>{t("files.props")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); targets.forEach((p) => deletePath(p)); setSels([]); }}>{t("files.delete")}</button>
+                <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setProps(target); }}>{t("files.props")}</button>
               </>
-            ) : (
+              );
+            })() : (
               <>
                 <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setCreating("dir"); setName(""); }}>{t("files.newDir")}</button>
                 <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setCreating("file"); setName(""); }}>{t("files.newFile")}</button>
