@@ -1,0 +1,93 @@
+import { test, expect } from "@playwright/test";
+
+/* Eksik tamamlama turu: ekran görüntüsü (mock onay), bildirim merkezi,
+   Denetim Masası Erişilebilirlik/Tarih-Saat, masaüstü Özellikler. */
+
+test.describe("Eksik tamamlama", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
+
+  test("ekran görüntüsü: Ctrl+Shift+S → diske kaydolur, bildirim merkezinde", async ({ page }) => {
+    // getDisplayMedia'yi sahte canvas akışıyla ele al (tarayıcı onayı yok).
+    await page.addInitScript(() => {
+      const md = navigator.mediaDevices as MediaDevices | undefined;
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          ...(md ?? {}),
+          getDisplayMedia: async () => {
+            const c = document.createElement("canvas");
+            c.width = 64;
+            c.height = 48;
+            const ctx = c.getContext("2d")!;
+            ctx.fillStyle = "#4f46e5";
+            ctx.fillRect(0, 0, 64, 48);
+            return c.captureStream(10);
+          },
+        },
+      });
+    });
+
+    await page.goto("./");
+    await page.keyboard.press("Control+Shift+S");
+    await expect(page.getByText("Ekran görüntüsü kaydedildi")).toBeVisible({ timeout: 10000 });
+
+    // Dosyalar → Ekran Görüntüleri → PNG kayıtlı, önizleme <img>.
+    await page.locator('.dock-button[data-app="files"]').click();
+    await expect(page.locator('[data-file-row="Ekran Görüntüleri"]')).toBeVisible();
+    await page.locator('[data-file-row="Ekran Görüntüleri"]').dblclick();
+    const shot = page.locator('[data-file-row^="ekran-"]');
+    await expect(shot.first()).toBeVisible();
+    await shot.first().click();
+    await expect(page.locator('img[alt^="ekran-"]')).toBeVisible();
+
+    // Bildirim merkezi: kayıt bildirimi geçmişte, temizlenebilir.
+    await page.locator("[data-notif-button]").click();
+    const center = page.locator("[data-notif-center]");
+    await expect(center).toBeVisible();
+    await expect(center.locator("[data-notif-item]").first()).toContainText("Ekran görüntüsü kaydedildi");
+    await center.getByRole("button", { name: "Tümünü temizle" }).click();
+    await expect(center.locator("[data-notif-item]")).toHaveCount(0);
+    await expect(center).toContainText("Bildirim yok");
+  });
+
+  test("Denetim Masası: Erişilebilirlik ölçeği ve 24 saat biçimi", async ({ page }) => {
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    const nav = page.locator(".cp-nav");
+
+    // Erişilebilirlik: %125 → document zoom değişir.
+    await nav.locator(".cp-nav-item", { hasText: "Erişilebilirlik" }).click();
+    const panel = page.locator("[data-a11y-panel]");
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "125%" }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe("1.25");
+    // Geri al — diğer testler etkilenmesin.
+    await panel.getByRole("button", { name: "100%" }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe("1");
+
+    // Tarih/Saat: 24h aç/kapa → önizleme AM/PM'e geçer.
+    await nav.locator(".cp-nav-item", { hasText: "Tarih ve Saat" }).click();
+    const dt = page.locator("[data-datetime-panel]");
+    await expect(dt).toBeVisible();
+    const preview = dt.locator("[data-clock-preview]");
+    const h24 = await preview.textContent();
+    await dt.locator('input[type="checkbox"]').click();
+    const h12 = await preview.textContent();
+    expect(h12).not.toBe(h24);
+    expect(h12).toMatch(/AM|PM/);
+  });
+
+  test("masaüstü kısayol sağ tık → Özellikler dialogu", async ({ page }) => {
+    await page.goto("./");
+    const shortcut = page.locator('.desktop-shortcut[data-app="terminal"]');
+    await expect(shortcut).toBeVisible();
+    await shortcut.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Özellikler" }).click();
+    const props = page.locator("[data-app-props]");
+    await expect(props).toBeVisible();
+    await expect(props).toContainText("terminal");
+    await expect(props).toContainText("Terminal");
+    await props.getByRole("button", { name: "Kapat" }).click();
+    await expect(props).toHaveCount(0);
+  });
+});

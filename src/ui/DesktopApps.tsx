@@ -24,7 +24,7 @@ export function DesktopIcons() {
   return (
     <nav className="desktop-icons">
       {apps.map(app => (
-        <button key={app.id} className="desktop-shortcut" title={app.name}
+        <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
           <AppIcon id={app.id} />
           <span className="shortcut-text">{app.name}</span>

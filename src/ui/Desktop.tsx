@@ -1,10 +1,11 @@
-import { LIVE_SCENES } from "../os/appmeta";
+import { LIVE_SCENES, appMeta } from "../os/appmeta";
 import { useEffect, useState } from "react";
 import { ArrowRight, FolderPlus, Maximize, Minimize, Pause, Play, SkipForward, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { checkUpdate } from "../os/update";
+import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
 import { AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher } from "./DesktopApps";
@@ -28,7 +29,7 @@ function Clock() {
 
   return (
     <time className="desktop-clock" dateTime={now.toISOString()}>
-      <span dir="ltr">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
+      <span dir="ltr">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: useOS.getState().settings.clock24 ? "h23" : "h12" })}</span>
       {now.toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long" })}
     </time>
   );
@@ -64,7 +65,7 @@ function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleVi
   );
 }
 
-function ContextMenu({ x, y, close }: { x: number; y: number; close: () => void }) {
+function ContextMenu({ x, y, close, targetApp, onProps }: { x: number; y: number; close: () => void; targetApp: { id: string; name: string } | null; onProps: (app: { id: string; name: string }) => void }) {
   const t = useT();
   const [folder, setFolder] = useState(false);
   const playing = useOS(s => s.settings.effects);
@@ -101,6 +102,11 @@ function ContextMenu({ x, y, close }: { x: number; y: number; close: () => void 
         <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}>
           <Picture />{t("m.wall")}
         </button>
+        {targetApp && (
+          <button className="menu-option" data-menu-props onClick={() => { onProps(targetApp); close(); }}>
+            {t("m.props")}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -139,6 +145,8 @@ export function Desktop() {
   const spotlight = useOS(s => s.spotlight);
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
+  const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
   const active = windows.filter(w => !w.minimized).sort((a, b) => b.z - a.z)[0];
 
   const toggleView = () => {
@@ -187,6 +195,25 @@ export function Desktop() {
     };
   }, [immersive]);
 
+  // Erişilebilirlik ölçeği (Büyük metin — Denetim Masası → Erişilebilirlik).
+  useEffect(() => {
+    document.documentElement.style.zoom = String(settings.uiScale || 1);
+  }, [settings.uiScale]);
+
+  // Ekran görüntüsü: PrintScreen ya da Ctrl+Shift+S (tarayıcı onayıyla).
+  useEffect(() => {
+    const onShot = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "PrintScreen" || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "s")) {
+        e.preventDefault();
+        void takeScreenshot();
+      }
+    };
+    window.addEventListener("keydown", onShot);
+    return () => window.removeEventListener("keydown", onShot);
+  }, []);
+
   useEffect(() => {
     if (updateNoticeDone) return;
     updateNoticeDone = true;
@@ -204,6 +231,8 @@ export function Desktop() {
       onContextMenu={e => {
         if (immersive || launcher || spotlight || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
         e.preventDefault();
+        const shortcut = (e.target as Element).closest(".desktop-shortcut") as HTMLElement | null;
+        setMenuTargetApp(shortcut ? { id: shortcut.dataset.app ?? "", name: shortcut.title } : null);
         setMenu({ x: Math.min(e.clientX, window.innerWidth - 278), y: Math.min(e.clientY, window.innerHeight - 354) });
       }}>
       <Wallpaper />
@@ -232,7 +261,30 @@ export function Desktop() {
           ))}
         </div>
         <Dock active={active?.id} />
-        {menu && <ContextMenu {...menu} close={() => setMenu(null)} />}
+        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} close={() => setMenu(null)} />}
+        {appProps && (() => {
+          const meta = appMeta(appProps.id);
+          return (
+            <div className="menu-dismiss" onClick={() => setAppProps(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setAppProps(null); }}>
+              <div className="tray-popup context-popup" style={{ left: "50%", top: "45%", transform: "translate(-50%, -50%)" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("m.props")} data-app-props>
+                <div className="flex items-center gap-3 px-3 pt-1 pb-2">
+                  <AppIcon id={appProps.id} className="h-9 w-9" />
+                  <div>
+                    <div className="text-[13px] font-semibold">{appProps.name}</div>
+                    <div className="text-[11px] text-white/50">{meta.category}</div>
+                  </div>
+                </div>
+                <dl className="space-y-1 px-3 pb-2 text-[11.5px]">
+                  <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsId")}</dt><dd className="font-mono text-white/85">{appProps.id}</dd></div>
+                  <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsDesc")}</dt><dd className="text-white/85">{meta.desc}</dd></div>
+                </dl>
+                <div className="flex justify-end px-3 pb-1">
+                  <button className="menu-option" onClick={() => setAppProps(null)}>{t("m.propsClose")}</button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
         <Notices />
         </div>
         {(launcher || spotlight) && <Launcher quick={spotlight} />}

@@ -67,10 +67,12 @@ function ConnectionStatus() {
   );
 }
 
-type Panel = "view" | "system" | "language" | "power";
+type Panel = "view" | "system" | "language" | "power" | "notif";
 
 export function MenuBar() {
   const t = useT();
+  const notifHistory = useOS(s => s.notifHistory);
+  const clearNotifHistory = useOS(s => s.clearNotifHistory);
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const openApp = useOS(s => s.openApp);
@@ -161,6 +163,42 @@ export function MenuBar() {
           {panel === "language" && <LanguageMenu close={close} />}
         </div>
         <span className="divider tray-mid-divider" />
+        <button
+          className="tray-button tray-notif"
+          title={t("notif.center")}
+          aria-label={t("notif.center")}
+          aria-expanded={panel === "notif"}
+          onClick={() => toggle("notif")}
+          data-notif-button
+        >
+          🔔
+          {notifHistory.length > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(notifHistory.length, 9)}</span>}
+        </button>
+        {panel === "notif" && (
+          <div className="tray-popup notif-popup" role="dialog" aria-label={t("notif.center")} data-notif-center>
+            <div className="flex items-center justify-between px-3 pt-1 pb-2">
+              <span className="text-[12.5px] font-semibold">{t("notif.center")}</span>
+              {notifHistory.length > 0 && (
+                <button className="text-[11px] text-white/55 hover:text-white" onClick={() => clearNotifHistory()}>
+                  {t("notif.clear")}
+                </button>
+              )}
+            </div>
+            <div className="max-h-72 overflow-y-auto px-2 pb-2">
+              {!notifHistory.length && <div className="px-2 py-6 text-center text-[12px] text-white/40">{t("notif.empty")}</div>}
+              {notifHistory.map((n) => (
+                <div key={n.id + n.at} className="mb-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-2" data-notif-item>
+                  <div className="flex items-center gap-2 text-[12px]">
+                    <span aria-hidden>{n.icon}</span>
+                    <span className="font-medium text-white/90">{n.title}</span>
+                    <span className="ml-auto text-[10px] text-white/35">{new Date(n.at).toLocaleTimeString(useOS.getState().settings.locale, { hour: "2-digit", minute: "2-digit" })}</span>
+                  </div>
+                  {n.body && <div className="mt-0.5 text-[11px] text-white/55">{n.body}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <ConnectionStatus />
         <button className="tray-button tray-settings" title={t("app.settings")} aria-label={t("app.settings")}
           onClick={() => launch("settings")}><Settings2 /></button>

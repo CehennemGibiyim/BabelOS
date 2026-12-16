@@ -28,6 +28,8 @@ interface OSState {
   windows: WindowState[];
   processes: ProcessInfo[];
   notifications: Notification[];
+  /** Bildirim merkezi geçmişi (kapak100 — aktif toast'lardan bağımsız). */
+  notifHistory: Notification[];
   log: LogEntry[];
   fs: FSNode;
   /** Sağ tık menüsünden kopyalanan/taşınan öğe (Kopyala/Yapıştır). */
@@ -57,6 +59,7 @@ interface OSState {
   kill: (pid: number) => void;
   notify: (title: string, body?: string, icon?: string, tone?: Notification["tone"]) => void;
   dismissNotice: (id: string) => void;
+  clearNotifHistory: () => void;
   addLog: (level: LogEntry["level"], msg: string) => void;
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
@@ -105,6 +108,8 @@ function loadSettings(): Settings {
     motionSpeed: 1,
     showIcons: true,
     showClock: true,
+    clock24: true,
+    uiScale: 1,
     locale: "tr",
     kbLayout: "tr",
     ai: {
@@ -157,6 +162,7 @@ export const useOS = create<OSState>((set, get) => ({
   windows: [],
   processes: pidOfSystem,
   notifications: [],
+  notifHistory: [],
   log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.9.2-lts çekirdeği yüklendi" }],
   fs: diskSession.initial.root,
   fsClipboard: null,
@@ -273,11 +279,12 @@ export const useOS = create<OSState>((set, get) => ({
 
   notify: (title, body = "", icon = "🜁", tone = "info") => {
     const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now() };
-    set((s) => ({ notifications: [n, ...s.notifications].slice(0, 5) }));
+    set((s) => ({ notifications: [n, ...s.notifications].slice(0, 5), notifHistory: [n, ...(s.notifHistory ?? [])].slice(0, 100) }));
     get().addLog(tone === "err" ? "err" : tone === "warn" ? "warn" : "ok", `${title}${body ? " — " + body : ""}`);
     setTimeout(() => get().dismissNotice(n.id), 5200);
   },
   dismissNotice: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
+  clearNotifHistory: () => set({ notifHistory: [] }),
 
   addLog: (level, msg) => set((s) => ({ log: [...s.log, { at: Date.now(), level, msg }].slice(-260) })),
 

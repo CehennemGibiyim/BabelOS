@@ -5,8 +5,9 @@ import { useCustom } from "../os/custom";
 import { APPS } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { uninstallPackage } from "../os/packages";
+import { takeScreenshot } from "../os/screenshot";
 import { installReadyApp, READY_APPS } from "../os/forge";
-import { Btn, Panel } from "../ui/kit";
+import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
 
@@ -17,7 +18,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "network";
+type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network";
 
 function hardware(): { renderer: string } {
   try {
@@ -107,6 +108,8 @@ export default function ControlPanel() {
           ["programs", t("cp.programs")],
           ["system", t("cp.system")],
           ["appearance", t("cp.appearance")],
+          ["a11y", t("cp.a11y")],
+          ["datetime", t("cp.datetime")],
           ["network", t("cp.network")],
         ] as const).map(([id, label]) => (
           <button
@@ -174,6 +177,10 @@ export default function ControlPanel() {
                 </div>
               ))}
             </dl>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Btn variant="primary" onClick={() => void takeScreenshot()}>{t("cp.shot")}</Btn>
+              <span className="text-[11px] text-white/50">{t("cp.shot.hint")}</span>
+            </div>
             <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-[11px] leading-relaxed text-amber-100/90">
               {t("cp.system.note")}
             </div>
@@ -200,6 +207,65 @@ export default function ControlPanel() {
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
                 <div className="mb-2 text-[12.5px] font-semibold">{t("cp.wallpaper")}</div>
                 <Appearance />
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "a11y" && (
+          <Panel title={t("cp.a11y")}>
+            <div className="space-y-3" data-a11y-panel>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                <div>
+                  <div className="text-[12.5px]">{t("cp.a11y.scale")}</div>
+                  <div className="text-[11px] text-white/50">{t("cp.a11y.scale.note")}</div>
+                </div>
+                <Segmented
+                  value={String(settings.uiScale || 1)}
+                  onChange={(v) => patchSettings({ uiScale: Number(v) })}
+                  options={[
+                    { value: "0.8", label: "80%" },
+                    { value: "1", label: "100%" },
+                    { value: "1.25", label: "125%" },
+                    { value: "1.5", label: "150%" },
+                  ]}
+                />
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                <div>
+                  <div className="text-[12.5px]">{t("cp.a11y.motion")}</div>
+                  <div className="text-[11px] text-white/50">{t("cp.a11y.motion.note")}</div>
+                </div>
+                <input type="checkbox" checked={!settings.effects} onChange={(e) => patchSettings({ effects: !e.target.checked })} />
+              </label>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.a11y.note")}
+              </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "datetime" && (
+          <Panel title={t("cp.datetime")}>
+            <div className="space-y-3" data-datetime-panel>
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+                <span className="text-[12.5px]">{t("cp.datetime.24h")}</span>
+                <input type="checkbox" checked={settings.clock24} onChange={(e) => patchSettings({ clock24: e.target.checked })} />
+              </label>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <div className="text-[11px] uppercase tracking-wide text-white/45">{t("cp.datetime.preview")}</div>
+                <div className="mt-1 text-[22px] font-semibold tabular-nums" data-clock-preview>
+                  {new Date().toLocaleTimeString(settings.locale, {
+                    hour: "2-digit", minute: "2-digit", second: "2-digit",
+                    hourCycle: settings.clock24 ? "h23" : "h12",
+                  })}
+                </div>
+                <div className="mt-0.5 text-[12px] text-white/60">
+                  {new Date().toLocaleDateString(settings.locale, { day: "numeric", month: "long", year: "numeric", weekday: "long" })}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                {t("cp.datetime.note")}
               </div>
             </div>
           </Panel>

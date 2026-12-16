@@ -45,19 +45,42 @@ export function ImageStudio({ win }: { win: WindowState }) {
   };
 
   const svg = localSvgForDisk(url, provider);
-  const saveToDisk = () => {
-    if (!svg) return;
+  const saveToDisk = async () => {
+    if (!svg && !url) return;
     const os = useOS.getState();
     const folder = "/home/babel/Gorseller";
     if (!os.makeDir(folder)) {
       notify(t("img.saveFail.t"), t("img.saveFail.b1"), "⚠", "err");
       return;
     }
+    // Yerel SVG doğrudan yazılır; bulut/data URL indirilir (CORS engeli
+    // varsa sağlayıcı sayfasından indirme önerilir — dürüst hata).
+    let content = svg ?? url;
+    let ext = svg ? "svg" : "png";
+    if (!svg && !url.startsWith("data:")) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        const blob = await res.blob();
+        content = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(new Error("read"));
+          r.readAsDataURL(blob);
+        });
+        ext = blob.type.includes("svg") ? "svg" : blob.type.includes("jpeg") ? "jpg" : "png";
+      } catch {
+        notify(t("img.saveFail.t"), t("img.cloudFail"), "⚠", "err");
+        return;
+      }
+    } else if (!svg && url.startsWith("data:image/")) {
+      ext = url.includes("svg") ? "svg" : url.includes("jpeg") || url.includes("jpg") ? "jpg" : "png";
+    }
     const stamp = Date.now();
-    let path = `${folder}/babel-art-${stamp}.svg`;
+    let path = `${folder}/babel-art-${stamp}.${ext}`;
     let suffix = 0;
-    while (getNode(useOS.getState().fs, path) && suffix < 1000) path = `${folder}/babel-art-${stamp}-${++suffix}.svg`;
-    if (getNode(useOS.getState().fs, path) || !os.writePath(path, svg)) {
+    while (getNode(useOS.getState().fs, path) && suffix < 1000) path = `${folder}/babel-art-${stamp}-${++suffix}.${ext}`;
+    if (getNode(useOS.getState().fs, path) || !os.writePath(path, content)) {
       notify(t("img.saveFail.t"), t("img.saveFail.b2"), "⚠", "err");
       return;
     }
@@ -99,7 +122,7 @@ export function ImageStudio({ win }: { win: WindowState }) {
             <Btn variant="primary" onClick={() => void generate()} disabled={busy}>
               {busy ? t("img.busy") : t("img.generate")}
             </Btn>
-            {svg && <Btn onClick={saveToDisk}>{t("img.save")}</Btn>}
+            {(svg || url) && <Btn onClick={() => void saveToDisk()}>{t("img.save")}</Btn>}
             {url && (
               <Btn
                 onClick={() => {

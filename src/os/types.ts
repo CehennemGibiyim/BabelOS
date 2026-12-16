@@ -59,6 +59,10 @@ export interface Settings {
   motionSpeed: number;
   showIcons: boolean;
   showClock: boolean;
+  /** Saat biçimi: true = 24 saat, false = 12 saat (AM/PM). */
+  clock24: boolean;
+  /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */
+  uiScale: number;
   locale: string;
   /** XKB klavye düzeni (ör. tr, us, de) — dil değişince otomatik güncellenir. */
   kbLayout: string;
