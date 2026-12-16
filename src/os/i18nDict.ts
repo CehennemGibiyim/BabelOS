@@ -868,6 +868,15 @@ export const STRINGS: Pack = {
   "store.src.webBadge": "Web'de çalışır",
   "store.src.run": "Çalıştır",
   "store.src.page": "Mağazada aç",
+  "store.twa.panel": "TWA Köprüsü — assetlinks.json üretici",
+  "store.twa.intro": "Trusted Web Activity, web uygulamalarını Play'e taşır. Aşağıdaki alanları doldurup doğrulanmış site ↔ uygulama bağlantısını üretin; dosyayı sitenizin /.well-known/ altına koyun.",
+  "store.twa.pkg": "Paket adı (package name)",
+  "store.twa.key": "İmza parmak izi (SHA-256)",
+  "store.twa.pkgBad": "Geçerli paket adı: com.ornek.uygulama",
+  "store.twa.keyBad": "20 çift hex, iki noktalı (AA:BB:...)",
+  "store.twa.download": "assetlinks.json indir",
+  "store.twa.note": "Play Console → App integrity → app signing key parmak izini kullanın.",
+  "store.twa.cmd": "Paketleme: bubblewrap init --manifest=<url> → bubblewrap build → .aab; veya PWABuilder ile web'den paket üretin.",
 };
 
 export const en: Pack = {
@@ -1735,6 +1744,15 @@ export const en: Pack = {
   "store.src.webBadge": "Runs on the web",
   "store.src.run": "Run",
   "store.src.page": "Open in store",
+  "store.twa.panel": "TWA Bridge — assetlinks.json generator",
+  "store.twa.intro": "Trusted Web Activity ships web apps to Play. Fill the fields to generate the verified site ↔ app link and serve the file under /.well-known/ on your origin.",
+  "store.twa.pkg": "Package name",
+  "store.twa.key": "Signing fingerprint (SHA-256)",
+  "store.twa.pkgBad": "Valid package: com.example.app",
+  "store.twa.keyBad": "20 hex pairs, colon-separated (AA:BB:...)",
+  "store.twa.download": "Download assetlinks.json",
+  "store.twa.note": "Use the app signing key fingerprint from Play Console → App integrity.",
+  "store.twa.cmd": "Packaging: bubblewrap init --manifest=<url> → bubblewrap build → .aab; or build online with PWABuilder.",
 };
 
 const de: Pack = {
