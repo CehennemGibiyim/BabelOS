@@ -1,7 +1,13 @@
 <!doctype html>
 <html lang="tr">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="UTF-8" />    <!-- Ana uygulama CSP. 'unsafe-eval' bilinçli: Kod Stüdyosu runner'ı
+         srcdoc belgesinde (0,eval) kullanır (sandbox.ts) — ana sayfa ve
+         srcdoc mirası için gerekli; uygulama iframe'leri kendi kısıtlayıcı
+         CSP'leriyle (withAppCSP: unsafe-eval YOK) korunur ve intersection
+         yine de eval'i kapatır. frame-ancestors meta'da etkisizdir. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.puter.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws: wss:; frame-src https: http: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Kuantum Ötesi ve Hiperküp canlı masaüstleri, çok dilli kabuk ve yapay zeka araçlarıyla açık kaynak BabelOS web demosu." />
     <meta name="theme-color" content="#080b13" />
