@@ -8,7 +8,7 @@ import { checkUpdate } from "../os/update";
 import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
 import { AppIcon } from "./AppIcon";
-import { DesktopIcons, Dock, Launcher } from "./DesktopApps";
+import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
 import { WindowFrame } from "./WindowFrame";
@@ -145,6 +145,7 @@ export function Desktop() {
   const damagedDiskRaw = useOS(s => s.damagedDiskRaw);
   const launcher = useOS(s => s.launcher);
   const spotlight = useOS(s => s.spotlight);
+  const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
@@ -296,7 +297,7 @@ export function Desktop() {
   return (
     <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
       onContextMenu={e => {
-        if (immersive || launcher || spotlight || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
+        if (immersive || launcher || spotlight || startMenu || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
         e.preventDefault();
         const shortcut = (e.target as Element).closest(".desktop-shortcut") as HTMLElement | null;
         setMenuTargetApp(shortcut ? { id: shortcut.dataset.app ?? "", name: shortcut.title } : null);
@@ -304,7 +305,7 @@ export function Desktop() {
       }}>
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
-        <div className="desktop-background" inert={launcher || spotlight}>
+        <div className="desktop-background" inert={launcher || spotlight || startMenu}>
         <MenuBar />
         {!diskConflict && diskStatus !== "ready" && <div className="disk-conflict" role="alert">
           <span><strong>{diskStatus === "damaged" ? t("disk.damaged.t") : t("disk.unavailable.t")}</strong> {diskStatus === "damaged" ? t("disk.damaged.b") : t("disk.unavailable.b")}</span>
@@ -360,8 +361,9 @@ export function Desktop() {
         <Notices />
         </div>
         {(launcher || spotlight) && <Launcher quick={spotlight} />}
+        {startMenu && <StartMenu />}
       </div>
-      <div className="desktop-background" inert={launcher || spotlight}><SceneControls immersive={immersive} toggleView={toggleView} /></div>
+      <div className="desktop-background" inert={launcher || spotlight || startMenu}><SceneControls immersive={immersive} toggleView={toggleView} /></div>
     </main>
   );
 }

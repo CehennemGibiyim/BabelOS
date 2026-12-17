@@ -49,6 +49,8 @@ interface OSState {
   topZ: number;
   spotlight: boolean;
   launcher: boolean;
+  /** Başlat menüsü (dock'taki logo düğmesi) — launcher/spotlight gibi anlık katman. */
+  startMenu: boolean;
   aiHistory: ChatMessage[];
 
   setPhase: (p: Phase) => void;
@@ -209,6 +211,7 @@ export const useOS = create<OSState>((set, get) => ({
   topZ: 10,
   spotlight: false,
   launcher: false,
+  startMenu: false,
   aiHistory: [],
 
   setPhase: (p) => set({ phase: p }),
