@@ -479,6 +479,22 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
   const [frameKey, setFrameKey] = useState(0);
   const [twaPkg, setTwaPkg] = useState("");
   const [twaKey, setTwaKey] = useState("");
+  const [proxy, setProxy] = useState<{ ok: boolean; title?: string; error?: string; status?: number } | null>(null);
+  const [proxyBusy, setProxyBusy] = useState(false);
+
+  /** Sunucu proxy'si (vite dev/preview + babeld): mağaza sayfasının başlığını çeker. */
+  const probeProxy = async () => {
+    setProxyBusy(true);
+    try {
+      const r = await fetch(`/babelapi/store-proxy?url=${encodeURIComponent(src.home)}`);
+      const data = (await r.json()) as { ok: boolean; title?: string; error?: string; status?: number };
+      setProxy(data);
+    } catch {
+      setProxy({ ok: false, error: "proxy uç noktası yok (yalnızca dev/preview/ISO)" });
+    } finally {
+      setProxyBusy(false);
+    }
+  };
   const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(twaPkg.trim());
   const keyOk = /^[0-9a-f]{2}(:[0-9a-f]{2}){19}$/i.test(twaKey.trim());
   const twaReady = pkgOk && keyOk;
@@ -500,6 +516,29 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
           <iframe key={frameKey} src={src.home} title={t(`store.src.${id}`)} className="store-frame"
             sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" />
         </div>
+      </Panel>
+      <Panel title={t("store.src.proxy")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn size="sm" onClick={() => void probeProxy()} disabled={proxyBusy} data-testid={`store-proxy-probe-${id}`}>
+            {proxyBusy ? "…" : t("store.src.proxyProbe")}
+          </Btn>
+          {proxy && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10.5px] ${proxy.ok ? "bg-emerald-500/15 text-emerald-200" : "bg-amber-500/15 text-amber-200"}`}
+              data-testid={`store-proxy-status-${id}`}
+              data-ok={proxy.ok}
+            >
+              {proxy.ok ? t("store.src.proxyLive") : t("store.src.proxyFallback")}
+            </span>
+          )}
+          {proxy?.ok && proxy.title && (
+            <span className="truncate text-[11px] text-white/60" data-testid={`store-proxy-title-${id}`}>“{proxy.title}”</span>
+          )}
+          {proxy && !proxy.ok && (
+            <span className="text-[11px] text-amber-200/80">{proxy.error}</span>
+          )}
+        </div>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-white/45">{t("store.src.proxyNote")}</p>
       </Panel>
       <Panel title={t("store.src.mirror")}>
         <p className="text-[11px] leading-relaxed text-white/45">{t("store.src.mirrorNote")}</p>
