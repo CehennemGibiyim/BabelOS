@@ -501,6 +501,20 @@ export default function ControlPanel() {
                   <span className="text-[12.5px] text-white/90" data-sec-value>{v}</span>
                 </div>
               ))}
+              {/* Güvenlik duvarı — ISO nftables; web'de dürüst sınır. */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="sec-firewall">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.sec.fw")}</span>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-200">{t("cp.sec.fw.iso")}</span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] text-white/55">nftables</span>
+                </div>
+                <ul className="mt-1.5 space-y-1 text-[11.5px] text-white/60">
+                  <li>{t("cp.sec.fw.policy")}</li>
+                  <li>{t("cp.sec.fw.ports")}</li>
+                  <li>{t("cp.sec.fw.permit")}</li>
+                </ul>
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-white/40">{t("cp.sec.fw.note")}</p>
+              </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.sec.note")}
               </div>

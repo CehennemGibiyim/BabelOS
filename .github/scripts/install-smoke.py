@@ -3,6 +3,7 @@
 
 Aşamalar:
   1) OVMF (UEFI) + ISO ile canlı boot → login:   (UEFI canlı önyükleme)
+  1b) Port smoke: nftables + smbd (445) + sshd (22) canlı ISO'da dinliyor
   2) BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda (minimal mod) → [8/8] tamam
   3) poweroff → ISO'suz aynı diski EFI ile boot → login: (kurulan sistem)
 
@@ -136,6 +137,17 @@ def main() -> None:
     vm.expect(rb"login:", LOGIN_TIMEOUT, "canlı login prompt (UEFI)")
     vm.send(b"root\n")
     vm.expect(rb"~ #", PROMPT_TIMEOUT, "root prompt")
+
+    # Aşama 1b: ağ servisi port smoke — nftables + smbd (445) + sshd (22)
+    # canlı ISO'da gerçekten dinliyor mu? (install-smoke yalnızca buildkit.ts
+    # değişince koşar — bu smoke port doğrulamasının kaynağı.)
+    vm.send(
+        b"systemctl start nftables smbd sshd; "
+        b"ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "
+        b"systemctl is-active -q nftables && echo PORTSMOKE-OK\n"
+    )
+    vm.expect(rb"PORTSMOKE-OK", 180, "port smoke (sshd 22 + smbd 445 + nftables)")
+
     vm.send(
         b"BABELOS_ALLOW_INSTALL=1 BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 "
         b"babel-install /dev/vda\n"
