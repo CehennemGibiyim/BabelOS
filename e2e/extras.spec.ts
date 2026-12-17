@@ -95,4 +95,21 @@ test.describe("Eksik tamamlama", () => {
     await props.getByRole("button", { name: "Kapat" }).click();
     await expect(props).toHaveCount(0);
   });
+
+  test("desktop right-click provides icon size, sort and visibility controls", async ({ page }) => {
+    await page.goto("./");
+    const shortcut = page.locator('.desktop-shortcut[data-app="terminal"]');
+    await shortcut.click({ button: "right" });
+    const menu = page.locator(".context-popup");
+    await menu.getByRole("button", { name: "Görünüm" }).click();
+    await menu.getByRole("button", { name: "Büyük simgeler" }).click();
+    await expect(page.locator(".desktop-icons")).toHaveAttribute("data-iconsize", "large");
+    await menu.getByRole("button", { name: "Sıralama ölçütü" }).click();
+    await menu.getByRole("button", { name: "Ada göre" }).click();
+    await expect(page.locator(".desktop-icons")).toHaveAttribute("data-sort", "name");
+    await menu.getByRole("button", { name: "Masaüstü öğelerini göster" }).click();
+    await expect(page.locator(".desktop-icons")).toHaveCount(0);
+    await menu.getByRole("button", { name: "Masaüstü öğelerini göster" }).click();
+    await expect(page.locator(".desktop-icons")).toBeVisible();
+  });
 });

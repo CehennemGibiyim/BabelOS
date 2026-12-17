@@ -1,6 +1,6 @@
 import { LIVE_SCENES, appMeta } from "../os/appmeta";
-import { useEffect, useState } from "react";
-import { ArrowRight, FolderPlus, Maximize, Minimize, Pause, Play, SkipForward, Wallpaper as Picture, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronRight, Eye, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -66,48 +66,83 @@ function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleVi
   );
 }
 
-function ContextMenu({ x, y, close, targetApp, onProps }: { x: number; y: number; close: () => void; targetApp: { id: string; name: string } | null; onProps: (app: { id: string; name: string }) => void }) {
+function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, refresh }: {
+  x: number; y: number; close: () => void;
+  targetApp: { id: string; name: string } | null;
+  onProps: (app: { id: string; name: string }) => void;
+  sortBy: "default" | "name"; setSortBy: (value: "default" | "name") => void; refresh: () => void;
+}) {
   const t = useT();
   const [folder, setFolder] = useState(false);
+  const [submenu, setSubmenu] = useState<"view" | "sort" | null>(null);
   const playing = useOS(s => s.settings.effects);
+  const showIcons = useOS(s => s.settings.showIcons);
+  const iconSize = useOS(s => s.settings.iconSize ?? "medium");
+  const setIconSize = (value: "small" | "medium" | "large") => useOS.getState().patchSettings({ iconSize: value });
   function launch(id: string, props?: Record<string, string>) {
     close();
     useOS.getState().openApp(id, props);
   }
+  const submenuToggle = (id: "view" | "sort", label: string, icon: ReactNode) => (
+    <button className="menu-option" aria-expanded={submenu === id} onClick={() => setSubmenu(submenu === id ? null : id)}>
+      {icon}{label}<small><ChevronRight size={15} /></small>
+    </button>
+  );
+  const sizeRow = (value: "small" | "medium" | "large", label: string, size: string) => (
+    <button className="menu-option context-suboption" key={value} aria-pressed={iconSize === value} onClick={() => setIconSize(value)}>
+      <span className="context-size-glyph" style={{ fontSize: size }}>▦</span>{label}{iconSize === value && <Check className="context-check" size={15} />}
+    </button>
+  );
 
   return (
     <div className="menu-dismiss" onClick={close} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); close(); }}>
-      <div className="tray-popup context-popup" style={{ left: x, top: y }} onClick={e => e.stopPropagation()}>
-        {([['assistant', 'm.ask'], ['terminal', 'm.term'], ['forge', 'm.forge'], ['image', 'm.img'], ['verify', 'm.verify']] as const).map(([id, label]) => (
-          <button className="menu-option" key={id} onClick={() => launch(id)}><AppIcon id={id} />{t(label)}</button>
-        ))}
+      <div className="tray-popup context-popup" style={{ left: x, top: y }} onClick={e => e.stopPropagation()} role="menu">
+        {submenuToggle("view", t("desk.view"), <LayoutGrid />)}
+        {submenu === "view" && <div className="context-submenu-inline" role="group" aria-label={t("desk.view")}>
+          {sizeRow("large", t("desk.large"), "17px")}
+          {sizeRow("medium", t("desk.medium"), "14px")}
+          {sizeRow("small", t("desk.small"), "11px")}
+          <button className="menu-option context-suboption" role="menuitemcheckbox" aria-checked={showIcons}
+            onClick={() => useOS.getState().patchSettings({ showIcons: !showIcons })}>
+            <Eye size={16} />{t("desk.showIcons")}{showIcons && <Check className="context-check" size={15} />}
+          </button>
+        </div>}
+        {submenuToggle("sort", t("desk.sort"), <ChevronRight />)}
+        {submenu === "sort" && <div className="context-submenu-inline" role="group" aria-label={t("desk.sort")}>
+          {(["default", "name"] as const).map(value => <button key={value} className="menu-option context-suboption"
+            aria-pressed={sortBy === value} onClick={() => setSortBy(value)}>
+            {value === "name" ? "A↕Z" : <LayoutGrid size={16} />}{t(value === "name" ? "desk.sortName" : "desk.sortDefault")}
+            {sortBy === value && <Check className="context-check" size={15} />}
+          </button>)}
+        </div>}
+        <button className="menu-option" onClick={refresh}><RefreshCw />{t("disk.reload")}</button>
         <hr />
+        <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}><Picture />{t("m.wall")}</button>
         {folder ? (
           <form className="popup-search" onSubmit={e => {
             e.preventDefault();
             const name = String(new FormData(e.currentTarget).get("name")).trim();
             const path = "/home/babel";
-            if (name && name !== "." && name !== ".." && !name.includes("/") && useOS.getState().makeDir(`${path}/${name}`)) {
-              launch("files", { path });
-            }
+            if (name && name !== "." && name !== ".." && !name.includes("/") && useOS.getState().makeDir(`${path}/${name}`)) launch("files", { path });
           }}>
             <input name="name" required autoFocus placeholder={t("m.folder")} pattern="[^/]+" />
             <button aria-label={t("m.folder")}><ArrowRight size={17} /></button>
           </form>
-        ) : (
-          <button className="menu-option" onClick={() => setFolder(true)}><FolderPlus />{t("m.folder")}</button>
-        )}
+        ) : <button className="menu-option" onClick={() => setFolder(true)}><FolderPlus />{t("m.folder")}</button>}
+        <button className="menu-option" onClick={() => launch("control", { tab: "ekran" })}><Monitor />{t("desk.display")}</button>
+        <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}><Picture />{t("desk.personalize")}</button>
+        <button className="menu-option" onClick={() => launch("extensions")}><Plug />{t("desk.extensions")}</button>
+        <hr />
+        {([['assistant', 'm.ask'], ['terminal', 'm.term'], ['forge', 'm.forge']] as const).map(([id, label]) => (
+          <button className="menu-option" key={id} onClick={() => launch(id)}><AppIcon id={id} />{t(label)}</button>
+        ))}
         <button className="menu-option" onClick={() => { toggleMotion(); close(); }}>
           {playing ? <Pause /> : <Play />}{t(playing ? "wall.pause" : "wall.play")}
         </button>
-        <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}>
-          <Picture />{t("m.wall")}
-        </button>
-        {targetApp && (
-          <button className="menu-option" data-menu-props onClick={() => { onProps(targetApp); close(); }}>
-            {t("m.props")}
-          </button>
-        )}
+        {targetApp && <>
+          <hr />
+          <button className="menu-option" data-menu-props onClick={() => { onProps(targetApp); close(); }}>{t("m.props")}</button>
+        </>}
       </div>
     </div>
   );
@@ -148,6 +183,8 @@ export function Desktop() {
   const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [desktopSort, setDesktopSort] = useState<"default" | "name">("default");
+  const [desktopRefresh, setDesktopRefresh] = useState(0);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
   const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
   const active = windows.filter(w => !w.minimized && (w.workspace ?? 1) === activeWorkspace).sort((a, b) => b.z - a.z)[0];
@@ -301,7 +338,7 @@ export function Desktop() {
         e.preventDefault();
         const shortcut = (e.target as Element).closest(".desktop-shortcut") as HTMLElement | null;
         setMenuTargetApp(shortcut ? { id: shortcut.dataset.app ?? "", name: shortcut.title } : null);
-        setMenu({ x: Math.min(e.clientX, window.innerWidth - 278), y: Math.min(e.clientY, window.innerHeight - 354) });
+        setMenu({ x: Math.max(8, Math.min(e.clientX, window.innerWidth - 278)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 530)) });
       }}>
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
@@ -327,14 +364,15 @@ export function Desktop() {
             style={{ opacity: 1 - settings.brightness }} />
         )}
         {settings.showClock && <Clock />}
-        {settings.showIcons && <DesktopIcons />}
+        {settings.showIcons && <DesktopIcons key={desktopRefresh} sortBy={desktopSort} />}
         <div className="desktop-windows">
           {windows.map(w => (
             <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
           ))}
         </div>
         <Dock active={active?.id} />
-        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} close={() => setMenu(null)} />}
+        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort} setSortBy={setDesktopSort}
+          refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);
           return (

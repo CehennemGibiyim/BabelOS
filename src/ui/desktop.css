@@ -27,6 +27,17 @@
 
 .app-icon { display: inline-grid; place-items: center; flex: none; aspect-ratio: 1; }
 .app-icon img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.app-icon-glyph {
+  display: grid; width: 100%; height: 100%; place-items: center;
+  border-radius: 25%; font-size: 58%; line-height: 1;
+  color: white; text-shadow: 0 2px 8px #0006;
+  background: linear-gradient(145deg, #58657a, #222b3a);
+  box-shadow: inset 0 1px 2px #ffffff77, 0 5px 15px #0005;
+}
+.icon-g2048 .app-icon-glyph { background: linear-gradient(145deg,#ffc857,#df6b22); }
+.icon-solitaire .app-icon-glyph { background: linear-gradient(145deg,#27ae60,#075f46); }
+.icon-arcade .app-icon-glyph { background: linear-gradient(145deg,#7c3aed,#312e81); }
+.icon-media .app-icon-glyph { background: linear-gradient(145deg,#f43f5e,#7e22ce); }
 .icon-weather {
   border-radius: 26%;
   background: linear-gradient(155deg, #74d5ff, #087bd1 49%, #18c9f9);
@@ -151,7 +162,12 @@
 .popup-search:focus-within { border-color: #8fc3ff91; }
 .popup-search input { min-width: 0; flex: 1; }
 .menu-dismiss, .launch-backdrop { position: absolute; z-index: 400; inset: 0; }
-.context-popup { width: 266px; inset-inline-start: unset; max-height: min(100dvh, 350px); }
+.context-popup { width: 266px; inset-inline-start: unset; max-height: min(calc(100dvh - 12px), 520px); }
+.context-submenu-inline { margin: 1px 4px 5px 27px; padding: 4px; border-inline-start: 1px solid #dce8ff30; background: #080b16a8; border-radius: 0 9px 9px 0; }
+.context-suboption { height: 33px; padding-inline: 8px; font-size: 12px; }
+.context-suboption[aria-pressed="true"], .context-suboption[aria-checked="true"] { background: #9fc4ff18; }
+.context-size-glyph { display: inline-grid; place-items: center; width: 18px; height: 18px; color: #dbe8ff; }
+.context-check { margin-inline-start: auto; color: #a8d4ff; }
 
 /* Desktop surface */
 .desktop-clock {
@@ -225,6 +241,22 @@
 }
 .desktop-shortcut:hover .app-icon { transform: translateY(-2px) scale(1.065); }
 .desktop-shortcut:active .app-icon { transform: scale(.94); }
+@keyframes icon-float { 50% { transform: translateY(-5px) rotate(-2deg); } }
+@keyframes icon-pulse { 50% { filter: brightness(1.25) drop-shadow(0 0 8px #a78bfa); transform: scale(1.07); } }
+@keyframes icon-tilt { 25% { transform: rotate(-5deg) translateY(-2px); } 75% { transform: rotate(5deg) translateY(-2px); } }
+@keyframes icon-bounce { 45% { transform: translateY(-6px) scale(1.05); } }
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-forge img { animation: icon-float 1.05s ease-in-out infinite; }
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-assistant img { animation: icon-pulse 1.4s ease-in-out infinite; }
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-terminal img,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-code img { animation: icon-tilt .7s ease-in-out infinite; }
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-store img,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-arcade .app-icon-glyph,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-g2048 .app-icon-glyph,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-solitaire .app-icon-glyph,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-media .app-icon-glyph { animation: icon-bounce .85s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .desktop-icons .desktop-shortcut:hover .app-icon img { animation: none !important; }
+}
 .shortcut-text {
   flex: none;
   font-size: clamp(12px, min(.9vw, 1.7vh), 14px);
