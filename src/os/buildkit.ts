@@ -372,6 +372,7 @@ babel-wine — isolated, per-app Wine prefixes
   babel-wine install <id> <setup.exe>
   babel-wine run <id> <drive_c-relative.exe>
   babel-wine remove <id>
+  babel-wine smoke <id>  (developer-only Wine GUI smoke test)
 USAGE
 }
 fail() { echo "babel-wine: $*" >&2; exit 2; }
@@ -422,10 +423,15 @@ if [[ "$command_name" == "remove" ]]; then
 fi
 
 [[ -d "$prefix" ]] || fail "prefix does not exist; run babel-wine create $id first"
-[[ $# -eq 3 ]] || fail "$command_name requires exactly one executable path"
+if [[ "$command_name" == "smoke" ]]; then
+  [[ $# -eq 2 ]] || fail "smoke takes only an app id"
+else
+  [[ $# -eq 3 ]] || fail "$command_name requires exactly one executable path"
+fi
 
 install_source=""
 case "$command_name" in
+  smoke) ;;
   install)
     install_source="$(realpath -e -- "$3")" || fail "installer file not found"
     [[ -f "$install_source" && "$install_source" =~ \\.[Ee][Xx][Ee]$ ]] || fail "only a regular .exe installer is accepted"
@@ -487,6 +493,9 @@ sandbox+=(
 if [[ "$command_name" == "install" ]]; then
   echo "Installing into isolated prefix '$id' (network disabled; installer directory read-only)."
   exec "\${sandbox[@]}" wine /input/setup.exe
+elif [[ "$command_name" == "smoke" ]]; then
+  echo "Starting Wine built-in Notepad inside the isolated prefix (developer smoke test)."
+  exec "\${sandbox[@]}" wine notepad
 else
   exec "\${sandbox[@]}" wine "/prefix/drive_c/$rel"
 fi

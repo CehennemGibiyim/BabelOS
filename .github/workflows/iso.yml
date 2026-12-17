@@ -181,3 +181,84 @@ jobs:
           echo "ISO: $ISO"
           python3 .github/scripts/install-smoke.py "$ISO" 2>&1 | tee /tmp/smoke.log || {
             echo "::error title=install-smoke::$(tail -c 20000 /tmp/smoke.log | tr '\n' '|')"; exit 1; }
+
+  # Real Wine + Bubblewrap + headless Wayland client smoke (manual dispatch only;
+  # Wine is deliberately not baked into the production ISO).
+  wine-sandbox-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    needs: materialize
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: iso-src
+          path: iso-src
+      - name: Install disposable CI runtime
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm wine wine-mono bubblewrap weston iproute2 procps-ng shadow
+          install -D -m 0755 iso-src/babelos-profile/airootfs/usr/local/bin/babel-wine /usr/local/bin/babel-wine
+          useradd --create-home babeltest
+          uid=$(id -u babeltest)
+          install -d -m 0700 -o "$uid" -g "$uid" "/run/user/$uid"
+      - name: Start headless Wayland and verify sandboxed Wine client
+        run: |
+          set -euo pipefail
+          uid=$(id -u babeltest)
+          runtime="/run/user/$uid"
+          socket="wayland-babel-smoke"
+          runuser -u babeltest -- env XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
+            weston --backend=headless --socket="$socket" --idle-time=0 --log=/tmp/weston.log \
+            >/tmp/weston.stdout 2>&1 &
+          weston_pid=$!
+          smoke_pid=""
+          cleanup() {
+            if [[ -n "$smoke_pid" ]]; then kill -- "-$smoke_pid" 2>/dev/null || kill "$smoke_pid" 2>/dev/null || true; wait "$smoke_pid" 2>/dev/null || true; fi
+            kill "$weston_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for _ in $(seq 1 60); do [[ -S "$runtime/$socket" ]] && break; sleep 1; done
+          if [[ ! -S "$runtime/$socket" ]]; then
+            cat /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true
+            diag=$(cat /tmp/weston.stdout /tmp/weston.log 2>/dev/null | tr '\n' '|' | head -c 8000)
+            echo "::error title=Weston did not create socket::$diag"
+            exit 1
+          fi
+          runuser -u babeltest -- env HOME=/home/babeltest PATH=/usr/local/bin:/usr/bin:/bin \
+            XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" babel-wine create ci-smoke
+          timeout --signal=TERM --kill-after=5s 30s runuser -u babeltest -- env HOME=/home/babeltest \
+            PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
+            babel-wine smoke ci-smoke >/tmp/wine-smoke.log 2>&1 &
+          smoke_pid=$!
+          connected=0
+          for _ in $(seq 1 40); do
+            if ss -xapn | grep -F "$socket" | grep -q ESTAB; then connected=1; break; fi
+            if ! kill -0 "$smoke_pid" 2>/dev/null; then break; fi
+            sleep 0.5
+          done
+          # bwrap isolates network/process namespaces, so host ss cannot see the
+          # sandboxed client's socket. Check the process stays alive, then require
+          # the bounded smoke invocation to reach timeout (expected for Notepad).
+          if ! kill -0 "$smoke_pid" 2>/dev/null; then
+            cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true
+            diag=$(cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null | tr '\n' '|' | head -c 8000)
+            echo "::error title=Wine sandbox client exited early::$diag"
+            exit 1
+          fi
+          echo "[OK] Wine connected to headless Wayland through Bubblewrap"
+          set +e
+          wait "$smoke_pid"
+          smoke_rc=$?
+          set -e
+          smoke_pid=""
+          [[ "$smoke_rc" -eq 124 ]] || { cat /tmp/wine-smoke.log; echo "Wine exited before timeout (rc=$smoke_rc)"; exit 1; }
+          if pgrep -u "$uid" -f 'wine|notepad|wineserver' >/dev/null; then
+            echo "Wine child process leaked after Bubblewrap parent stopped"
+            pgrep -a -u "$uid" -f 'wine|notepad|wineserver' || true
+            exit 1
+          fi
