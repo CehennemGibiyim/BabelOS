@@ -114,13 +114,13 @@ test.describe("Eksik tamamlama", () => {
     await menu.getByRole("button", { name: "Görünüm" }).click();
     await menu.getByRole("button", { name: "Büyük simgeler" }).click();
     await expect(page.locator(".desktop-icons")).toHaveAttribute("data-iconsize", "large");
+    await menu.getByRole("menuitemcheckbox", { name: "Masaüstü öğelerini göster" }).click();
+    await expect(page.locator(".desktop-icons")).toHaveCount(0);
+    await menu.getByRole("menuitemcheckbox", { name: "Masaüstü öğelerini göster" }).click();
+    await expect(page.locator(".desktop-icons")).toBeVisible();
+    await menu.getByRole("button", { name: "Görünüm" }).click();
     await menu.getByRole("button", { name: "Sıralama ölçütü" }).click();
     await menu.getByRole("button", { name: "Ada göre" }).click();
     await expect(page.locator(".desktop-icons")).toHaveAttribute("data-sort", "name");
-    await menu.getByRole("button", { name: "Görünüm" }).click();
-    await menu.getByRole("button", { name: "Masaüstü öğelerini göster" }).click();
-    await expect(page.locator(".desktop-icons")).toHaveCount(0);
-    await menu.getByRole("button", { name: "Masaüstü öğelerini göster" }).click();
-    await expect(page.locator(".desktop-icons")).toBeVisible();
   });
 });
