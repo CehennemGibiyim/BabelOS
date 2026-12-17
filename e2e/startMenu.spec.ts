@@ -10,7 +10,8 @@ test("Başlat menüsü: arama → uygulama açılır, güç menüsü görünür"
   await expect(menu).toBeVisible();
 
   // Sabit uygulamalar ızgarada görünür (pinned: assistant, files, terminal…).
-  await expect(menu.getByRole("button", { name: "Dosyalar" })).toBeVisible();
+  // Not: alt satırda da bir "Dosyalar" kısayolu var — ızgaraya kısıtla.
+  await expect(menu.locator(".start-grid").getByRole("button", { name: "Dosyalar" })).toBeVisible();
 
   // Arama → Enter ilk sonucu açar (Terminal).
   const search = menu.locator("input");
