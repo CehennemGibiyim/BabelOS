@@ -150,9 +150,12 @@ bootstrap_pkg_list=""
 fileformats=('efi' 'img' 'syslinux')
 
 # airootfs komut dosyaları — mkarchiso execute bitini korur (smoke bu yolla çalışır)
+# archiso 92+: degerler owner:group:mode (3 alan) — tek alan "755"
+# mkarchiso'nun permissions[1] unbound variable hatasiyla ISO derlemesini
+# olduruyor (run 49979220045 teşhisi).
 file_permissions=(
-  ["/usr/local/bin/babel-install"]="755"
-  ["/usr/local/bin/babel-hwreport"]="755"
+  ["/usr/local/bin/babel-install"]="root:root:755"
+  ["/usr/local/bin/babel-hwreport"]="root:root:755"
 )
 `;
 
