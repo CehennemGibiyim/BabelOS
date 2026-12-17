@@ -69,6 +69,7 @@ test("babel-wine blocks EXE installation and execution until security review", {
     const verifyArgs = readFileSync(log, "utf8");
     assert.match(verifyArgs, /--unshare-all/);
     assert.match(verifyArgs, /BABEL_WINE_VERIFY_PORT/);
+    assert.ok(verifyArgs.indexOf("--clearenv") < verifyArgs.indexOf("BABEL_WINE_VERIFY_PORT"), "verification variables must be set after --clearenv");
     assert.match(verifyArgs, /\.babel-wine-ci-sentinel/);
     assert.match(verifyArgs, /connect_ex/);
   } finally {

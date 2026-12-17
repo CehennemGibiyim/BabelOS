@@ -485,8 +485,6 @@ done
 if [[ "$command_name" == "install" ]]; then
   # Bind only the chosen file, never its parent (could be / or the whole home).
   sandbox+=(--dir /input --ro-bind "$install_source" /input/setup.exe)
-elif [[ "$command_name" == "verify" ]]; then
-  sandbox+=(--setenv BABEL_WINE_VERIFY_HOME "$HOME" --setenv BABEL_WINE_VERIFY_PORT "$BABEL_WINE_VERIFY_PORT")
 fi
 sandbox+=(
   --clearenv
@@ -502,6 +500,9 @@ sandbox+=(
   --setenv QT_QPA_PLATFORM wayland
   --chdir /prefix
 )
+if [[ "$command_name" == "verify" ]]; then
+  sandbox+=(--setenv BABEL_WINE_VERIFY_HOME "$HOME" --setenv BABEL_WINE_VERIFY_PORT "$BABEL_WINE_VERIFY_PORT")
+fi
 
 if [[ "$command_name" == "install" ]]; then
   echo "Installing into isolated prefix '$id' (network disabled; installer directory read-only)."

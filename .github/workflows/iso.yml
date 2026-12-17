@@ -249,7 +249,11 @@ jobs:
           probe_port=$(cat /tmp/babel-wine-probe.port)
           runuser -u babeltest -- env HOME=/home/babeltest \
             PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
-            BABEL_WINE_VERIFY_PORT="$probe_port" babel-wine verify ci-smoke
+            BABEL_WINE_VERIFY_PORT="$probe_port" babel-wine verify ci-smoke >/tmp/wine-verify.log 2>&1 || {
+              cat /tmp/wine-verify.log
+              echo "::error title=Wine filesystem/network boundary verification failed::$(tail -c 3000 /tmp/wine-verify.log | tr '\n' '|')"
+              exit 1
+            }
           timeout --signal=TERM --kill-after=5s 30s runuser -u babeltest -- env HOME=/home/babeltest \
             PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
             babel-wine smoke ci-smoke >/tmp/wine-smoke.log 2>&1 &
