@@ -54,6 +54,25 @@ function btApi(): boolean {
 export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
+  const [wineRuntime, setWineRuntime] = useState<{ state: "checking" | "ready" | "missing" | "unavailable"; packages?: string[] }>({ state: "checking" });
+  useEffect(() => {
+    if (tab !== "compat") return;
+    const controller = new AbortController();
+    const endpoint = window.location.protocol === "file:"
+      ? "http://127.0.0.1:1777/api/runtime/wine"
+      : "/babelapi/runtime/wine";
+    fetch(endpoint, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("runtime API unavailable");
+        return res.json() as Promise<{ available?: boolean; ready?: boolean; installed?: Record<string, boolean> }>;
+      })
+      .then((data) => {
+        const missing = Object.entries(data.installed ?? {}).filter(([, installed]) => !installed).map(([name]) => name);
+        setWineRuntime({ state: data.available && data.ready ? "ready" : "missing", packages: missing });
+      })
+      .catch(() => { if (!controller.signal.aborted) setWineRuntime({ state: "unavailable" }); });
+    return () => controller.abort();
+  }, [tab]);
   // Ekran paneli: pencere boyutu (çözünürlük seçiminin girdisi).
   const [screenView, setScreenView] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
@@ -792,6 +811,21 @@ export default function ControlPanel() {
                       target="_blank" rel="noreferrer noopener">{t("cp.compat.doc")}</a>
                   </div>
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">{row.body}</p>
+                  {row.doc === "WINE-COMPAT.md" && (
+                    <div className="mt-2 rounded-lg border border-white/10 bg-black/15 p-2 text-[11px]" data-wine-runtime-status>
+                      <b className="text-white/75">{t("cp.compat.runtime.status")}: </b>
+                      <span role="status" className={wineRuntime.state === "ready" ? "text-emerald-300" : "text-amber-200"}>
+                        {t(`cp.compat.runtime.${wineRuntime.state}`)}
+                      </span>
+                      {wineRuntime.state === "missing" && (
+                        <>
+                          <p className="mt-1 text-white/55">{t("cp.compat.runtime.missingPackages")}: {wineRuntime.packages?.join(", ")}</p>
+                          <code className="mt-1 block text-cyan-200/80">sudo babel-runtime-wine install</code>
+                        </>
+                      )}
+                      {wineRuntime.state === "unavailable" && <p className="mt-1 text-white/50">{t("cp.compat.runtime.isoOnly")}</p>}
+                    </div>
+                  )}
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
                     <span className="text-white/75"><b className="text-white/45">{t("cp.compat.plan")}:</b> {row.plan}</span>
                     <span className="text-amber-200/80">{row.limit}</span>

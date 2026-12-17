@@ -622,7 +622,7 @@ v1 özellikleri:
 
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error
+import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -1127,6 +1127,22 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             self._send(200, {"ok": True, "version": VERSION, "ollama": ok,
                              "providers": PROVIDER_ORDER, "root": ROOT, "log": LOG[-20:]})
+        elif path in ("/api/runtime/wine", "/babelapi/runtime/wine"):
+            # Salt-okunur yerel yetenek kontrolü. İstek hiçbir komut çalıştırmaz;
+            # subprocess argüman listesi kullanılır, shell yok.
+            packages = ("wine", "wine-mono", "winetricks")
+            installed = {}
+            for package in packages:
+                try:
+                    result = subprocess.run(["pacman", "-Q", package],
+                                            capture_output=True, text=True,
+                                            timeout=3, check=False)
+                    installed[package] = result.returncode == 0
+                except (FileNotFoundError, subprocess.TimeoutExpired):
+                    installed[package] = False
+            self._send(200, {"runtime": "wine", "available": shutil.which("pacman") is not None,
+                             "installed": installed,
+                             "ready": all(installed.values())})
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":

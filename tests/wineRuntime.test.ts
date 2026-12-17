@@ -15,3 +15,11 @@ test("Wine is an opt-in runtime module, not an ISO-baked dependency", () => {
   assert.match(script, /henüz BabelOS sandbox\/uygulama başlatıcısı yok/);
   assert.match(script, /case "\$command_name" in/);
 });
+
+test("babeld exposes only fixed, read-only Wine package status", () => {
+  const source = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
+  assert.match(source, /\/api\/runtime\/wine/);
+  assert.match(source, /subprocess\.run\(\["pacman", "-Q", package\]/);
+  assert.doesNotMatch(source, /subprocess\.run\(.*shell=True/s);
+  assert.match(source, /"ready": all\(installed\.values\(\)\)/);
+});

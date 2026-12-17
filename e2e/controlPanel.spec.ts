@@ -57,6 +57,21 @@ test.describe("Denetim Masası", () => {
     await expect(page.locator(".wall-option").first()).toBeVisible();
   });
 
+  test("Uyumluluk paneli Wine durumunu yerel runtime API'den gösterir", async ({ page }) => {
+    await page.route("**/babelapi/runtime/wine", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ runtime: "wine", available: true, ready: false, installed: { wine: false, "wine-mono": false, winetricks: false } }),
+    }));
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    await page.locator(".cp-nav-item", { hasText: "Uyumluluk" }).click();
+    const status = page.locator("[data-wine-runtime-status]");
+    await expect(status).toContainText("Wine modülü");
+    await expect(status).toContainText("kurulu değil");
+    await expect(status).toContainText("sudo babel-runtime-wine install");
+  });
+
   test("Güvenlik, Bluetooth ve Donanım/Ses kategorileri açılır", async ({ page }) => {
     await page.goto("./");
     await page.getByTitle("Denetim Masası").click();
