@@ -1278,18 +1278,19 @@ test("voice conversation mode turns heard speech into a command and speaks the r
   await win.getByRole("button", { name: /konuşma/ }).click();
 });
 
-test("universal runner routes a file by magic bytes: .exe → wine plan, .ipa → honest refusal, .bapp → signed install", async ({ page }) => {
+test("universal runner detects Windows files but blocks execution until sandbox review, and installs .bapp", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="store"]').click();
   const dialog = page.getByRole("dialog", { name: "Mağaza" });
   await expect(dialog.getByText("Evrensel çalıştırıcı")).toBeVisible();
 
-  // Windows PE: uzantı ve MZ baytları Wine planına yönlenir.
+  // Windows PE is identified, but execution stays blocked until sandbox review.
   let chooser = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
   await (await chooser).setFiles({ name: "oyun.exe", mimeType: "application/octet-stream", buffer: Buffer.concat([Buffer.from("MZ"), Buffer.alloc(128, 0x90)]) });
   await expect(dialog.getByText("Windows uygulaması (PE/EXE)")).toBeVisible();
-  await expect(dialog.getByText(/wine "oyun\.exe"/)).toBeVisible();
+  await expect(dialog.getByText(/EXE\/MSI çalıştırma.*sandbox güvenlik incelemesi/)).toBeVisible();
+  await expect(dialog.getByText(/wine "oyun\.exe"/)).toHaveCount(0);
 
   // iOS .ipa: yapısal olarak desteklenmez — dürüst ret gerekçesi görünür.
   chooser = page.waitForEvent("filechooser");
