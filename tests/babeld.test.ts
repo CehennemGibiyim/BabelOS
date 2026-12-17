@@ -265,6 +265,18 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(typeof wine.available, "boolean");
     assert.equal(typeof wine.ready, "boolean");
     assert.deepEqual(Object.keys(wine.installed).sort(), ["wine", "wine-mono", "winetricks"].sort());
+    // Package mutation endpoint refuses requests without the local ISO origin;
+    // this path must not invoke pkexec in the test process.
+    const rejectedInstall = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    });
+    assert.equal(rejectedInstall.status, 403);
+    const rejectedCommand = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
+      method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ command: "touch /tmp/unsafe" }),
+    });
+    assert.equal(rejectedCommand.status, 400);
+    const invalidTask = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/tasks/not-a-task`);
+    assert.equal(invalidTask.status, 400);
 
     // /health
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;

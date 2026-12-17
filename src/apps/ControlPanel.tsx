@@ -51,16 +51,23 @@ function btApi(): boolean {
   return !!(navigator as Navigator & { bluetooth?: { requestDevice(o: { acceptAllDevices: boolean }): Promise<{ name?: string; id: string }> } }).bluetooth;
 }
 
+type WineRuntime = { state: "checking" | "ready" | "missing" | "unavailable"; packages?: string[]; available?: boolean };
+type WineTask = { id: string; state: "authorizing" | "installing" | "succeeded" | "cancelled" | "failed"; log: string[] };
+function runtimeApiBase(): string {
+  return window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
+}
+
 export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
-  const [wineRuntime, setWineRuntime] = useState<{ state: "checking" | "ready" | "missing" | "unavailable"; packages?: string[] }>({ state: "checking" });
+  const [wineRuntime, setWineRuntime] = useState<WineRuntime>({ state: "checking" });
+  const [wineTask, setWineTask] = useState<WineTask | null>(null);
+  const [wineInstallError, setWineInstallError] = useState("");
+  const [wineRequesting, setWineRequesting] = useState(false);
   useEffect(() => {
     if (tab !== "compat") return;
     const controller = new AbortController();
-    const endpoint = window.location.protocol === "file:"
-      ? "http://127.0.0.1:1777/api/runtime/wine"
-      : "/babelapi/runtime/wine";
+    const endpoint = `${runtimeApiBase()}/runtime/wine`;
     fetch(endpoint, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("runtime API unavailable");
@@ -68,11 +75,31 @@ export default function ControlPanel() {
       })
       .then((data) => {
         const missing = Object.entries(data.installed ?? {}).filter(([, installed]) => !installed).map(([name]) => name);
-        setWineRuntime({ state: data.available && data.ready ? "ready" : "missing", packages: missing });
+        setWineRuntime({ state: data.ready ? "ready" : "missing", packages: missing, available: !!data.available });
       })
       .catch(() => { if (!controller.signal.aborted) setWineRuntime({ state: "unavailable" }); });
     return () => controller.abort();
-  }, [tab]);
+  }, [tab, wineTask?.state === "succeeded"]);
+  useEffect(() => {
+    if (!wineTask?.id || !["authorizing", "installing"].includes(wineTask.state)) return;
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetch(`${runtimeApiBase()}/runtime/wine/tasks/${wineTask.id}`);
+        if (!res.ok) throw new Error("task status unavailable");
+        const data = await res.json() as WineTask;
+        if (active) setWineTask(data);
+      } catch {
+        // Keep last known state; transient polling errors should not erase progress.
+      } finally { inFlight = false; }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 1200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [wineTask?.id, wineTask?.state]);
   // Ekran paneli: pencere boyutu (çözünürlük seçiminin girdisi).
   const [screenView, setScreenView] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   useEffect(() => {
@@ -209,6 +236,26 @@ export default function ControlPanel() {
       setNet({ ok: res.ok || res.type === "basic", checked: true });
     } catch {
       setNet({ ok: false, checked: true });
+    }
+  }
+
+  async function installWineRuntime() {
+    if (!window.confirm(t("cp.compat.runtime.confirm"))) return;
+    setWineInstallError("");
+    setWineRequesting(true);
+    try {
+      const res = await fetch(`${runtimeApiBase()}/runtime/wine/install`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const data = await res.json() as { id?: string; state?: WineTask["state"]; error?: string };
+      if (!res.ok || !data.id) throw new Error(data.error || `HTTP ${res.status}`);
+      setWineTask({ id: data.id, state: data.state ?? "authorizing", log: [t("cp.compat.runtime.waiting")] });
+    } catch (error) {
+      setWineInstallError(error instanceof Error ? error.message : t("cp.compat.runtime.startFailed"));
+    } finally {
+      setWineRequesting(false);
     }
   }
 
@@ -819,11 +866,24 @@ export default function ControlPanel() {
                       </span>
                       {wineRuntime.state === "missing" && (
                         <>
-                          <p className="mt-1 text-white/55">{t("cp.compat.runtime.missingPackages")}: {wineRuntime.packages?.join(", ")}</p>
-                          <code className="mt-1 block text-cyan-200/80">sudo babel-runtime-wine install</code>
+                          <p className="mt-1 text-white/55">{t("cp.compat.runtime.missingPackages")}: {wineRuntime.packages?.join(", ") || "—"}</p>
+                          {wineRuntime.available ? (
+                            <button type="button" onClick={() => void installWineRuntime()} disabled={wineRequesting || !!wineTask && ["authorizing", "installing"].includes(wineTask.state)}
+                              className="mt-2 rounded-lg border border-sky-400/25 bg-sky-500/15 px-3 py-1.5 text-[11px] text-sky-100 hover:bg-sky-500/25 disabled:opacity-50" data-wine-install>
+                              {wineRequesting ? t("cp.compat.runtime.starting") : t("cp.compat.runtime.installButton")}
+                            </button>
+                          ) : <p className="mt-1 text-amber-200/75">{t("cp.compat.runtime.installUnavailable")}</p>}
+                          <code className="mt-1 block text-white/40">CLI: sudo babel-runtime-wine install</code>
                         </>
                       )}
                       {wineRuntime.state === "unavailable" && <p className="mt-1 text-white/50">{t("cp.compat.runtime.isoOnly")}</p>}
+                      {wineInstallError && <p role="alert" className="mt-2 text-red-300">{t("cp.compat.runtime.startFailed")}: {wineInstallError}</p>}
+                      {wineTask && (
+                        <div className="mt-2 rounded border border-white/10 p-2" data-wine-install-task>
+                          <p className="font-medium text-white/75">{t(`cp.compat.runtime.${wineTask.state}`)}</p>
+                          <pre role="log" aria-live="polite" className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] text-white/55">{wineTask.log.slice(-8).join("\n")}</pre>
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">

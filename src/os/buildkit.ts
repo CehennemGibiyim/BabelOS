@@ -157,6 +157,7 @@ file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
+  ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
 `;
 
@@ -215,6 +216,8 @@ openssh
 samba
 smartmontools
 sudo
+polkit
+polkit-gnome
 
 # Grafik yığını — Wayland kabuk
 hyprland
@@ -334,6 +337,24 @@ Environment=OLLAMA_HOST=http://127.0.0.1:11434
 
 [Install]
 WantedBy=multi-user.target
+`;
+
+const WINE_PRIVILEGED_INSTALL = `#!/usr/bin/env bash
+# Root-owned, fixed Wine install operation invoked via pkexec. No arguments.
+set -euo pipefail
+if [[ "$#" -ne 0 ]]; then
+  echo "This helper accepts no arguments." >&2
+  exit 64
+fi
+if [[ "$EUID" -ne 0 ]]; then
+  echo "Must be started through pkexec." >&2
+  exit 77
+fi
+if [[ "$(uname -m)" != "x86_64" ]]; then
+  echo "Wine module currently supports x86_64 only." >&2
+  exit 78
+fi
+exec /usr/bin/pacman -Syu --needed --noconfirm wine wine-mono winetricks
 `;
 
 const WINE_RUNTIME = `#!/usr/bin/env bash
@@ -622,7 +643,7 @@ v1 özellikleri:
 
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil
+import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -632,6 +653,9 @@ OPENAI_KEY = ""
 MODEL = {"ollama": "llama3.2", "openai": "llama-3.3-70b-versatile"}
 ROOT = os.path.realpath(os.path.expanduser(os.environ.get("HOME", "/")))
 LOG = []
+WINE_TASKS = {}
+WINE_TASK_LOCK = threading.Lock()
+WINE_LAST_START = 0.0
 VERSION = "1.0.0"
 MAX_FILE_BYTES = 32000
 MAX_FILES = 8
@@ -1087,6 +1111,75 @@ def ws_serve(handler):
             ws_send(handler, 1, json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False).encode())
 
 
+def start_wine_install():
+    """Run only the fixed, root-owned installer through pkexec."""
+    global WINE_LAST_START
+    with WINE_TASK_LOCK:
+        now = time.time()
+        if now - WINE_LAST_START < 15:
+            return None, "rate_limited"
+        if any(t["state"] in ("authorizing", "installing") for t in WINE_TASKS.values()):
+            return None, "already_running"
+        task_id = uuid.uuid4().hex
+        WINE_LAST_START = now
+        WINE_TASKS[task_id] = {"id": task_id, "state": "authorizing", "log": ["Yetki onayı bekleniyor…"], "exitCode": None}
+        # Keep only a small in-memory history.
+        for old_id in list(WINE_TASKS)[:-20]:
+            WINE_TASKS.pop(old_id, None)
+
+    def work():
+        try:
+            proc = subprocess.Popen(
+                ["/usr/bin/pkexec", "/usr/local/libexec/babelos-wine-install"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, bufsize=1,
+                env={"PATH": "/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8")})
+            pacman_started = threading.Event()
+            def collect_output():
+                if not proc.stdout:
+                    return
+                for line in proc.stdout:
+                    text = line.rstrip()[:500]
+                    if not text:
+                        continue
+                    with WINE_TASK_LOCK:
+                        if task_id in WINE_TASKS:
+                            if text.startswith(":: "):
+                                pacman_started.set()
+                                WINE_TASKS[task_id]["state"] = "installing"
+                            entries = WINE_TASKS[task_id]["log"]
+                            entries.append(text)
+                            WINE_TASKS[task_id]["log"] = entries[-40:]
+            reader = threading.Thread(target=collect_output, daemon=True)
+            reader.start()
+            auth_deadline = time.time() + 180
+            while proc.poll() is None and not pacman_started.wait(0.5):
+                if time.time() >= auth_deadline:
+                    proc.terminate()
+                    break
+            try:
+                code = proc.wait(timeout=5) if proc.poll() is None else proc.returncode
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                code = proc.wait()
+            reader.join(timeout=2)
+            if code is None:
+                code = 124
+            with WINE_TASK_LOCK:
+                if task_id in WINE_TASKS:
+                    WINE_TASKS[task_id]["exitCode"] = code
+                    WINE_TASKS[task_id]["state"] = "succeeded" if code == 0 else ("cancelled" if code == 126 else "failed")
+                    WINE_TASKS[task_id]["log"].append("Kurulum tamamlandı." if code == 0 else "Yetki reddedildi veya kurulum başarısız oldu.")
+        except Exception as exc:
+            with WINE_TASK_LOCK:
+                if task_id in WINE_TASKS:
+                    WINE_TASKS[task_id]["state"] = "failed"
+                    WINE_TASKS[task_id]["log"].append("Yetkili kurulum başlatılamadı: " + str(exc)[:300])
+
+    threading.Thread(target=work, daemon=True).start()
+    return task_id, None
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -1127,6 +1220,17 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             self._send(200, {"ok": True, "version": VERSION, "ollama": ok,
                              "providers": PROVIDER_ORDER, "root": ROOT, "log": LOG[-20:]})
+        elif path.startswith("/api/runtime/wine/tasks/") or path.startswith("/babelapi/runtime/wine/tasks/"):
+            task_id = path.rsplit("/", 1)[-1]
+            if not re.fullmatch(r"[0-9a-f]{32}", task_id):
+                self._send(400, {"error": "geçersiz görev kimliği"})
+                return
+            with WINE_TASK_LOCK:
+                task = WINE_TASKS.get(task_id)
+                result = dict(task) if task else None
+                if result:
+                    result["log"] = list(result["log"])
+            self._send(200 if result else 404, result or {"error": "görev bulunamadı"})
         elif path in ("/api/runtime/wine", "/babelapi/runtime/wine"):
             # Salt-okunur yerel yetenek kontrolü. İstek hiçbir komut çalıştırmaz;
             # subprocess argüman listesi kullanılır, shell yok.
@@ -1140,7 +1244,9 @@ class Handler(BaseHTTPRequestHandler):
                     installed[package] = result.returncode == 0
                 except (FileNotFoundError, subprocess.TimeoutExpired):
                     installed[package] = False
-            self._send(200, {"runtime": "wine", "available": shutil.which("pacman") is not None,
+            installer = (shutil.which("pkexec") is not None and
+                         os.access("/usr/local/libexec/babelos-wine-install", os.X_OK))
+            self._send(200, {"runtime": "wine", "available": shutil.which("pacman") is not None and installer,
                              "installed": installed,
                              "ready": all(installed.values())})
         elif path == "/v1/models":
@@ -1211,6 +1317,43 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "bilinmeyen yol"})
 
     def do_POST(self):
+        path = self.path.split("?")[0]
+        if path in ("/api/runtime/wine/install", "/babelapi/runtime/wine/install"):
+            # Installation is a fixed pkexec helper, never a caller-supplied command.
+            # Require the local file-origin app; pkexec provides native admin auth.
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n < 0 or n > 1024:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                raw = self.rfile.read(n)
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz istek boyutu"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if (self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json"):
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode() or "{}")
+            except Exception:
+                self._send(400, {"error": "geçersiz JSON"})
+                return
+            if payload != {}:
+                self._send(400, {"error": "parametre kabul edilmez"})
+                return
+            task_id, error = start_wine_install()
+            if error:
+                code = 429 if error == "rate_limited" else 409
+                self._send(code, {"error": error})
+                return
+            self._send(202, {"id": task_id, "state": "authorizing"})
+            return
+
         n = int(self.headers.get("Content-Length", 0))
         try:
             payload = json.loads(self.rfile.read(n).decode() or "{}")
@@ -1271,6 +1414,7 @@ input:touchdevice {
 
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
+exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
 exec-once = sudo systemctl start nftables smbd sshd
 exec-once = waybar
 # Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
@@ -1471,6 +1615,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
+    { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
     { path: ".github/workflows/pages.yml", content: PAGES_YML },
