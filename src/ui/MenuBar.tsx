@@ -7,6 +7,7 @@ import { CURATED, isLearned, learnLocale, LOCALES, needsTopUp, useT } from "../o
 import { useOS } from "../os/store";
 import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
+import { BatteryIndicator } from "./BatteryIndicator";
 
 function LanguageMenu({ close }: { close: () => void }) {
   const locale = useOS(s => s.settings.locale);
@@ -99,11 +100,16 @@ export function MenuBar() {
     };
   }, [panel]);
 
-  const power = (action: "lock" | "restart" | "shutdown") => {
+  const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
     const os = useOS.getState();
     if (action === "lock") {
       os.setPhase("login");
+      return;
+    }
+    if (action === "sleep") {
+      // Uyku: pencere state'i korunur, sadece ekran kararır.
+      os.setPhase("sleep");
       return;
     }
     useOS.setState({ windows: [], notifications: [], processes: os.processes.filter(p => p.pid < 100) });
@@ -251,6 +257,7 @@ export function MenuBar() {
             </div>
           </div>
         )}
+        <BatteryIndicator />
         <ConnectionStatus />
         <button className="tray-button tray-settings" title={t("app.settings")} aria-label={t("app.settings")}
           onClick={() => launch("settings")}><Settings2 /></button>
@@ -261,6 +268,7 @@ export function MenuBar() {
           {panel === "power" && (
             <div className="tray-popup power-popup">
               <button className="menu-option" onClick={() => power("lock")}><LockKeyhole />{t("p.lock")}</button>
+              <button className="menu-option" onClick={() => power("sleep")} data-testid="power-sleep"><Monitor />{t("p.sleep")}</button>
               <button className="menu-option" onClick={() => power("restart")}><RotateCw />{t("p.restart")}</button>
               <hr />
               <button className="menu-option danger" onClick={() => power("shutdown")}><Power />{t("p.shutdown")}</button>

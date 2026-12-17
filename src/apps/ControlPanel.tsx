@@ -20,7 +20,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "sec" | "compat";
+type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "sec" | "compat";
 
 function hardware(): { renderer: string } {
   try {
@@ -53,6 +53,53 @@ function btApi(): boolean {
 export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
+  const [battery, setBattery] = useState<{ level: number; charging: boolean; dischargingTime: number } | null>(null);
+  const [wakeLock, setWakeLock] = useState<WakeLockSentinel | null>(null);
+  const [wakeLockBusy, setWakeLockBusy] = useState(false);
+  const wakeLockSupported = typeof navigator !== "undefined" && "wakeLock" in navigator;
+
+  useEffect(() => {
+    const nav = navigator as Navigator & { getBattery?(): Promise<{ level: number; charging: boolean; dischargingTime: number; addEventListener(t: string, cb: () => void): void }> };
+    if (!nav.getBattery) return;
+    let alive = true;
+    nav.getBattery().then((b) => {
+      if (!alive) return;
+      const sync = () => setBattery({ level: b.level, charging: b.charging, dischargingTime: b.dischargingTime });
+      sync();
+      b.addEventListener("levelchange", sync);
+      b.addEventListener("chargingchange", sync);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
+  const toggleWakeLock = async () => {
+    setWakeLockBusy(true);
+    try {
+      if (wakeLock) {
+        await wakeLock.release();
+        setWakeLock(null);
+      } else {
+        const sent = await navigator.wakeLock.request("screen");
+        sent.addEventListener("release", () => setWakeLock(null));
+        setWakeLock(sent);
+      }
+    } catch {
+      useOS.getState().notify(t("cp.power.lockDenied"), "", "⚠", "warn");
+    } finally {
+      setWakeLockBusy(false);
+    }
+  };
+
+  const powerAction = (action: "sleep" | "restart" | "shutdown") => {
+    const os = useOS.getState();
+    if (action === "sleep") {
+      os.setPhase("sleep");
+      return;
+    }
+    useOS.setState({ windows: [], notifications: [], processes: os.processes.filter((p) => p.pid < 100) });
+    os.setPower(action);
+    os.setPhase("off");
+  };
   const settings = useOS((s) => s.settings);
   const patchSettings = useOS((s) => s.patchSettings);
   const customApps = useCustom((s) => s.apps);
@@ -144,6 +191,7 @@ export default function ControlPanel() {
           ["network", t("cp.network")],
           ["bt", t("cp.bt")],
           ["hws", t("cp.hws")],
+          ["power", t("cp.power")],
           ["sec", t("cp.sec")],
           ["compat", t("cp.compat")],
         ] as const).map(([id, label]) => (
@@ -424,6 +472,88 @@ export default function ControlPanel() {
           </Panel>
         )}
 
+        {tab === "power" && (
+          <Panel title={t("cp.power")}>
+            <div className="space-y-3" data-power-panel>
+              {/* Pil durumu — Battery API varsa canlı, yoksa dürüst sınır. */}
+              {battery ? (
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="cp-battery">
+                  <div className="flex items-center gap-2 text-[12.5px] font-semibold text-white/90">
+                    <span>{t("cp.power.battery")}</span>
+                    <span className="ms-auto tabular-nums text-lg" data-testid="cp-battery-level">
+                      %{Math.round(battery.level * 100)}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${battery.charging ? "bg-emerald-500/15 text-emerald-200" : "bg-white/10 text-white/70"}`}>
+                      {battery.charging ? t("cp.power.charging") : t("cp.power.onBattery")}
+                    </span>
+                  </div>
+                  {!battery.charging && Number.isFinite(battery.dischargingTime) && battery.dischargingTime > 0 && (
+                    <div className="mt-1 text-[11.5px] text-white/55">
+                      {t("cp.power.eta")}: {Math.round(battery.dischargingTime / 60)} {t("cp.power.min")}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="cp-battery-unavailable">
+                  <div className="flex items-center gap-2 text-[12.5px] font-semibold text-white/90">
+                    <span>{t("cp.power.battery")}</span>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] text-white/60">{t("cp.power.webOnly")}</span>
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">{t("cp.power.batteryBody")}</p>
+                </div>
+              )}
+
+              {/* Ekran kilidi (wakeLock) — sunum/modu için tarayıcı destekliyse. */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.power.wakelock")}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${wakeLock ? "bg-emerald-500/15 text-emerald-200" : "bg-white/10 text-white/60"}`}>
+                    {wakeLock ? t("cp.power.lockOn") : t("cp.power.lockOff")}
+                  </span>
+                  <button
+                    onClick={toggleWakeLock}
+                    disabled={wakeLockBusy || !wakeLockSupported}
+                    className="ms-auto rounded-lg border border-white/10 bg-white/[0.07] px-3 py-1 text-[11.5px] text-white/85 hover:bg-white/[0.12] disabled:opacity-40"
+                    data-testid="cp-wakelock-toggle"
+                  >
+                    {wakeLock ? t("cp.power.lockRelease") : t("cp.power.lockRequest")}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-white/55">
+                  {wakeLockSupported ? t("cp.power.wakelockBody") : t("cp.power.wakelockUnsupported")}
+                </p>
+              </div>
+
+              {/* Güç eylemleri */}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => powerAction("sleep")}
+                  className="rounded-lg border border-white/10 bg-white/[0.07] px-3 py-1.5 text-[11.5px] text-white/85 hover:bg-white/[0.12]"
+                  data-testid="cp-sleep"
+                >
+                  {t("p.sleep")}
+                </button>
+                <button
+                  onClick={() => powerAction("restart")}
+                  className="rounded-lg border border-white/10 bg-white/[0.07] px-3 py-1.5 text-[11.5px] text-white/85 hover:bg-white/[0.12]"
+                >
+                  {t("p.restart")}
+                </button>
+                <button
+                  onClick={() => powerAction("shutdown")}
+                  className="rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-1.5 text-[11.5px] text-red-200 hover:bg-red-500/20"
+                >
+                  {t("p.shutdown")}
+                </button>
+              </div>
+
+              {/* ISO planı — dürüst kart */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
+                <b className="text-white/75">{t("cp.power.isoTitle")}</b> — {t("cp.power.isoBody")}
+              </div>
+            </div>
+          </Panel>
+        )}
         {tab === "compat" && (
           <Panel title={t("cp.compat")}>
             <div className="space-y-3" data-compat-panel>

@@ -3,6 +3,7 @@ import { useOS } from "./os/store";
 import { DISK_KEY } from "./os/fs";
 import { Desktop } from "./ui/Desktop";
 import { BIOS, Boot, LanguageSelect, Login, Off } from "./ui/Boot";
+import { SleepScreen } from "./ui/SleepScreen";
 
 export default function App() {
   const phase = useOS((s) => s.phase);
@@ -52,6 +53,7 @@ export default function App() {
       {phase === "boot" && <Boot />}
       {phase === "login" && <Login />}
       {phase === "desktop" && <Desktop />}
+      {phase === "sleep" && <SleepScreen />}
       {phase === "off" && <Off />}
     </div>
   );
