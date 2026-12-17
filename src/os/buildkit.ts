@@ -157,6 +157,7 @@ file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
+  ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
@@ -339,6 +340,73 @@ Environment=OLLAMA_HOST=http://127.0.0.1:11434
 
 [Install]
 WantedBy=multi-user.target
+`;
+
+const BABELOS_UPDATE = `#!/usr/bin/env bash
+# Safe, full Arch update wrapper. Does not add third-party repositories.
+set -euo pipefail
+STATE=/var/lib/babelos/updates
+usage() { echo "Usage: babelos-update check | update | history | rollback <snapper-id>"; }
+[[ $# -ge 1 ]] || { usage; exit 2; }
+case "$1" in
+  check)
+    command -v pacman >/dev/null || { echo "pacman not found" >&2; exit 1; }
+    repos="$(pacman-conf --repo-list 2>/dev/null || true)"
+    if grep -Eiq 'kali' <<< "$repos" || grep -Eiq '^\\s*\\[[^]]*kali[^]]*\\]' /etc/pacman.conf; then
+      echo "Refusing update: Kali repositories are configured. Remove them; BabelOS is Arch-based." >&2; exit 1
+    fi
+    siglevel="$(pacman-conf SigLevel 2>/dev/null || true)"
+    grep -Eq '(^|[[:space:]])(Required|PackageRequired)([[:space:]]|$)' <<< "$siglevel" || { echo "Refusing update: pacman package signature verification is not required." >&2; exit 1; }
+    echo "Signed configured Arch repositories only. A full system upgrade will be used; no partial upgrades."
+    echo "Run with sudo: babelos-update update"
+    ;;
+  history)
+    [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+    ls -1 "$STATE" 2>/dev/null || true
+    if command -v snapper >/dev/null && snapper list-configs | grep -q '^root '; then
+      echo "Root snapshots:"; snapper -c root list
+    else
+      echo "No configured system snapshot backend. Backups below are inventory only, not rollback points."
+    fi
+    ;;
+  update)
+    [[ $EUID -eq 0 ]] || { echo "Run with sudo: babelos-update update" >&2; exit 1; }
+    "$0" check
+    id="$(date -u +%Y%m%dT%H%M%SZ)"
+    dir="$STATE/$id"
+    install -d -m 700 "$dir"
+    pacman -Qqe > "$dir/packages.explicit.before"
+    cp -a /etc/pacman.conf "$dir/pacman.conf.before"
+    if command -v snapper >/dev/null && snapper list-configs | grep -q '^root '; then
+      snapper -c root create --type pre --print-number --description "BabelOS update $id" > "$dir/snapshot.pre"
+    else
+      echo "Notice: no Btrfs/Snapper rollback snapshot is configured; package inventory/config backup is not a full system backup."
+    fi
+    echo "Full upgrade via signed configured Arch repositories (pacman -Syu). Confirm at pacman's prompt."
+    if pacman -Syu; then
+      pacman -Qqe > "$dir/packages.explicit.after"
+      if [[ -s "$dir/snapshot.pre" ]]; then
+        snapper -c root create --type post --pre-number "$(cat "$dir/snapshot.pre")" --description "BabelOS update $id"
+      fi
+      echo "Update completed. Record: $dir"
+    else
+      echo "Update failed/interrupted. Do not reboot until checking pacman state; inspect $dir." >&2
+      exit 1
+    fi
+    ;;
+  rollback)
+    [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+    [[ $# -eq 2 && "$2" =~ ^[0-9]+$ ]] || { echo "Usage: sudo babelos-update rollback <snapper-id>" >&2; exit 2; }
+    command -v snapper >/dev/null && snapper list-configs | grep -q '^root ' || { echo "No configured Snapper root snapshot. This install cannot perform system rollback." >&2; exit 1; }
+    snapper -c root list | grep -Eq "^[[:space:]]*$2[[:space:]]" || { echo "Snapshot $2 not found in root config." >&2; exit 1; }
+    echo "Rollback to snapshot $2 requires reboot; review snapshot before confirming."
+    read -r -p "Create a bootable rollback snapshot now? [y/N] " answer
+    [[ "$answer" == y || "$answer" == Y ]] || exit 0
+    snapper -c root rollback "$2"
+    echo "Rollback snapshot created. Reboot and verify; original snapshot is retained."
+    ;;
+  *) usage; exit 2 ;;
+esac
 `;
 
 const WINE_PRIVILEGED_INSTALL = `#!/usr/bin/env bash
@@ -1776,6 +1844,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
+    { path: "babelos-profile/airootfs/usr/local/bin/babelos-update", content: BABELOS_UPDATE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
     { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
