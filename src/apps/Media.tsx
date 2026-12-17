@@ -224,8 +224,8 @@ export function Media() {
 
           <section>
             <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-white/45">{t("media.audio")}</h3>
-            {!audios.length && <p className="text-[12px] text-white/40">{t("media.noAudio")}</p>}
             <div className="space-y-2" data-testid="media-audio-list">
+              {!audios.length && <p className="text-[12px] text-white/40">{t("media.noAudio")}</p>}
               {audios.map((f) => (
                 <div key={f.path} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
                   <div className="mb-1 truncate text-[12px] text-white/75">🎵 {f.name}</div>
@@ -237,8 +237,8 @@ export function Media() {
 
           <section>
             <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-white/45">{t("media.video")}</h3>
-            {!videos.length && <p className="text-[12px] text-white/40">{t("media.noVideo")}</p>}
             <div className="space-y-2" data-testid="media-video-list">
+              {!videos.length && <p className="text-[12px] text-white/40">{t("media.noVideo")}</p>}
               {videos.map((f) => (
                 <div key={f.path} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
                   <div className="mb-1 truncate text-[12px] text-white/75">🎬 {f.name}</div>

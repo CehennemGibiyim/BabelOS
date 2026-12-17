@@ -19,7 +19,7 @@ test("galeri örnek resimleri yükler, görüntüleyici gezinir", async ({ page 
   await expect(page.getByTestId("media-name")).toHaveText("babel-logo.svg");
 
   // Gezinti: ileri → ikinci resim.
-  await page.getByRole("button", { name: "Sonraki" }).click();
+  await page.getByTestId("media-viewer").getByRole("button", { name: "Sonraki" }).click();
   await expect(page.getByTestId("media-name")).toHaveText("geometri.svg");
 
   // Galeriden doğrudan seçim.
