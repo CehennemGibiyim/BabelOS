@@ -57,7 +57,7 @@ test("Chrome Web Store: CRX indir → dönüştür → kur zinciri", async ({ pa
   await page.locator('.dock-button[data-app="extensions"]').click();
   const dialog = page.getByRole("dialog", { name: "Eklentiler" });
   await expect(dialog).toContainText("Bext Fixture");
-  await expect(dialog).toContainText(EXT_ID);
+  await expect(dialog).toContainText("kural · Chrome Web Store");
 });
 
 test("Chrome Web Store: uç nokta yoksa dürüst hata bildirimi", async ({ page }) => {
