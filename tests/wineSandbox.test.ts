@@ -60,6 +60,12 @@ test("babel-wine creates isolated prefixes and binds only the selected installer
     assert.doesNotMatch(args, /--share-net/);
     assert.doesNotMatch(args, new RegExp(`${installerDir.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")}\\n\/input`), "installer parent directory must not be mounted");
 
+    const smoke = run(["smoke", "demo-app"]);
+    assert.equal(smoke.status, 0, smoke.stderr);
+    const smokeArgs = readFileSync(log, "utf8");
+    assert.match(smokeArgs, /--unshare-all/);
+    assert.match(smokeArgs, /wine\nnotepad/);
+
     // A symlinked .exe resolving outside this prefix must be rejected before bwrap.
     const driveC = join(prefix, "drive_c");
     mkdirSync(driveC);
