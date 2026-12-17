@@ -96,6 +96,16 @@ test.describe("Eksik tamamlama", () => {
     await expect(props).toHaveCount(0);
   });
 
+  test("BabelOS logo rotates with a moving inner glint on hover", async ({ page }) => {
+    await page.goto("./");
+    const brand = page.locator(".brand-button");
+    await brand.hover();
+    await expect(brand.locator(".icon-babel img")).toHaveCSS("animation-name", "babel-mark-orbit");
+    await expect(brand.locator(".icon-babel")).toHaveCSS("overflow", "hidden");
+    const glow = await brand.locator(".icon-babel").evaluate(el => getComputedStyle(el, "::after").animationName);
+    expect(glow).toBe("babel-inner-glow");
+  });
+
   test("desktop right-click provides icon size, sort and visibility controls", async ({ page }) => {
     await page.goto("./");
     const shortcut = page.locator('.desktop-shortcut[data-app="terminal"]');

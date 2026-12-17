@@ -76,6 +76,17 @@
 }
 .brand-button:hover { filter: brightness(1.24); }
 .brand-button .app-icon { width: 28px; filter: drop-shadow(0 0 9px #567bff42); }
+.brand-button .icon-babel { position: relative; overflow: hidden; border-radius: 27%; }
+.brand-button .icon-babel::after {
+  content: ""; position: absolute; inset: -35%; pointer-events: none; border-radius: 50%; opacity: 0;
+  background: linear-gradient(115deg, transparent 38%, #8ffaff20 45%, #fff 50%, #9c7dffb5 54%, transparent 62%);
+  mix-blend-mode: screen;
+}
+@keyframes babel-mark-orbit { to { transform: rotate(360deg); } }
+@keyframes babel-inner-glow { from { transform: translateX(-75%) rotate(12deg); } to { transform: translateX(75%) rotate(12deg); } }
+.brand-button[data-effects="on"]:hover .icon-babel img { animation: babel-mark-orbit 2.4s cubic-bezier(.52,.05,.48,.95) infinite; }
+.brand-button[data-effects="on"]:active .icon-babel img { animation-duration: .55s; }
+.brand-button[data-effects="on"]:hover .icon-babel::after { opacity: .85; animation: babel-inner-glow 1.35s ease-in-out infinite alternate; }
 .divider { height: 17px; width: 1px; background: rgba(215, 229, 255, .2); flex-shrink: 0; }
 .bar-brand-divider { margin-inline-start: 4px; margin-inline-end: -6px; }
 .app-navigation, .system-tray { display: flex; align-items: center; gap: 4px; }
@@ -245,6 +256,9 @@
 @keyframes icon-pulse { 50% { filter: brightness(1.25) drop-shadow(0 0 8px #a78bfa); transform: scale(1.07); } }
 @keyframes icon-tilt { 25% { transform: rotate(-5deg) translateY(-2px); } 75% { transform: rotate(5deg) translateY(-2px); } }
 @keyframes icon-bounce { 45% { transform: translateY(-6px) scale(1.05); } }
+@keyframes icon-energy-loop { 50% { transform: translateY(-2px) rotate(2deg) scale(1.035); filter: brightness(1.17) drop-shadow(0 0 5px #8be4ff88); } }
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .app-icon img,
+.desktop-icons[data-effects="on"] .desktop-shortcut:hover .app-icon-glyph { animation: icon-energy-loop 1.8s ease-in-out infinite; }
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-forge img { animation: icon-float 1.05s ease-in-out infinite; }
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-assistant img { animation: icon-pulse 1.4s ease-in-out infinite; }
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-terminal img,
@@ -254,8 +268,14 @@
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-g2048 .app-icon-glyph,
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-solitaire .app-icon-glyph,
 .desktop-icons[data-effects="on"] .desktop-shortcut:hover .icon-media .app-icon-glyph { animation: icon-bounce .85s ease-in-out infinite; }
+@keyframes icon-click-orbit { to { transform: rotate(360deg) scale(.86); } }
+.desktop-icons[data-effects="on"] .desktop-shortcut:active .app-icon img,
+.desktop-icons[data-effects="on"] .desktop-shortcut:active .app-icon-glyph { animation: icon-click-orbit .55s cubic-bezier(.18,.72,.28,1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .desktop-icons .desktop-shortcut:hover .app-icon img { animation: none !important; }
+  .desktop-icons .desktop-shortcut:hover .app-icon img,
+  .desktop-icons .desktop-shortcut:hover .app-icon-glyph,
+  .brand-button:hover .icon-babel img,
+  .brand-button:hover .icon-babel::after { animation: none !important; }
 }
 .shortcut-text {
   flex: none;
