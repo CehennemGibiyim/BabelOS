@@ -43,8 +43,11 @@ test("Başlat menüsü: dışarı tıklama kapatır, tüm uygulamalar Launcher'�
   await expect(page.locator("[data-start-menu]")).toHaveCount(0);
   await expect(page.locator(".app-launcher")).toBeVisible();
 
-  // Launcher açıkken Başlat yeniden açılır ve Launcher'ı kapatır.
+  // Esc Launcher'ı kapatır (desktop Escape katmanı), masaüstü geri gelir.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".app-launcher")).toHaveCount(0);
+
+  // Başlat menüsü yeniden açılabilir.
   await page.locator("[data-start-button]").click();
   await expect(page.locator("[data-start-menu]")).toBeVisible();
-  await expect(page.locator(".app-launcher")).toHaveCount(0);
 });
