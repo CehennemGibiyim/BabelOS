@@ -6,8 +6,8 @@ import { expect, test } from "@playwright/test";
 test("Ekran paneli: çözünürlük seçimi etkin düzeni değiştirir", async ({ page }) => {
   await page.goto("./");
   const vw = await page.evaluate(() => window.innerWidth);
-  // Pencere hedef çözünürlükten dar olmalı (mobil proje görünümleri atlanır).
-  test.skip(vw < 1400, `pencere çok dar: ${vw}px`);
+  // Pencere 1920 hedefine yetişmeli (ölçek ≥ 0.5): masaüstü 1280 ✓, mobil ~390 atlanır.
+  test.skip(vw < 1000, `pencere çok dar: ${vw}px`);
 
   await page.locator('.desktop-shortcut[data-app="control"]').click();
   const cp = page.getByRole("dialog", { name: "Denetim Masası" }).first();
