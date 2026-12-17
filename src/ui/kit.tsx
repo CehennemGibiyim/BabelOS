@@ -137,6 +137,16 @@ export function Markdown({ text }: { text: string }) {
 
 /* ----------------------------- Primitifler ----------------------------- */
 
+type BtnProps = {
+  children: ReactNode;
+  onClick?: () => void;
+  variant?: "primary" | "ghost" | "danger" | "subtle";
+  size?: "sm" | "md";
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children" | "onClick" | "className" | "disabled" | "title">;
+
 export function Btn({
   children,
   onClick,
@@ -145,15 +155,8 @@ export function Btn({
   disabled,
   title,
   className = "",
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  variant?: "primary" | "ghost" | "danger" | "subtle";
-  size?: "sm" | "md";
-  disabled?: boolean;
-  title?: string;
-  className?: string;
-}) {
+  ...rest
+}: BtnProps) {
   const base = "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all active:scale-[.97] disabled:opacity-40 disabled:pointer-events-none";
   const sizes = size === "sm" ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-sm";
   const variants = {
@@ -163,7 +166,7 @@ export function Btn({
     danger: "bg-red-500/15 text-red-300 border border-red-500/25 hover:bg-red-500/25",
   }[variant];
   return (
-    <button className={`${base} ${sizes} ${variants} ${className}`} onClick={onClick} disabled={disabled} title={title} type="button">
+    <button className={`${base} ${sizes} ${variants} ${className}`} onClick={onClick} disabled={disabled} title={title} type="button" {...rest}>
       {children}
     </button>
   );
