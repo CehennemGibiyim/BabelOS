@@ -1,4 +1,4 @@
-export type Phase = "bios" | "lang" | "boot" | "login" | "desktop" | "off";
+export type Phase = "bios" | "lang" | "boot" | "login" | "desktop" | "sleep" | "off";
 
 export type PowerMode = "restart" | "shutdown";
 
