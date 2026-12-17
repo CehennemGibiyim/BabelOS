@@ -42,10 +42,20 @@ test("demo sesi üretilir ve oynatıcıda çalar", async ({ page }) => {
   const audio = page.getByTestId("media-audio-demo-ses.wav");
   await expect(audio).toBeVisible({ timeout: 10000 });
 
-  // Oynatıcı gerçekten çalar (user gesture ile autoplay izni).
-  await audio.evaluate((el: HTMLAudioElement) => el.play());
-  const paused = await audio.evaluate((el: HTMLAudioElement) => el.paused);
-  expect(paused).toBe(false);
+  // Oynatıcı gerçekten çalar: muted autoplay tüm tarayıcılarda izinli;
+  // paused=false + currentTime ilerlemesi decode/zinciri kanıtlar.
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.muted = true;
+    void el.play().catch(() => undefined);
+  });
+  await page.waitForFunction(
+    (sel) => {
+      const a = document.querySelector(sel) as HTMLAudioElement | null;
+      return !!a && !a.paused && a.currentTime > 0;
+    },
+    '[data-testid="media-audio-demo-ses.wav"]',
+    { timeout: 8000 },
+  );
   await audio.evaluate((el: HTMLAudioElement) => el.pause());
 
   // Ses listesi bölümü görünür, video bölümü dürüst boş mesajı verir.
