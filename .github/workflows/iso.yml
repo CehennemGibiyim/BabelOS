@@ -87,7 +87,9 @@ jobs:
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
             tail12=$(tail -n 12 /tmp/build.log | tr '\n' '|' | tr -cd '[:print:]|' | head -c 700)
-            echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | son: $tail12"
+            # Pacman/mkarchiso kök hataları logun ortasında kalabiliyor — ayrıca tara.
+            errs=$(grep -iE "error|not found|failed|impossible|conflict|unable" /tmp/build.log | tail -n 8 | tr '\n' '|' | tr -cd '[:print:]|' | head -c 1100)
+            echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | hatalar: ${errs:-yok} | son: $tail12"
             exit "$rc"
           fi
           ISO_FILE=$(ls out/*.iso | head -n1)
