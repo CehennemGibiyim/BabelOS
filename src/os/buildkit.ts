@@ -372,7 +372,8 @@ babel-wine — isolated, per-app Wine prefixes
   babel-wine install <id> <setup.exe>  (disabled pending security review)
   babel-wine run <id> <drive_c-relative.exe>  (disabled pending security review)
   babel-wine remove <id>
-  babel-wine smoke <id>  (developer-only Wine GUI smoke test)
+  babel-wine smoke <id>  (developer-only Wine process smoke test)
+  babel-wine verify <id> (developer-only filesystem/network boundary test)
 USAGE
 }
 fail() { echo "babel-wine: $*" >&2; exit 2; }
@@ -428,15 +429,15 @@ if [[ "$command_name" == "remove" ]]; then
 fi
 
 [[ -d "$prefix" ]] || fail "prefix does not exist; run babel-wine create $id first"
-if [[ "$command_name" == "smoke" ]]; then
-  [[ $# -eq 2 ]] || fail "smoke takes only an app id"
+if [[ "$command_name" == "smoke" || "$command_name" == "verify" ]]; then
+  [[ $# -eq 2 ]] || fail "$command_name takes only an app id"
 else
   [[ $# -eq 3 ]] || fail "$command_name requires exactly one executable path"
 fi
 
 install_source=""
 case "$command_name" in
-  smoke) ;;
+  smoke|verify) ;;
   install)
     install_source="$(realpath -e -- "$3")" || fail "installer file not found"
     [[ -f "$install_source" && "$install_source" =~ \\.[Ee][Xx][Ee]$ ]] || fail "only a regular .exe installer is accepted"
@@ -460,6 +461,11 @@ else
   wayland_socket="$(realpath -e -- "$XDG_RUNTIME_DIR/$wayland_name")" || fail "Wayland socket not found"
 fi
 [[ -S "$wayland_socket" ]] || fail "Wayland display is not a socket"
+if [[ "$command_name" == "verify" ]]; then
+  [[ -f "$HOME/.babel-wine-ci-sentinel" ]] || fail "verify requires the CI host-home sentinel"
+  [[ "\${BABEL_WINE_VERIFY_PORT:-}" =~ ^[0-9]{1,5}$ ]] || fail "verify requires a local network probe port"
+  (( BABEL_WINE_VERIFY_PORT > 0 && BABEL_WINE_VERIFY_PORT <= 65535 )) || fail "invalid verify port"
+fi
 uid="$(id -u)"
 socket_target="/run/user/$uid/$wayland_name"
 
@@ -479,6 +485,8 @@ done
 if [[ "$command_name" == "install" ]]; then
   # Bind only the chosen file, never its parent (could be / or the whole home).
   sandbox+=(--dir /input --ro-bind "$install_source" /input/setup.exe)
+elif [[ "$command_name" == "verify" ]]; then
+  sandbox+=(--setenv BABEL_WINE_VERIFY_HOME "$HOME" --setenv BABEL_WINE_VERIFY_PORT "$BABEL_WINE_VERIFY_PORT")
 fi
 sandbox+=(
   --clearenv
@@ -501,6 +509,9 @@ if [[ "$command_name" == "install" ]]; then
 elif [[ "$command_name" == "smoke" ]]; then
   echo "Starting Wine built-in Notepad inside the isolated prefix (developer smoke test)."
   exec "\${sandbox[@]}" wine notepad
+elif [[ "$command_name" == "verify" ]]; then
+  echo "Checking home-directory and loopback-network isolation inside Bubblewrap."
+  exec "\${sandbox[@]}" /usr/bin/python -c 'import os,socket,sys; assert os.path.isdir("/prefix"); assert not os.path.exists(os.environ["BABEL_WINE_VERIFY_HOME"]+"/.babel-wine-ci-sentinel"); s=socket.socket(); s.settimeout(1); sys.exit(1 if s.connect_ex(("127.0.0.1", int(sys.argv[1]))) == 0 else 0)' "$BABEL_WINE_VERIFY_PORT"
 else
   exec "\${sandbox[@]}" wine "/prefix/drive_c/$rel"
 fi

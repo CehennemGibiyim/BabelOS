@@ -201,7 +201,7 @@ jobs:
         run: |
           pacman -Sy --noconfirm archlinux-keyring
           pacman -Syu --noconfirm
-          pacman -S --noconfirm wine wine-mono bubblewrap weston iproute2 procps-ng shadow
+          pacman -S --noconfirm wine wine-mono bubblewrap weston iproute2 procps-ng shadow python
           install -D -m 0755 iso-src/babelos-profile/airootfs/usr/local/bin/babel-wine /usr/local/bin/babel-wine
           useradd --create-home babeltest
           uid=$(id -u babeltest)
@@ -217,8 +217,11 @@ jobs:
             >/tmp/weston.stdout 2>&1 &
           weston_pid=$!
           smoke_pid=""
+          probe_pid=""
           cleanup() {
             if [[ -n "$smoke_pid" ]]; then kill -- "-$smoke_pid" 2>/dev/null || kill "$smoke_pid" 2>/dev/null || true; wait "$smoke_pid" 2>/dev/null || true; fi
+            if [[ -n "$probe_pid" ]]; then kill "$probe_pid" 2>/dev/null || true; wait "$probe_pid" 2>/dev/null || true; fi
+            rm -f /home/babeltest/.babel-wine-ci-sentinel /tmp/babel-wine-probe.port
             kill "$weston_pid" 2>/dev/null || true
           }
           trap cleanup EXIT
@@ -231,6 +234,22 @@ jobs:
           fi
           runuser -u babeltest -- env HOME=/home/babeltest PATH=/usr/local/bin:/usr/bin:/bin \
             XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" babel-wine create ci-smoke
+          touch /home/babeltest/.babel-wine-ci-sentinel
+          python - <<'PY' &
+          import socket
+          s = socket.socket()
+          s.bind(("127.0.0.1", 0))
+          s.listen(1)
+          open("/tmp/babel-wine-probe.port", "w").write(str(s.getsockname()[1]))
+          s.accept()
+          PY
+          probe_pid=$!
+          for _ in $(seq 1 30); do [[ -s /tmp/babel-wine-probe.port ]] && break; sleep 0.1; done
+          [[ -s /tmp/babel-wine-probe.port ]] || { echo "host loopback probe listener failed to start"; exit 1; }
+          probe_port=$(cat /tmp/babel-wine-probe.port)
+          runuser -u babeltest -- env HOME=/home/babeltest \
+            PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
+            BABEL_WINE_VERIFY_PORT="$probe_port" babel-wine verify ci-smoke
           timeout --signal=TERM --kill-after=5s 30s runuser -u babeltest -- env HOME=/home/babeltest \
             PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
             babel-wine smoke ci-smoke >/tmp/wine-smoke.log 2>&1 &
