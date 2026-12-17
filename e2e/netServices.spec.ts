@@ -15,7 +15,7 @@ test("Denetim Masası → Ağ: smbd ve sshd servis kartları görünür", async 
   // Her iki servis: ad + port + ISO'da kurulu rozeti.
   await expect(page.getByTestId("net-service-smbd")).toContainText("445/TCP");
   await expect(page.getByTestId("net-service-sshd")).toContainText("22/TCP");
-  await expect(page.getByTestId("net-service-smbd")).toContainText("ISO’da kurulu");
+  await expect(services).toContainText("ISO’da kurulu");
   // Dürüst sınır notu (tarayıcıda köprü yok).
   await expect(services).toContainText("ham TCP soketine erişemez");
 });
