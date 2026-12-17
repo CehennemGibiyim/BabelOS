@@ -207,6 +207,7 @@ mkinitcpio
 mkinitcpio-archiso
 networkmanager
 openssh
+samba
 sudo
 
 # Grafik yığını — Wayland kabuk
@@ -284,6 +285,32 @@ const MKINITCPIO_ARCHISO_CONF = `# archiso initramfs hook'ları — resmi releng
 # PXE hook'ları bilinçli yok (mkinitcpio-nfs-utils gerekmez).
 HOOKS=(base udev modconf memdisk archiso archiso_loop_mnt block filesystems keyboard)
 `;
+
+const SMB_CONF = `# BabelOS Samba yapılandırması — ev paylaşımı (smbd)
+# Güvenlik: sadece kullanıcı hesabı babel (parolası girişte belirlenir);
+# yazma izni paylaşım dizinine bağlı. ISO görüntüsü yalnızca okuma için
+# paylaşılmaz; bkz. docs/NET-SERVICES.md.
+[global]
+   workgroup = WORKGROUP
+   server string = BabelOS
+   security = user
+   map to guest = never
+   bind interfaces only = no
+   smb ports = 445
+
+[homes]
+   comment = Kullanıcı ev dizinleri
+   browseable = no
+   writable = yes
+   valid users = %S
+
+[public]
+   comment = Genel paylaşım
+   path = /srv/samba/public
+   public = no
+   valid users = babel
+   writable = yes
+`
 
 const BABELD_SERVICE = `[Unit]
 Description=BabelOS Yapay Zeka Daemon (babeld)
@@ -457,7 +484,7 @@ install -Dm755 /opt/babel/babeld/babel.py /mnt/usr/local/bin/babel
 
 echo "[5/8] servisler etkinleştiriliyor..."
 if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
-  arch-chroot /mnt systemctl enable ollama babeld NetworkManager
+  arch-chroot /mnt systemctl enable ollama babeld NetworkManager sshd smbd
 fi
 arch-chroot /mnt groupadd -f audio video babel
 arch-chroot /mnt useradd -m -G wheel,audio,video,babel babel || true
@@ -1081,6 +1108,7 @@ input:touchdevice {
 
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
+exec-once = sudo systemctl start smbd sshd
 exec-once = waybar
 # Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
 exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
@@ -1274,6 +1302,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
+    { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
