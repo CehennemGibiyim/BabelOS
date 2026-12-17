@@ -80,6 +80,6 @@ Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tar
 - [x] MVP-3a: `babel-wine` CLI — prefix create/list/remove ve geliştirici smoke komutu. `install`/`run` güvenlik incelemesi tamamlanana dek açık bir fail-closed kapısıyla devre dışıdır; mevcut Bubblewrap taslağı tek başına güvenlik onayı sayılmaz.
 - [x] MVP-3b: Manuel ISO workflow'unda geçici Arch/Wine/Bubblewrap/Weston smoke (`babel-wine smoke` → Wine süreci yaşamı + temizliği) geçti (run `50146072388`). Bu, Wayland GUI bağlantısının doğrulanması veya güvenlik sertifikasyonu değildir.
 - [x] Güvenli varsayılan: `babel-wine install` ve `run` güvenlik incelemesi bitene kadar fail-closed biçimde devre dışı; testler Bubblewrap çağrılmadığını doğrular.
-- [ ] MVP-3c güvenlik kapısı: gerçek ortamda dosya/ağ izolasyonu negatif testleri, Wayland tehdit yüzeyi ve kaynak sınırları incelemesi. Bu kapı geçmeden EXE çalıştırma açılmayacak.
+- [ ] MVP-3c güvenlik kapısı: CI'da gerçek Bubblewrap ile host-home sentinel ve host loopback listener erişim negatif testleri eklendi (`babel-wine verify`); yeni run geçip Wayland tehdit yüzeyi ve kaynak sınırları ayrıca incelenmeden EXE çalıştırma açılmayacak.
 - [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
 - [ ] Sonraki: Waydroid'i aynı isteğe bağlı/modüler kurulum yaklaşımıyla ele al.

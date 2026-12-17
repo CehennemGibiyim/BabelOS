@@ -15,7 +15,7 @@
   <img alt="Build" src="https://img.shields.io/badge/build-single--file%20HTML-success?style=flat-square" />
 </p>
 
-![BabelOS canlı masaüstü: dönen işlemci halkaları ve plazma çekirdeği](docs/babelos-desktop.webp)
+![BabelOS masaüstü: animasyonlu amblem, uygulamaya özgü simgeler ve canlı kuantum temalı duvar kâğıdı](docs/babelos-desktop.webp)
 
 ## İndirme ve sürümler
 

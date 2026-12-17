@@ -119,7 +119,7 @@ export function MenuBar() {
 
   return (
     <header ref={bar} className="system-bar">
-      <button className="brand-button" onClick={() => launch("settings", "hakkinda")}>
+      <button className="brand-button" data-effects={settings.effects ? "on" : "off"} onClick={() => launch("settings", "hakkinda")}>
         <AppIcon id="babel" /> BabelOS
       </button>
       <span className="divider bar-brand-divider" />

@@ -18,6 +18,7 @@ test("babel-wine blocks EXE installation and execution until security review", {
   const fakeDisplay = join(tmp, "wayland-0");
   mkdirSync(home);
   mkdirSync(bin);
+  writeFileSync(join(home, ".babel-wine-ci-sentinel"), "host-only marker");
   writeFileSync(join(bin, "wine"), "#!/bin/sh\nexit 0\n");
   writeFileSync(join(bin, "bwrap"), "#!/bin/bash\nprintf '%s\\n' \"$@\" > \"$FAKE_BWRAP_LOG\"\n");
   chmodSync(join(bin, "wine"), 0o755);
@@ -36,6 +37,7 @@ test("babel-wine blocks EXE installation and execution until security review", {
       XDG_RUNTIME_DIR: tmp,
       WAYLAND_DISPLAY: "wayland-0",
       FAKE_BWRAP_LOG: log,
+      BABEL_WINE_VERIFY_PORT: "18765",
     };
     const run = (args: string[]) => spawnSync("bash", ["-c", script, "babel-wine", ...args], { env, encoding: "utf8" });
 
@@ -61,6 +63,15 @@ test("babel-wine blocks EXE installation and execution until security review", {
     assert.match(args, /--unshare-all/);
     assert.match(args, /--die-with-parent/);
     assert.match(args, /wine\nnotepad/);
+
+    const verify = run(["verify", "demo-app"]);
+    assert.equal(verify.status, 0, verify.stderr);
+    const verifyArgs = readFileSync(log, "utf8");
+    assert.match(verifyArgs, /--unshare-all/);
+    assert.match(verifyArgs, /BABEL_WINE_VERIFY_PORT/);
+    assert.ok(verifyArgs.indexOf("--clearenv") < verifyArgs.indexOf("BABEL_WINE_VERIFY_PORT"), "verification variables must be set after --clearenv");
+    assert.match(verifyArgs, /\.babel-wine-ci-sentinel/);
+    assert.match(verifyArgs, /connect_ex/);
   } finally {
     display.close();
     rmSync(tmp, { recursive: true, force: true });

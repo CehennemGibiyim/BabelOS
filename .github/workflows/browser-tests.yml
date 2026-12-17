@@ -31,6 +31,16 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
+      - name: Capture README desktop screenshot
+        if: matrix.project == 'chromium'
+        run: npx playwright test e2e/desktopScreenshot.spec.ts --project=chromium
+      - uses: actions/upload-artifact@v7
+        if: matrix.project == 'chromium'
+        with:
+          name: babelos-readme-screenshot
+          path: test-results/babelos-desktop.png
+          if-no-files-found: error
+          retention-days: 7
       - run: npm run test:e2e -- --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: failure()
