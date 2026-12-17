@@ -77,6 +77,8 @@ Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tar
 - [x] MVP-1: ISO kitine isteğe bağlı `babel-runtime-wine install/status` komutu; ISO temel paket listesi Wine'sız kalır, x86_64/pacman guard + kullanıcı onayı + tam sistem güncellemesi (`pacman -Syu`) vardır.
 - [x] MVP-2a: `GET /api/runtime/wine` salt-okunur paket durumu (`pacman -Q`, sabit paket adları) + Denetim Masası Uyumluluk kartında canlı durum; web demosu ISO API’sine erişemediğini belirtir.
 - [x] MVP-2b: Uyumluluk panelinden kullanıcı onaylı kurulum → Polkit kimlik doğrulaması → sabit root-owned kurucu; Babeld sınırlı görev çıktısı/durumu verir. İstemciden komut/argüman alınmaz; tek etkin iş ve hız sınırı. Windows uygulaması yürütme hâlâ kapalı.
-- [ ] MVP-3: ayrı prefix + bubblewrap/systemd izolasyonu; güvenlik testleri geçene kadar Windows uygulaması yürütme kapalı.
+- [x] MVP-3a: `babel-wine` CLI — per-app prefix create/list/remove/install/run; Bubblewrap `--unshare-all` (ağ kapalı), host home/D-Bus bağlanmaz, yalnız private prefix yazılabilir ve seçili EXE salt-okunur bağlanır; `run` drive_c altında resolve + symlink traversal reddi. Mock-bwrap testleri sınırları doğrular.
+- [ ] MVP-3b: gerçek ISO üzerinde Bubblewrap + Wine GUI/çocuk süreç smoke testi, Wayland tehdit yüzeyi gözden geçirme ve bağımsız güvenlik incelemesi; sonuçlara göre yürütmeyi onayla veya kapalı tut.
+- [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
 - [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
 - [ ] Sonraki: Waydroid'i aynı isteğe bağlı/modüler kurulum yaklaşımıyla ele al.

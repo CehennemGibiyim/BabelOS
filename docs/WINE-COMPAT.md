@@ -67,11 +67,14 @@ Wine/Winetricks ISO'ya önceden gömülmez; kullanıcı isteğiyle kurulan modü
 
 ### Aşamalı teslimat
 
-1. **MVP-1 (bu değişiklik):** isteğe bağlı paket kurulum komutu + durum kontrolü, ISO'da varsayılan kapalı.
-2. **MVP-2:** Denetim Masası'na `babeld` üzerinden gerçek host yetenek/kurulum durumu ve ilerleme aktarımı; web demosunda salt açıklama kalır.
-3. **MVP-3:** her uygulama için ayrı Wine prefix, bubblewrap izolasyonu, dosya seçici ve uygulama başlatıcı; tehdit modeli ve testler tamamlanana dek çalıştırma kapalı.
-4. **MVP-4:** Mağaza Windows kategorisi, uyumluluk verisi ve isteğe bağlı DXVK/VKD3D oyun bileşenleri.
-5. Sonra Android için aynı modüler sınırda Waydroid araştırması/uygulaması.
+1. **MVP-1:** isteğe bağlı paket kurulum komutu + durum kontrolü, ISO'da varsayılan kapalı.
+2. **MVP-2:** Denetim Masası'ndan Polkit ile yönetici onaylı modül kurulumu ve görev ilerlemesi; Babeld root olmaz, yalnızca sabit paket kurucu çağrılır.
+3. **MVP-3a (ilk CLI, ISO doğrulaması bekliyor):** `babel-wine create/list/remove/install/run <id>` ile uygulama başına ayrı prefix. Bubblewrap `--unshare-all` (ağ yok), sistem `/usr` ve `/etc` salt okunur, host home ve D-Bus bağlanmaz; yalnız seçili prefix yazılabilir, seçili installer dosyası salt okunur, Wayland soketi ve DRM render node'ları dışında aygıt yok. `run` yalnız o prefix'in `drive_c` altındaki `.exe` dosyalarına izin verir; symlink/path traversal reddedilir.
+   - Kurulum için ilk dilim tek `.exe` dosyasıdır; çevresindeki dosyaları olan çok parçalı yükleyiciler henüz desteklenmez.
+   - Mock bubblewrap testleri mount argümanlarını, ağ izolasyon bayrağını ve prefix dışı symlink reddini doğrular. Gerçek Bubblewrap/Wine GUI smoke testi ve güvenlik incelemesi tamamlanmadan bunu kötü amaçlı yazılıma karşı kesin güvence saymayın. Wayland compositor soketini uygulamayla paylaşmak bir güven sınırıdır; ses, D-Bus, ağ ve diğer ev dizini dosyaları açılmaz.
+4. **MVP-3b:** gerçek ISO'da gerçek Wine ile GUI smoke testi, pencere kapatma/çocuk süreçlerin temizlenmesi ve saldırı yüzeyi incelemesi; tamamlanana dek kullanıcıların güvenilmeyen EXE'leri çalıştırmaması gerekir.
+5. **MVP-4:** Mağaza Windows kategorisi, uyumluluk verisi ve isteğe bağlı DXVK/VKD3D oyun bileşenleri.
+6. Sonra Android için aynı modüler sınırda Waydroid araştırması/uygulaması.
 
 ## Sıraya alınanlar
 

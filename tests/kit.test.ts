@@ -26,6 +26,8 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/airootfs/etc/systemd/system/babeld.service",
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
+    "babelos-profile/airootfs/usr/local/bin/babel-wine",
+    "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install",
     "build.sh",
     "Makefile",
     "babeld/babeld.py",
@@ -35,7 +37,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
 });
 
 test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
-  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install"));
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babelos-wine-install"));
   assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
   const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
   try {
@@ -86,6 +88,8 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(profiledef, /pacman_conf="pacman\.conf"/);
   assert.match(profiledef, /file_permissions/, "profiledef file_permissions yok (execute bitleri)");
   assert.match(profiledef, /babel-hwreport/, "babel-hwreport execute izni yok");
+  assert.match(profiledef, /babel-wine/, "babel-wine execute izni yok");
+  assert.match(profiledef, /babelos-wine-install/, "fixed privileged Wine helper execute izni yok");
 
   // babel-install: güvenlik kapağı + CI smoke yolu + EFI boot entry.
   const install = kit.find((f) => f.path.endsWith("/babel-install"))!.content;
@@ -103,7 +107,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(hw!.content, /lspci -k/, "rapor PCI sürücü bilgisi içermiyor");
   assert.match(hw!.content, /libinput list-devices/, "rapor dokunmatik/giriş aygıtlarını içermiyor");
   const packages = kit.find((f) => f.path === "babelos-profile/packages.x86_64")!.content;
-  for (const pkg of ["pciutils", "usbutils", "hwinfo", "libinput", "bluez", "sof-firmware"]) {
+  for (const pkg of ["pciutils", "usbutils", "hwinfo", "libinput", "bluez", "sof-firmware", "bubblewrap", "polkit", "polkit-gnome"]) {
     assert.ok(packages.split("\n").includes(pkg), `packages.x86_64 ${pkg} paketi eksik`);
   }
 
