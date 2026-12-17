@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpRight, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
 import { removeApp } from "../os/forge";
@@ -47,6 +47,7 @@ export function Dock({ active }: { active?: string }) {
   const windows = useOS(s => s.windows);
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
+  const startMenu = useOS(s => s.startMenu);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const running = [...new Set(windows.map(w => w.appId))];
@@ -94,6 +95,12 @@ export function Dock({ active }: { active?: string }) {
 
   return (
     <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} aria-label="Dock">
+      <button className="dock-button start-button" data-start-button aria-label={t("start.title")}
+        aria-expanded={startMenu}
+        onClick={() => useOS.setState({ startMenu: !startMenu, launcher: false, spotlight: false })}>
+        <AppIcon id="babel" />
+        <span className="dock-tip">{t("start.title")}</span>
+      </button>
       {workspaces > 1 && (
         <div className="dock-ws" role="group" aria-label={t("dock.ws.group")}>
           {Array.from({ length: workspaces }, (_, i) => (
@@ -194,6 +201,93 @@ export function Launcher({ quick }: { quick: boolean }) {
           <AppIcon id="assistant" /> <span className="truncate">{t("app.assistant")}: {text}</span><ArrowUpRight size={17} />
         </button>}
       </section>
+    </div>
+  );
+}
+/** Başlat menüsü: arama, sabit uygulamalar, tüm uygulamalar, kullanıcı ve güç.
+ *  Dock'taki logo düğmesi açar; arka plan tıklaması veya Esc kapatır. */
+export function StartMenu() {
+  const t = useT();
+  const [q, setQ] = useState("");
+  const [powerOpen, setPowerOpen] = useState(false);
+  const settings = useOS(s => s.settings);
+  const custom = useCustom(s => s.apps);
+  const close = () => useOS.setState({ startMenu: false });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const all = [
+    ...APPS.map(a => ({ id: a.id, name: t(`app.${a.id}`) })),
+    ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name })),
+  ];
+  const term = q.trim().toLocaleLowerCase();
+  const shown = term
+    ? all.filter(a => a.name.toLocaleLowerCase().includes(term))
+    : pinned.map(id => ({ id, name: t(`app.${id}`) }));
+  const open = (id: string) => { close(); useOS.getState().openApp(id); };
+  const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
+    close();
+    const os = useOS.getState();
+    if (action === "lock") { os.setPhase("login"); return; }
+    if (action === "sleep") { os.setPhase("sleep"); return; }
+    useOS.setState({ windows: [], notifications: [], processes: os.processes.filter(p => p.pid < 100) });
+    os.setPower(action);
+    os.setPhase("off");
+  };
+  return (
+    <div className="start-backdrop" onClick={close}>
+      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu
+        onClick={e => e.stopPropagation()}>
+        <label className="start-search">
+          <Search size={15} aria-hidden="true" />
+          <input autoFocus value={q} aria-label={t("menu.search")} placeholder={t("menu.search")}
+            onChange={e => setQ(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
+        </label>
+        <div className="start-section-label">{term ? t("menu.search") : t("start.pinned")}</div>
+        <div className="start-grid">
+          {shown.map(app => (
+            <button key={app.id} className="start-app" onClick={() => open(app.id)}>
+              <AppIcon id={app.id} />
+              <span className="truncate">{app.name}</span>
+            </button>
+          ))}
+          {term && !shown.length && <div className="start-empty">{t("store.noMatch")}</div>}
+        </div>
+        <button className="start-all" onClick={() => { close(); useOS.getState().setLauncher(true); }}>
+          {t("menu.apps")} <ArrowUpRight size={14} aria-hidden="true" />
+        </button>
+        <div className="start-footer">
+          <button className="start-user" title={t("set.user.name")}
+            onClick={() => { close(); useOS.getState().openApp("settings", { tab: "kullanici" }); }}>
+            <span className="start-avatar" aria-hidden="true">{(settings.user || "b").slice(0, 1).toUpperCase()}</span>
+            <span className="truncate">{settings.user || "babel"}</span>
+          </button>
+          <div className="start-actions">
+            <button className="start-action" aria-label={t("app.files")} title={t("app.files")} onClick={() => open("files")}>
+              <AppIcon id="files" />
+            </button>
+            <button className="start-action" aria-label={t("app.settings")} title={t("app.settings")} onClick={() => open("settings")}>
+              <AppIcon id="settings" />
+            </button>
+            <div className="start-power">
+              <button className="start-action" aria-label={t("p.shutdown")} aria-expanded={powerOpen} data-start-power
+                onClick={() => setPowerOpen(v => !v)}><Power size={16} /></button>
+              {powerOpen && (
+                <div className="start-power-menu" role="menu" aria-label={t("p.shutdown")}>
+                  <button role="menuitem" onClick={() => power("lock")}><LockKeyhole size={14} aria-hidden="true" />{t("p.lock")}</button>
+                  <button role="menuitem" data-testid="start-sleep" onClick={() => power("sleep")}><Monitor size={14} aria-hidden="true" />{t("p.sleep")}</button>
+                  <button role="menuitem" onClick={() => power("restart")}><RotateCw size={14} aria-hidden="true" />{t("p.restart")}</button>
+                  <hr />
+                  <button role="menuitem" className="danger" onClick={() => power("shutdown")}><Power size={14} aria-hidden="true" />{t("p.shutdown")}</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
