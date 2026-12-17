@@ -23,7 +23,7 @@ import { AppIcon } from "../ui/AppIcon";
 
 type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
 
-function hardware(): { renderer: string } {
+export function hardware(): { renderer: string } {
   try {
     const canvas = document.createElement("canvas");
     const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as WebGLRenderingContext | null;
@@ -35,7 +35,7 @@ function hardware(): { renderer: string } {
   }
 }
 
-function memoryGB(): number | undefined {
+export function memoryGB(): number | undefined {
   const nav = navigator as Navigator & { deviceMemory?: number };
   return nav.deviceMemory;
 }
