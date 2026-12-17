@@ -86,14 +86,14 @@ for (let i = 1; i <= 3; i++) {
           ),
         }),
         ".babel": dir(".babel", {
-          "config.json": file("config.json", '{\n  "kernel": "babel-0.9.2-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
+          "config.json": file("config.json", '{\n  "kernel": "babel-0.11.0-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
         }),
       }),
     }),
     etc: dir("etc", {
       "os-release": file(
         "os-release",
-        `NAME="BabelOS"\nID=babel\nVERSION="0.9.2 (Nebula)"\nPRETTY_NAME="BabelOS 0.9.2 — Nebula"\nHOME_URL="https://github.com/"\n`,
+        `NAME="BabelOS"\nID=babel\nVERSION="0.11.0 (Nebula)"\nPRETTY_NAME="BabelOS 0.11.0 — Nebula"\nHOME_URL="https://github.com/"\n`,
       ),
       "babeld.conf": file("babeld.conf", `# babeld — yapay zeka daemon\nsocket = /run/babeld.sock\nhttp = 127.0.0.1:1777\nproviders = ollama,puter,openai-compatible\nfallback = local-nucleus\nautostart = true\n`),
     }),
