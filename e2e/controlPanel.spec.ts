@@ -57,12 +57,21 @@ test.describe("Denetim Masası", () => {
     await expect(page.locator(".wall-option").first()).toBeVisible();
   });
 
-  test("Uyumluluk paneli Wine durumunu yerel runtime API'den gösterir", async ({ page }) => {
+  test("Uyumluluk paneli Wine durumunu ve onaylı kurulum ilerlemesini gösterir", async ({ page }) => {
+    let installed = false;
     await page.route("**/babelapi/runtime/wine", (route) => route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ runtime: "wine", available: true, ready: false, installed: { wine: false, "wine-mono": false, winetricks: false } }),
+      body: JSON.stringify({ runtime: "wine", available: true, ready: installed, installed: { wine: installed, "wine-mono": installed, winetricks: installed } }),
     }));
+    await page.route("**/babelapi/runtime/wine/install", (route) => route.fulfill({
+      status: 202, contentType: "application/json", body: JSON.stringify({ id: "a".repeat(32), state: "authorizing" }),
+    }));
+    await page.route("**/babelapi/runtime/wine/tasks/*", (route) => {
+      installed = true;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "a".repeat(32), state: "succeeded", log: ["Kurulum tamamlandı."] }) });
+    });
+    page.on("dialog", (dialog) => void dialog.accept());
     await page.goto("./");
     await page.getByTitle("Denetim Masası").click();
     await page.locator(".cp-nav-item", { hasText: "Uyumluluk" }).click();
@@ -70,6 +79,9 @@ test.describe("Denetim Masası", () => {
     await expect(status).toContainText("Wine modülü");
     await expect(status).toContainText("kurulu değil");
     await expect(status).toContainText("sudo babel-runtime-wine install");
+    await page.locator("[data-wine-install]").click();
+    await expect(page.locator("[data-wine-install-task]")).toContainText("Kurulum tamamlandı");
+    await expect(status).toContainText("Wine + Wine Mono + Winetricks kurulu");
   });
 
   test("Güvenlik, Bluetooth ve Donanım/Ses kategorileri açılır", async ({ page }) => {

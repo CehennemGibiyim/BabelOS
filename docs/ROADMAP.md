@@ -75,7 +75,8 @@ Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tar
 
 ### İş 41 — Modüler Wine çalışma zamanı (başlatıldı)
 - [x] MVP-1: ISO kitine isteğe bağlı `babel-runtime-wine install/status` komutu; ISO temel paket listesi Wine'sız kalır, x86_64/pacman guard + kullanıcı onayı + tam sistem güncellemesi (`pacman -Syu`) vardır.
-- [x] MVP-2a: `GET /api/runtime/wine` salt-okunur paket durumu (`pacman -Q`, sabit paket adları) + Denetim Masası Uyumluluk kartında canlı durum/isteğe bağlı CLI komutu; web demosu API erişimi yoksa bunu açıkça belirtir. Kurulumun UI üzerinden başlatılması/ilerleme göstergesi sonraki aşamadır.
+- [x] MVP-2a: `GET /api/runtime/wine` salt-okunur paket durumu (`pacman -Q`, sabit paket adları) + Denetim Masası Uyumluluk kartında canlı durum; web demosu ISO API’sine erişemediğini belirtir.
+- [x] MVP-2b: Uyumluluk panelinden kullanıcı onaylı kurulum → Polkit kimlik doğrulaması → sabit root-owned kurucu; Babeld sınırlı görev çıktısı/durumu verir. İstemciden komut/argüman alınmaz; tek etkin iş ve hız sınırı. Windows uygulaması yürütme hâlâ kapalı.
 - [ ] MVP-3: ayrı prefix + bubblewrap/systemd izolasyonu; güvenlik testleri geçene kadar Windows uygulaması yürütme kapalı.
 - [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
 - [ ] Sonraki: Waydroid'i aynı isteğe bağlı/modüler kurulum yaklaşımıyla ele al.

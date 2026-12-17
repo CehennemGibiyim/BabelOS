@@ -61,7 +61,9 @@ Wine/Winetricks ISO'ya önceden gömülmez; kullanıcı isteğiyle kurulan modü
 - **Bu yalnızca runtime paket kurulumudur; EXE başlatma, ayrı prefix arayüzü veya sandbox değildir.** Kurulum betiği güvenilmeyen Windows uygulaması çalıştırmaz ve açıkça sandbox/başlatıcının henüz olmadığını söyler. Uygulama çalıştırma ancak ayrı prefix + bubblewrap/systemd izolasyonu tasarlanıp test edildikten sonra açılmalıdır.
 - Web demosunda host komutlarını çalıştırma yetkisi yoktur; dolayısıyla bu komut yalnız kit üzerinden üretilen Linux ISO'da kullanılabilir.
 - `GET /api/runtime/wine` BabelD API'si sabit üç paket için `pacman -Q` yapar ve salt-okunur JSON döndürür. Denetim Masası Uyumluluk kartı ISO'da bu durumu ve eksik paket/komut bilgisini gösterir; web demosunda host API erişilemez mesajı gösterilir. Durum uç noktası paket kurmaz, komut/parametre almaz.
-- UI'dan kurulum/ilerleme henüz yoktur; kullanıcı onaylı CLI komutu tek kurulum yoludur.
+- Uyumluluk panelindeki **Wine modülünü kur** eylemi kullanıcıya kapsamı (sistem güncellemesi + Wine paketleri) açıklar; ardından `pkexec` sistem kimlik doğrulama penceresi ister. API hiçbir istemci komutunu kabul etmez: 15 saniye hız sınırı/tek etkin iş, `Origin: null` şartı, boş JSON gövdesi, sabit root-owned `/usr/local/libexec/babelos-wine-install` betiği ve yalnız sabit `pacman -Syu --needed --noconfirm wine wine-mono winetricks` çağrısı vardır. D-Bus üzerinden Polkit GNOME ajanı ISO oturumunda başlatılır.
+- API `GET /api/runtime/wine/tasks/<id>` ile yalnız bellekte tutulan sınırlı görev çıktısı/durumunu verir; 40 satır × 500 karakterle sınırlandırılır. Uygulama kurulumu/çalıştırması bu uçlardan yapılamaz.
+- Güvenlik sınırı: Polkit kimlik doğrulaması yerel kullanıcıyı yetkilendirir; bu, Wine ile çalıştırılan Windows uygulamasını sandbox etmez. `.exe` yürütme hâlâ kapalıdır. İstemciden komut argümanı, paket listesi veya URL alınmaz.
 
 ### Aşamalı teslimat
 
