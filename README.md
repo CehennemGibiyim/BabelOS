@@ -103,6 +103,8 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Uygulama kurma** | Ayarlar → uygulamalar: `.bapp` paketi seç, kur, masaüstü kısayolu edin |
 | **Eklentiler** | `.bext` tarayıcı eklentisi kur: CSS kural eklentileri her yerde, betik eklentileri yerel kabukta |
 | **Mağaza** | İmzalı eklenti kataloğu (`.bcatalog`): incele, tek tıkla kur, kaynağı doğrula |
+| **Ağ servisleri + güvenlik duvarı** | ISO'da smbd (445/tcp) + sshd (22/tcp) + nftables (INPUT drop); her ISO derlemesinde port smoke `PORTSMOKE-OK` ile doğrulanır |
+| **Mağaza kaynakları + proxy** | Microsoft Store / Google Play / Chrome Web Store canlı çerçeve + `/babelapi/store-proxy` (host whitelist, yalnız `<title>`) |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
 | **Kapanış stinger'ı** | animasyonlu amblem ile güvenli kapanış / yeniden başlatma |
@@ -267,7 +269,15 @@ Yerel kurulum, GitHub Pages kaynak izni ve sağlayıcı sınırları: **[Ücrets
 
 **ISO Stüdyosu** deneysel derleme ve kurulum betiklerini ZIP olarak sunar. Web demosu bu betikleri çalıştırmaz. Disk kurulum betiği veri silebilir; doğrulanmış bir kurulum paketi değildir. Gerçek diskte kullanma.
 
-Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi), **`workflow_dispatch` / main'de** `.github/workflows/iso.yml` — kit `buildkit.ts`'ten çıkarılır, archiso ile ISO derlenir ve ISO **QEMU serial boot smoke** ile (login prompt görülünceye kadar) doğrulanır. UEFI boot modları ve `babel-install` uçtan uca kurulum testi, kurulum bilinçli olarak devre dışı (`exit 1`) kaldığı için kapsam dışıdır.
+Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi), **`workflow_dispatch` / main'de** `.github/workflows/iso.yml` — kit `buildkit.ts`'ten çıkarılır, archiso ile ISO derlenir ve CI **üç aşamada** doğrular: **BIOS serial boot smoke** (login prompt), **UEFI install smoke** (OVMF ile canlı açılış → izole VM'de `BABELOS_ALLOW_INSTALL=1` ile `babel-install` → kurulan diski EFI ile yeniden boot → login + port smoke; `.github/scripts/install-smoke.py`) ve ISO boyutu `::notice` olarak raporlanır. `babel-install` güvenlik kapağı (`BABELOS_ALLOW_INSTALL` yoksa `exit 1`) nedeniyle gerçek disklerde bilinçli olarak durur — yalnız CI'ın izole VM'i kurulumu açar.
+
+## Ağ, güvenlik duvarı ve mağaza proxy'si
+
+Bu üç yetenek hem ISO'da hem web demosunda görünür (bkz. `docs/NET-SERVICES.md`, `docs/STORE-PROXY.md`):
+
+- **Güvenlik duvarı (nftables):** ISO'da varsayılan `INPUT drop` politikası; yalnız loopback, mevcut bağlantılar, DNS/DHCP ve ICMPv6 serbest. SSH (`22/tcp`) ve SMB (`445/tcp`) yalnız bu iki porttan açıktır; `FORWARD drop`, `OUTPUT accept`. Her ISO derlemesinde kurulum smoke'u portları `ss` + `nft` ile doğrular (`PORTSMOKE-OK`). Web demosu: **Denetim Masası → Güvenlik** kartı politika özetini gösterir — tarayıcı sandbox'ı ham soket açamadığı için bu dürüst bir özet, canlı kural değildir.
+- **Ağ servisleri:** ISO `openssh` + `samba` ile gelir; canlı ISO'da `babeld` oturumla, disk kurulumunda açılışta `systemctl enable` ile başlar (smbd `445/tcp`, sshd `22/tcp`).
+- **Mağaza katalog proxy'si:** `/babelapi/store-proxy?url=…` yalnızca `https://` ve host whitelist'i kabul eder (SSRF yok), 8 sn / 200 KB limiti ve yalnızca `<title>` döner. Bu uç nokta `vite dev` / `vite preview` (web demosu) ve `babeld` (ISO) tarafından aynı semantikle sunulur; GitHub Pages'teki statik kopyada canlı başlık çekme yedeği **Ayna** modudur.
 
 ## Wayland kabuğu (kiosk)
 
@@ -278,7 +288,7 @@ Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyalar�
 
 **Manuel doğrulama (CI dışı):** Arch tabanlı bir makinede TTY'den `Hyprland` ile oturum açın; web kabuğu, ekranı tam kaplayan Chromium app penceresi olarak görünmeli. Yüklü sistemde dosya `/home/babel/.config/hypr/hyprland.conf`'tadır.
 
-**Dürüst sınır:** GitHub Actions runner'larında GPU/Wayland oturumu olmadığından **bu oturum CI'da doğrulanmaz**. Koruma: `tests/kit.test.ts` yapı testi (kiosk `--start-fullscreen` + autostart'lar) + `npm test` / `typecheck` / `build` + PR CI. QEMU ISO boot smoke yalnız `login:` promptunu doğrular; GUI/Hyprland kapsam dışıdır.
+**Dürüst sınır:** GitHub Actions runner'larında GPU/Wayland oturumu olmadığından **bu oturum CI'da doğrulanmaz**. Koruma: `tests/kit.test.ts` yapı testi (kiosk `--start-fullscreen` + autostart'lar) + `npm test` / `typecheck` / `build` + PR CI. QEMU boot smoke `login:` promptunu, install smoke ise canlı açılıştan kurulana kadar tüm zinciri (kurulum + port smoke + EFI yeniden boot) doğrular; GUI/Hyprland oturumu GPU'suz runner'da yine kapsam dışıdır.
 
 ## 🚀 GitHub Pages'e yayınlama
 

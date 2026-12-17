@@ -11,10 +11,12 @@ const BIOS_LINES: string[] = [
   "Memory Test: 16384 MB OK",
   "Detecting storage devices...",
   "  ├─ vfs0: babel-vfs (persistent, localStorage)",
-  "  └─ usb0: BabelOS Live ISO 0.9.2",
+  "  └─ usb0: BabelOS Live ISO 0.11.0",
   "Detecting network... OK  (192.168.1.42)",
+  "nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd",
+  "babeld: store-proxy + AI gateway listening",
   "Secure Boot: Babel Kernel Signature — Verified ✓",
-  "babel-core: language engine online — 60+ locales",
+  "babel-core: language engine online — 70+ locales",
   "Booting: /boot/vmlinuz-babel root=vfs:/ quiet splash",
 ];
 
@@ -28,7 +30,9 @@ export function BIOS() {
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (n > BIOS_LINES.length) setPhase("lang");
+    // Satırlar her 170 ms'de bir gelir; son satırdan sonra tam ekran
+    // ~1 sn duraklar (okunabilirlik + e2e penceresi) — sonra dil seçimine geç.
+    if (n > BIOS_LINES.length + 6) setPhase("lang");
   }, [n, setPhase]);
   return (
     <div className="h-full w-full cursor-pointer bg-black p-6 font-mono text-[12.5px] leading-relaxed text-slate-300" onClick={() => setPhase("lang")}>
@@ -151,7 +155,7 @@ export function LanguageSelect() {
 
         <div className="flex items-center justify-between pt-4 font-mono text-[10.5px] text-white/30">
           <span>{t("l.offline.hint")}</span>
-          <span>babel-kernel 0.9.2 · nebula</span>
+          <span>babel-kernel 0.11.0 · nebula</span>
         </div>
       </div>
     </div>
@@ -256,7 +260,7 @@ export function Login() {
           </button>
         </div>
         <div className="absolute bottom-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4 font-mono text-[10.5px] uppercase tracking-widest text-white/30">
-          <span>babel-kernel 0.9.2</span>
+          <span>babel-kernel 0.11.0</span>
           <span>{t("login.zeka")}</span>
           <span>babel-core · {settings.locale}</span>
           <button onClick={() => setPhase("lang")} className="normal-case tracking-normal text-white/65 underline decoration-dotted hover:text-white/90">

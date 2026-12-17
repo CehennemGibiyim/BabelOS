@@ -1,6 +1,6 @@
 # BabelOS Yol Haritası
 
-> Durum: **v0.9.2 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
+> Durum: **v0.11.0 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
 
 ## ✅ v0.9.x — Temel (şu an buradayız)
 - [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
@@ -37,6 +37,7 @@
 
 - [x] ISO boyut disiplini: `ollama-cuda` bilerek paket listesinden çıkarıldı (canlı ISO'da NVIDIA sürücüsü yok → CUDA ölü ağırlık, GB'ler); CI her derlemede ISO boyutunu `::notice` ile raporlar; >2GB için parçalı release akışı hazır (PR #61)
 
+- [x] **Web demosu vitrini (İş 34/35 görünür sunumu)**: BIOS açılış satırları yeni ISO yeteneklerini gösterir — `nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd` + `babeld: store-proxy + AI gateway listening`; sürüm tutarlılığı **0.9.2 → 0.11.0** (boot/terminal/kabuk/os-release/Docs/i18n b1 — Hakkında paneliyle hizalı, 42 occurrence) + "60+ dil" → "70+ dil" (LOCALES=79); BIOS tam ekranı son satırdan sonra ~1 sn duraklar (okunabilirlik + e2e penceresi) — README: "İçinde gerçekten çalışanlar" tablosuna **Ağ servisleri + güvenlik duvarı** ve **Mağaza kaynakları + proxy** satırları, yeni **Ağ, güvenlik duvarı ve mağaza proxy'si** bölümü (NET-SERVICES + STORE-PROXY bağlantıları, web/ISO dürüst sınır), bayat "kurulum testi kapsam dışı" iddiası install-smoke gerçeğiyle düzeltildi — `e2e/bootShowcase.spec.ts`
 - [x] **Güvenlik duvarı + port smoke**: ISO'ya **nftables** — `/etc/nftables.conf` (INPUT drop; yalnız lo/mevcut/DNS-DHCP/ICMPv6 + 22/tcp + 445/tcp; FORWARD drop), `systemctl enable nftables` (canlı `exec-once` + kurulum); babel-install PKGS'ye `openssh samba nftables`; **install-smoke Aşama 1b** — canlı ISO'da `ss -lnt` 22+445 + nftables aktif doğrulaması (PORTSMOKE-OK); Denetim Masası → Güvenlik'te nftables kartı — `e2e/firewall.spec.ts` + `NET-SERVICES.md`
 - [x] **Mağaza katalog proxy'si (son açık madde)**: `/babelapi/store-proxy?url=` — **vite dev/preview middleware** (web demosu) + **babeld endpoint** (ISO) aynı semantikle: yalnız https + host whitelist (SSRF yok) + 200KB/8sn sınırı + yalnız `<title>` döner; Mağaza → kaynak paneli **"Canlı başlığı çek"** + canlı/ayna rozeti (dürüst fallback) — `docs/STORE-PROXY.md` + `e2e/storeProxy.spec.ts`
 - [x] **Açık farkları kapat (OS-COMPARISON)**: "Bizde olmayanlar" 5 maddenin gerçek durumu güncellendi (Wine/Android araştırmaları ✓, ISO'da gerçek GPU/disk ✓, mağaza proxy'si hâlâ açık); "Sıraya alınanlar" Wine/TWA/Hakkında ✓ işaretlendi; **Ayarlar → Hakkında**'ya donanım künyesi (CPU/bellek/GPU/platform) + gerçek sürüm (`package.json` — `0.9.2` yerine) — `e2e/aboutHw.spec.ts`

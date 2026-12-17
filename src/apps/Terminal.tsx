@@ -28,7 +28,7 @@ export function Terminal({ win }: { win: WindowState }) {
   const t = useT();
   const [cwd, setCwd] = useState("/home/babel");
   const [lines, setLines] = useState<Line[]>([
-    { text: "BabelOS 0.9.2 (Nebula) · babel-shell", kind: "ok" },
+    { text: "BabelOS 0.11.0 (Nebula) · babel-shell", kind: "ok" },
     { text: t("term.welcome"), kind: "dim" },
     { text: "", kind: "out" },
   ]);
