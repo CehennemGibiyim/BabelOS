@@ -836,3 +836,7 @@
 @media (max-width: 640px) {
   .start-menu { inset-inline-start: 8px; }
 }
+
+/* Ekran paneli — masaüstü simge boyutu (İş 40). */
+.desktop-icons[data-iconsize="small"] .desktop-shortcut .app-icon { width: clamp(32px, 4.4vh, 44px); }
+.desktop-icons[data-iconsize="large"] .desktop-shortcut .app-icon { width: clamp(54px, 8vh, 76px); }
