@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("Denetim Masası → Güç: pil durumu ve eylemler görünür", async ({ page }) => {
   await page.goto("./");
-  await page.locator('.dock-button[data-app="control"]').click();
+  await page.locator('.desktop-shortcut[data-app="control"]').click();
   const cp = page.getByRole("dialog", { name: "Denetim Masası" }).first();
   await expect(cp).toBeVisible();
 
