@@ -25,17 +25,17 @@
 
 ## Bizde olmayanlar (açık farklar)
 
-1. **Gerçek mağaza web arayüzlerinin çerçeve içi çalıştırılması** — Play Store / Microsoft Store sayfaları `X-Frame-Options` / `frame-ancestors` ile çerçeveyi engeller. Yaklaşımımız: canlı çerçeve denemesi + her zaman "yeni sekmede aç" + **çevrimdışı katalog aynası** (web karşılığı olan uygulamalar BabelOS tarayıcısında çalıştırılır). Kök çözüm: yerel mağaza aynası API'si (sunucu tarafı proxy) — sunucu gerektirir.
-2. **Windows/macOS yerel ikili dosyalar (.exe/.app)** — web demosunda çalıştırmak mümkün değil. ISO/kurulum hedefinde Wine benzeri uyumluluk katmanı yol haritasında. Evrensel çalıştırıcı (`.bapp`/ilk-bayt) şimdilik mevcut paket biçimlerini route eder.
-3. **Android APK çalıştırma** — Android runtime gerektirir. Play Store uygulamalarının web/PWA karşılıkları çalıştırılabilir; TWA/paket katmanı (bubblewrap) ISO hedefi için değerlendirilir.
-4. **Donanım hızlandırma** — tarayıcı sınırları içinde (WebGL mevcut, gerçek GPU sürücüsü yok).
-5. **Dosya sistemi diske bağlı değil** — kalıcı depolama localStorage/IndexedDB (ISO hedefinde gerçek disk).
+1. **Gerçek mağaza web arayüzlerinin çerçeve içi çalıştırılması** — Play Store / Microsoft Store sayfaları `X-Frame-Options` / `frame-ancestors` ile çerçeveyi engeller. Yaklaşımımız: canlı çerçeve denemesi + her zaman "yeni sekmede aç" + **çevrimdışı katalog aynası** (web karşılığı olan uygulamalar BabelOS tarayıcısında çalıştırılır). Kök çözüm: yerel mağaza aynası API'si (sunucu tarafı proxy) — **hâlâ açık** (sunucu gerektirir, sıraya alındı).
+2. **Windows/macOS yerel ikili dosyalar (.exe/.app)** — web demosunda çalıştırmak mümkün değil (tarayıcı sandbox'ı). **Araştırma tamamlandı**: `docs/WINE-COMPAT.md` (Wine mimarisi, DXVK/VKD3D/Proton, dürüst sınırlar) + Mağaza → Microsoft Store .exe durum kartı (PR #76). ISO paket yol haritası hazır; kurulum paketleri sıradaki ISO işlerinde.
+3. **Android APK çalıştırma** — **Araştırma tamamlandı**: `docs/ANDROID-RUNTIME.md` (Waydroid/Redroid/AVD karşılaştırması) + `docs/TWA-BRIDGE.md` (bubblewrap/PWABuilder, iki yönlü köprü) + Mağaza → Google Play kartları (PR #74, #75). Web/PWA karşılıkları çalıştırılabilir; runtime ISO hedefi.
+4. **Donanım hızlandırma** — web demosunda WebGL mevcut (tarayıcı sınırı); **ISO'da gerçek GPU**: sürücü dedektörü + kurulum (NVIDIA/AMD/Intel, PR #65), Hyprland donanım hızlandırmalı.
+5. **Dosya sistemi diske bağlı değil** — web demosunda localStorage/IndexedDB (dürüst sınır); **ISO'da gerçek disk**: `babel-install` pacstrap + fstab + bootloader (PR #60–#65).
 
 ## Sıraya alınanlar
 
 - [x] **Ağ servisleri (smbd + sshd)** — ISO: Samba ev/genel paylaşımı + OpenSSH uzak kabuk; canlı ISO `exec-once`, kurulum `systemctl enable`; Denetim Masası → Ağ servis kartları (`docs/NET-SERVICES.md`, PR #84)
 
 - [ ] Mağaza katalog aynası sunucu proxy'si (canlı mağaza verisi — çevrimdışı ayna yerine)
-- [ ] ISO hedefi için Wine/Proton benzeri ikili uyumluluk katmanı araştırması
-- [ ] Android TWA/paket köprüsü araştırması (bubblewrap/PWABuilder)
-- [ ] Sistem Bilgisi "Hakkında" künye ekranı (donanım + OS derleme bilgisi)
+- [x] ISO hedefi için Wine/Proton benzeri ikili uyumluluk katmanı araştırması (`docs/WINE-COMPAT.md`, PR #76)
+- [x] Android TWA/paket köprüsü araştırması (`docs/TWA-BRIDGE.md` + `docs/ANDROID-RUNTIME.md`, PR #74–#75)
+- [x] Sistem Bilgisi "Hakkında" künye ekranı (donanım + OS derleme bilgisi — Settings → Hakkında: CPU/bellek/GPU/platform + gerçek sürüm, PR #87)

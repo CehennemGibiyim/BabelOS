@@ -12,6 +12,7 @@ import { persistenceStatus, requestPersistence, storageEstimate, type Persistenc
 import type { WindowState } from "../os/types";
 import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
 import { useCustom } from "../os/custom";
+import { hardware, memoryGB } from "./ControlPanel";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { pickPackageFile, uninstallPackage, downloadPackage, signAndDownload } from "../os/packages";
 import { createPackage } from "../os/appPackage";
@@ -578,16 +579,28 @@ export function Settings({ win }: { win: WindowState }) {
         )}
 
         {tab === "hakkinda" && (
-          <Panel title="BabelOS 0.9.2 — Nebula">
+          <Panel title={`BabelOS ${pkg.version} — Nebula`}>
             <div className="space-y-2 text-[12.5px] text-white/55">
               <div>{t("set.about.tagline")}</div>
               <div>{t("set.about.stats", { count: APPS.length })}</div>
-              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50">
-                babel-kernel 0.9.2-lts
+              <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50" data-testid="about-build">
+                babel-kernel {pkg.version}-lts
                 <br />
                 babeld 1.0.0 (HTTP + WS akış · araç çağrısı · dosya bağlamı)
                 <br />
-                babel-shell 0.9.2 (wayland uyumlu profil)
+                babel-shell {pkg.version} (wayland uyumlu profil)
+                <br />
+                derleme: web-demo · ISO: archiso (archlinux:base-devel)
+              </div>
+              {/* Donanım künyesi — tarayıcıdan okunan gerçek veriler. */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 font-mono text-[11.5px] text-white/50" data-testid="about-hardware">
+                cpu: {navigator.hardwareConcurrency || "?"} çekirdek
+                <br />
+                bellek: {memoryGB() ? `${memoryGB()} GB (tarayıcı tahmini)` : "bilinmiyor"}
+                <br />
+                gpu: {hardware().renderer || "bilinmiyor"}
+                <br />
+                platform: {(navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform || navigator.platform || "?"}
               </div>
             </div>
           </Panel>
