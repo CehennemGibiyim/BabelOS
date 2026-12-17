@@ -51,6 +51,24 @@ BabelOS ISO Linux dağıtımı → Wine/Proton doğrudan uyar:
 | **FEX/Box64** | x86 → ARM çevirisi | yalnız ARM donanımda |
 | **VM (KVM)** | tam Windows çekirdeği | anti-cheat/DRM son çare |
 
+## Modüler Wine MVP (ilk uygulama)
+
+Wine/Winetricks ISO'ya önceden gömülmez; kullanıcı isteğiyle kurulan modüldür. ISO kitine `babel-runtime-wine` komutu eklenmiştir:
+
+- `babel-runtime-wine status` — paketlerin kurulu olup olmadığını bildirir.
+- `sudo babel-runtime-wine install` — x86_64 ve pacman kontrolü yapar, kullanıcıdan açık onay alır; `pacman -Syu --needed wine wine-mono winetricks` ile güncel sistemi tek işlemde günceller ve paketleri kurar. Böylece Arch'ın tehlikeli kısmi yükseltmesi (`-Sy`) yapılmaz.
+- Wine ISO paket listesinde yer almaz; temel ISO boyutu artmaz.
+- **Bu yalnızca runtime paket kurulumudur; EXE başlatma, ayrı prefix arayüzü veya sandbox değildir.** Kurulum betiği güvenilmeyen Windows uygulaması çalıştırmaz ve açıkça sandbox/başlatıcının henüz olmadığını söyler. Uygulama çalıştırma ancak ayrı prefix + bubblewrap/systemd izolasyonu tasarlanıp test edildikten sonra açılmalıdır.
+- Web demosunda host komutlarını çalıştırma yetkisi yoktur; dolayısıyla bu komut yalnız kit üzerinden üretilen Linux ISO'da kullanılabilir.
+
+### Aşamalı teslimat
+
+1. **MVP-1 (bu değişiklik):** isteğe bağlı paket kurulum komutu + durum kontrolü, ISO'da varsayılan kapalı.
+2. **MVP-2:** Denetim Masası'na `babeld` üzerinden gerçek host yetenek/kurulum durumu ve ilerleme aktarımı; web demosunda salt açıklama kalır.
+3. **MVP-3:** her uygulama için ayrı Wine prefix, bubblewrap izolasyonu, dosya seçici ve uygulama başlatıcı; tehdit modeli ve testler tamamlanana dek çalıştırma kapalı.
+4. **MVP-4:** Mağaza Windows kategorisi, uyumluluk verisi ve isteğe bağlı DXVK/VKD3D oyun bileşenleri.
+5. Sonra Android için aynı modüler sınırda Waydroid araştırması/uygulaması.
+
 ## Sıraya alınanlar
 
 - [ ] ISO çekirdeğine 32-bit + Vulkan bayrakları

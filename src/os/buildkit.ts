@@ -156,6 +156,7 @@ fileformats=('efi' 'img' 'syslinux')
 file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
+  ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
 )
 `;
 
@@ -333,6 +334,47 @@ Environment=OLLAMA_HOST=http://127.0.0.1:11434
 
 [Install]
 WantedBy=multi-user.target
+`;
+
+const WINE_RUNTIME = `#!/usr/bin/env bash
+# BabelOS isteğe bağlı Wine çalışma zamanı — ISO'ya gömülmez.
+# Kullanım: sudo babel-runtime-wine install | status
+set -euo pipefail
+
+command_name="\${1:-help}"
+case "$command_name" in
+  status)
+    if pacman -Q wine wine-mono winetricks >/dev/null 2>&1; then
+      echo "Wine çalışma zamanı kurulu."
+      pacman -Q wine wine-mono winetricks
+    else
+      echo "Wine çalışma zamanı kurulu değil (isteğe bağlı modül)."
+      exit 1
+    fi
+    ;;
+  install)
+    if [[ "$(uname -m)" != "x86_64" ]]; then
+      echo "Hata: ilk Wine modülü yalnız x86_64 ISO içindir." >&2; exit 2
+    fi
+    if [[ "$EUID" -ne 0 ]]; then
+      echo "Kullanım: sudo babel-runtime-wine install" >&2; exit 2
+    fi
+    if ! command -v pacman >/dev/null 2>&1; then
+      echo "Hata: bu sistemde pacman yok; kurulum desteklenmiyor." >&2; exit 2
+    fi
+    echo "Bu işlem ağdan Wine, Wine Mono ve Winetricks paketlerini indirecek."
+    echo "Paket boyutu ve pacman onayı sonraki adımda gösterilir."
+    read -r -p "İsteğe bağlı Wine modülünü kur? [y/N] " answer
+    [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "İptal edildi."; exit 0; }
+    pacman -Syu --needed wine wine-mono winetricks
+    echo "Wine araçları kuruldu. Güvenlik notu: henüz BabelOS sandbox/uygulama başlatıcısı yok."
+    echo "Güvenilmeyen EXE dosyalarını çalıştırmayın; bu komut hiçbir uygulamayı çalıştırmaz."
+    ;;
+  *)
+    echo "Kullanım: sudo babel-runtime-wine install | babel-runtime-wine status"
+    exit 2
+    ;;
+esac
 `;
 
 const BABEL_CLI = `#!/usr/bin/env bash
@@ -1412,6 +1454,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
     { path: ".github/workflows/pages.yml", content: PAGES_YML },

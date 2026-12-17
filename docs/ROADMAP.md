@@ -72,3 +72,10 @@
 ## Katkı vermek
 En hızlı katkı: **kendi dilini yerleşik paket yap** (`docs/LANGUAGES.md` — 10 dakika).
 Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tartışalım.
+
+### İş 41 — Modüler Wine çalışma zamanı (başlatıldı)
+- [x] MVP-1: ISO kitine isteğe bağlı `babel-runtime-wine install/status` komutu; ISO temel paket listesi Wine'sız kalır, x86_64/pacman guard + kullanıcı onayı + tam sistem güncellemesi (`pacman -Syu`) vardır.
+- [ ] MVP-2: `babeld` yetenek/status/kurulum ilerlemesi → Denetim Masası; web demosu salt açıklama.
+- [ ] MVP-3: ayrı prefix + bubblewrap/systemd izolasyonu; güvenlik testleri geçene kadar Windows uygulaması yürütme kapalı.
+- [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
+- [ ] Sonraki: Waydroid'i aynı isteğe bağlı/modüler kurulum yaklaşımıyla ele al.
