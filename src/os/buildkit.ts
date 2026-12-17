@@ -1055,6 +1055,37 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
             self._send(200, {"log": LOG})
+        elif path == "/api/store-proxy":
+            # Mağaza katalog proxy'si (ISO tarafı — web demosundaki vite
+            # middleware ile aynı semantik): whitelist dışına ve http'ye
+            # karşı dürüst {ok:false} döner; ayna modu her zaman yedektir.
+            from urllib.parse import urlparse, parse_qs
+            import urllib.request as _u
+            import re as _re
+            qs = parse_qs(urlparse(self.path).query)
+            raw = (qs.get("url") or [""])[0]
+            res = {"ok": False, "error": "url yok"}
+            try:
+                tgt = urlparse(raw)
+                host = (tgt.hostname or "").lower()
+                allowed = any(host == h or host.endswith("." + h) for h in
+                              ("apps.microsoft.com", "play.google.com",
+                               "chromewebstore.google.com", "github.com",
+                               "www.microsoft.com"))
+                if tgt.scheme != "https":
+                    res = {"ok": False, "error": "yalnızca https"}
+                elif not allowed:
+                    res = {"ok": False, "error": "whitelist dışı host: " + host}
+                else:
+                    req = _u.Request(raw, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
+                    with _u.urlopen(req, timeout=8) as resp:
+                        body = resp.read(200000).decode("utf-8", "replace")
+                        m = _re.search(r"<title[^>]*>([^<]{1,200})</title>", body, _re.I)
+                        res = {"ok": 200 <= resp.status < 300, "status": resp.status,
+                               "title": (m.group(1).strip() if m else ""), "url": raw}
+            except Exception as e:
+                res = {"ok": False, "error": str(e)}
+            self._send(200, res)
         else:
             self._send(404, {"error": "bilinmeyen yol"})
 

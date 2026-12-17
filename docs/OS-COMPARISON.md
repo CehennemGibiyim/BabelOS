@@ -25,7 +25,7 @@
 
 ## Bizde olmayanlar (açık farklar)
 
-1. **Gerçek mağaza web arayüzlerinin çerçeve içi çalıştırılması** — Play Store / Microsoft Store sayfaları `X-Frame-Options` / `frame-ancestors` ile çerçeveyi engeller. Yaklaşımımız: canlı çerçeve denemesi + her zaman "yeni sekmede aç" + **çevrimdışı katalog aynası** (web karşılığı olan uygulamalar BabelOS tarayıcısında çalıştırılır). Kök çözüm: yerel mağaza aynası API'si (sunucu tarafı proxy) — **hâlâ açık** (sunucu gerektirir, sıraya alındı).
+1. **Gerçek mağaza web arayüzlerinin çerçeve içi çalıştırılması** — Play Store / Microsoft Store sayfaları `X-Frame-Options` / `frame-ancestors` ile çerçeveyi engeller. Yaklaşımımız: canlı çerçeve denemesi + her zaman "yeni sekmede aç" + **çevrimdışı katalog aynası** (web karşılığı olan uygulamalar BabelOS tarayıcısında çalıştırılır). **Kök çözüm uygulandı**: sunucu katalog proxy'si (`/babelapi/store-proxy`) — vite dev/preview (web demosu) + babeld (ISO) aynı whitelist kurallarıyla; Mağaza'da "Canlı başlığı çek" + canlı/ayna rozeti (`docs/STORE-PROXY.md`). GitHub Pages statik kaldığı için orada ayna modu yedektir.
 2. **Windows/macOS yerel ikili dosyalar (.exe/.app)** — web demosunda çalıştırmak mümkün değil (tarayıcı sandbox'ı). **Araştırma tamamlandı**: `docs/WINE-COMPAT.md` (Wine mimarisi, DXVK/VKD3D/Proton, dürüst sınırlar) + Mağaza → Microsoft Store .exe durum kartı (PR #76). ISO paket yol haritası hazır; kurulum paketleri sıradaki ISO işlerinde.
 3. **Android APK çalıştırma** — **Araştırma tamamlandı**: `docs/ANDROID-RUNTIME.md` (Waydroid/Redroid/AVD karşılaştırması) + `docs/TWA-BRIDGE.md` (bubblewrap/PWABuilder, iki yönlü köprü) + Mağaza → Google Play kartları (PR #74, #75). Web/PWA karşılıkları çalıştırılabilir; runtime ISO hedefi.
 4. **Donanım hızlandırma** — web demosunda WebGL mevcut (tarayıcı sınırı); **ISO'da gerçek GPU**: sürücü dedektörü + kurulum (NVIDIA/AMD/Intel, PR #65), Hyprland donanım hızlandırmalı.
@@ -35,7 +35,7 @@
 
 - [x] **Ağ servisleri (smbd + sshd)** — ISO: Samba ev/genel paylaşımı + OpenSSH uzak kabuk; canlı ISO `exec-once`, kurulum `systemctl enable`; Denetim Masası → Ağ servis kartları (`docs/NET-SERVICES.md`, PR #84)
 
-- [ ] Mağaza katalog aynası sunucu proxy'si (canlı mağaza verisi — çevrimdışı ayna yerine)
+- [x] Mağaza katalog aynası sunucu proxy'si (`/babelapi/store-proxy` — vite middleware + babeld endpoint, whitelist+https+200KB sınırı; Mağaza arayüzü canlı/ayna rozeti — `docs/STORE-PROXY.md`, PR #88)
 - [x] ISO hedefi için Wine/Proton benzeri ikili uyumluluk katmanı araştırması (`docs/WINE-COMPAT.md`, PR #76)
 - [x] Android TWA/paket köprüsü araştırması (`docs/TWA-BRIDGE.md` + `docs/ANDROID-RUNTIME.md`, PR #74–#75)
 - [x] Sistem Bilgisi "Hakkında" künye ekranı (donanım + OS derleme bilgisi — Settings → Hakkında: CPU/bellek/GPU/platform + gerçek sürüm, PR #87)
