@@ -21,7 +21,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
+type Tab = "programs" | "system" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
 
 export function hardware(): { renderer: string } {
   try {
@@ -54,6 +54,13 @@ function btApi(): boolean {
 export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
+  // Ekran paneli: pencere boyutu (çözünürlük seçiminin girdisi).
+  const [screenView, setScreenView] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const onResize = () => setScreenView({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [battery, setBattery] = useState<{ level: number; charging: boolean; dischargingTime: number } | null>(null);
   const snapshots = useOS((st) => st.snapshots);
   const [snapLabel, setSnapLabel] = useState("");
@@ -196,6 +203,7 @@ export default function ControlPanel() {
           ["programs", t("cp.programs")],
           ["system", t("cp.system")],
           ["appearance", t("cp.appearance")],
+          ["ekran", t("cp.display")],
           ["a11y", t("cp.a11y")],
           ["datetime", t("cp.datetime")],
           ["network", t("cp.network")],
@@ -318,6 +326,71 @@ export default function ControlPanel() {
           </Panel>
         )}
 
+        {tab === "ekran" && (() => {
+          const uiScale = settings.uiScale || 1;
+          const presets = [
+            { id: "fhd", w: 1920, h: 1080 },
+            { id: "hdplus", w: 1600, h: 900 },
+            { id: "wxga", w: 1366, h: 768 },
+            { id: "hd", w: 1280, h: 720 },
+          ];
+          const native = Math.abs(uiScale - 1) < 0.01;
+          const matched = presets.find(p => Math.abs(uiScale - screenView.w / p.w) < 0.012);
+          const choice: string = native ? "native" : matched ? matched.id : "";
+          const eff = { w: Math.round(screenView.w / uiScale), h: Math.round(screenView.h / uiScale) };
+          const applyRes = (v: string) => {
+            if (v === "native") { patchSettings({ uiScale: 1 }); return; }
+            const p = presets.find(x => x.id === v);
+            if (!p) return;
+            // Pencere genişliği / hedef genişlik = düzen ölçeği; 1280'lik pencerede
+            // 1920×1080 seçimi %67 ölçek → masaüstü tam 1920×1080 CSS px döşenir.
+            patchSettings({ uiScale: Math.min(2, Math.max(0.5, screenView.w / p.w)) });
+          };
+          return (
+          <div className="grid items-start gap-7 p-1 md:grid-cols-[1.3fr_1fr]">
+            <Panel title={t("cp.screen.res")}>
+              <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-white/75">
+                <span className="text-white/45">{t("cp.screen.window")}</span>
+                <b className="font-mono" data-screen-window-size>{screenView.w}×{screenView.h}</b>
+              </div>
+              <Segmented
+                value={choice}
+                onChange={applyRes}
+                options={[
+                  ...presets.map(p => ({ value: p.id, label: `${p.w}×${p.h}` })),
+                  { value: "native", label: t("cp.screen.native") },
+                ]}
+              />
+              <div className="mt-2.5 text-[12.5px]" data-screen-effective>
+                <span className="text-white/45">{t("cp.screen.effective")}: </span>
+                <b className="font-mono">{eff.w}×{eff.h}</b>
+              </div>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("cp.screen.res.note")}</p>
+            </Panel>
+            <Panel title={t("cp.screen.scale")}>
+              <label className="flex items-center gap-3">
+                <input type="range" min={0.5} max={2} step={0.05} value={uiScale} data-screen-scale-slider
+                  aria-label={t("cp.screen.scale")} className="flex-1"
+                  onChange={(e) => patchSettings({ uiScale: Number(e.target.value) })} />
+                <output data-screen-scale className="w-12 text-right text-[12.5px] font-mono">{Math.round(uiScale * 100)}%</output>
+              </label>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("cp.screen.scale.note")}</p>
+            </Panel>
+            <Panel title={t("cp.screen.icons")}>
+              <Segmented
+                value={settings.iconSize ?? "medium"}
+                onChange={(v) => patchSettings({ iconSize: v })}
+                options={[
+                  { value: "small" as const, label: t("cp.screen.icon.s") },
+                  { value: "medium" as const, label: t("cp.screen.icon.m") },
+                  { value: "large" as const, label: t("cp.screen.icon.l") },
+                ]}
+              />
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("cp.screen.icons.note")}</p>
+            </Panel>
+          </div>
+          );
+        })()}
         {tab === "a11y" && (
           <Panel title={t("cp.a11y")}>
             <div className="space-y-3" data-a11y-panel>

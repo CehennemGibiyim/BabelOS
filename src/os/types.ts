@@ -81,6 +81,8 @@ export interface Settings {
   clock24: boolean;
   /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */
   uiScale: number;
+  /** Masaüstü kısayol simgesi boyutu (Denetim Masası → Ekran). */
+  iconSize?: "small" | "medium" | "large";
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

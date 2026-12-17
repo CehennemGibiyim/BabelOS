@@ -139,6 +139,7 @@ function loadSettings(): Settings {
     showClock: true,
     clock24: true,
     uiScale: 1,
+    iconSize: "medium",
     theme: "dark",
     brightness: 1,
     workspaces: 1,

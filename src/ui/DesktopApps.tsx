@@ -14,6 +14,7 @@ const utilities = ["monitor", "settings"];
 export function DesktopIcons() {
   const t = useT();
   const open = useOS(s => s.openApp);
+  const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
   const installed = custom.filter(app => app.shortcut !== false);
@@ -22,7 +23,7 @@ export function DesktopIcons() {
   );
   const hidden = installed.length - Math.min(installed.length, 6);
   return (
-    <nav className="desktop-icons">
+    <nav className="desktop-icons" data-iconsize={iconSize}>
       {apps.map(app => (
         <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
