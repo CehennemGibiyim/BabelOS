@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import pkg from "../../package.json";
 import { useOS } from "../os/store";
 import { useCustom } from "../os/custom";
+import { storageEstimate } from "../os/storageInfo";
 import { APPS } from "../os/appmeta";
 import { useT } from "../os/i18n";
 import { uninstallPackage } from "../os/packages";
@@ -20,7 +21,7 @@ import { AppIcon } from "../ui/AppIcon";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "sec" | "compat";
+type Tab = "programs" | "system" | "appearance" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
 
 function hardware(): { renderer: string } {
   try {
@@ -54,6 +55,15 @@ export default function ControlPanel() {
   const t = useT();
   const [tab, setTab] = useState<Tab>("programs");
   const [battery, setBattery] = useState<{ level: number; charging: boolean; dischargingTime: number } | null>(null);
+  const snapshots = useOS((st) => st.snapshots);
+  const [snapLabel, setSnapLabel] = useState("");
+  const [storageEst, setStorageEst] = useState<{ usage: number; quota: number } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    storageEstimate().then((e) => alive && setStorageEst(e));
+    return () => { alive = false; };
+  }, []);
   const [wakeLock, setWakeLock] = useState<WakeLockSentinel | null>(null);
   const [wakeLockBusy, setWakeLockBusy] = useState(false);
   const wakeLockSupported = typeof navigator !== "undefined" && "wakeLock" in navigator;
@@ -192,6 +202,7 @@ export default function ControlPanel() {
           ["bt", t("cp.bt")],
           ["hws", t("cp.hws")],
           ["power", t("cp.power")],
+          ["recovery", t("cp.recovery")],
           ["sec", t("cp.sec")],
           ["compat", t("cp.compat")],
         ] as const).map(([id, label]) => (
@@ -497,6 +508,100 @@ export default function ControlPanel() {
           </Panel>
         )}
 
+        {tab === "recovery" && (
+          <Panel title={t("cp.recovery")}>
+            <div className="space-y-3" data-recovery-panel>
+              {/* Geri yükleme noktaları */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="recovery-snapshots">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.rec.snapshots")}</span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] text-white/55">{snapshots.length}/5</span>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={snapLabel}
+                    onChange={(e) => setSnapLabel(e.target.value)}
+                    placeholder={t("cp.rec.labelPh")}
+                    aria-label={t("cp.rec.labelPh")}
+                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-[12px] text-white/85"
+                    data-testid="recovery-label"
+                  />
+                  <button
+                    onClick={() => {
+                      const label = snapLabel.trim() || new Date().toLocaleString(settings.locale);
+                      if (useOS.getState().takeSnapshot(label)) setSnapLabel("");
+                    }}
+                    className="rounded-lg bg-sky-500/20 px-3 py-1.5 text-[11.5px] font-medium text-sky-200 hover:bg-sky-500/30"
+                    data-testid="recovery-take"
+                  >
+                    {t("cp.rec.take")}
+                  </button>
+                </div>
+                <ul className="mt-2 space-y-1.5" data-testid="recovery-list">
+                  {!snapshots.length && <li className="text-[11.5px] text-white/45">{t("cp.rec.empty")}</li>}
+                  {[...snapshots].reverse().map((sn) => (
+                    <li key={sn.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-2.5 py-1.5">
+                      <span className="text-[12px] text-white/85">{sn.label}</span>
+                      <span className="text-[10.5px] tabular-nums text-white/40">
+                        {new Date(sn.at).toLocaleString(settings.locale)}
+                      </span>
+                      <div className="ms-auto flex gap-1.5">
+                        <button
+                          onClick={() => useOS.getState().restoreSnapshot(sn.id)}
+                          className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-200 hover:bg-emerald-500/25"
+                          data-testid={`recovery-restore-${sn.label}`}
+                        >
+                          {t("cp.rec.restore")}
+                        </button>
+                        <button
+                          onClick={() => useOS.getState().deleteSnapshot(sn.id)}
+                          className="rounded bg-white/[0.07] px-2 py-0.5 text-[10.5px] text-white/60 hover:bg-white/15"
+                        >
+                          {t("cp.rec.delete")}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-[10.5px] leading-relaxed text-white/40">{t("cp.rec.note")}</p>
+              </div>
+
+              {/* Disk sağlığı */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="recovery-health">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.rec.health")}</span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] text-white/55">{t("cp.rec.smart")}</span>
+                </div>
+                {storageEst ? (
+                  <div className="text-[11.5px] text-white/65" data-testid="recovery-storage">
+                    {t("cp.rec.storage", {
+                      usage: (storageEst.usage / 1048576).toFixed(1),
+                      quota: (storageEst.quota / 1048576).toFixed(0),
+                    })}
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400"
+                        style={{ width: `${Math.min(100, Math.round((storageEst.usage / Math.max(1, storageEst.quota)) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[11.5px] text-white/55">{t("cp.rec.storageNone")}</div>
+                )}
+                <div className="mt-2 flex items-center gap-2 text-[11px]">
+                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-200">ISO</span>
+                  <span className="text-white/55">
+                    {t("cp.rec.smartIso")}
+                  </span>
+                  <a className="ms-auto text-sky-300 underline-offset-2 hover:underline"
+                    href="https://github.com/CehennemGibiyim/BabelOS/blob/main/docs/NET-SERVICES.md"
+                    target="_blank" rel="noreferrer noopener">{t("cp.netServices.doc")}</a>
+                </div>
+                <p className="mt-2 text-[10.5px] leading-relaxed text-white/40">{t("cp.rec.smartNote")}</p>
+              </div>
+            </div>
+          </Panel>
+        )}
         {tab === "power" && (
           <Panel title={t("cp.power")}>
             <div className="space-y-3" data-power-panel>

@@ -18,6 +18,14 @@ export interface TrashItem {
   at: number;
 }
 
+/** Geri yükleme noktası — fs anlık görüntüsü (Kurtarma). */
+export interface FsSnapshot {
+  id: string;
+  at: number;
+  label: string;
+  fs: FSNode;
+}
+
 export interface ProcessInfo {
   pid: number;
   appId: string;

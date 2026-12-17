@@ -208,6 +208,7 @@ mkinitcpio-archiso
 networkmanager
 openssh
 samba
+smartmontools
 sudo
 
 # Grafik yığını — Wayland kabuk
@@ -400,6 +401,16 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   echo
   echo "--- Depolama ---"
   lsblk -o NAME,SIZE,TYPE,MODEL 2>/dev/null || true
+  echo
+  echo "--- Disk sağlığı (S.M.A.R.T.) ---"
+  if command -v smartctl >/dev/null 2>&1; then
+    smartctl --scan 2>/dev/null | awk '{print $1}' | while read -r d; do
+      echo "[$d]"
+      smartctl -H -A "$d" 2>/dev/null | grep -E "Model Family|Device Model|Serial Number|SMART overall|Power_On_Hours|Reallocated_Sector|Pending" || true
+    done
+  else
+    echo "smartmontools yok"
+  fi
   echo
   echo "--- PCI (sürücüler dahil) ---"
   lspci -k 2>/dev/null || echo "pciutils yok"

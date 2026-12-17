@@ -13,7 +13,7 @@ const customApps = () => {
 };
 import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, insertAt, parentOf, copyInto, moveInto } from "./fs";
 import { layoutFor } from "./kbLayout";
-import type { AISettings, ChatMessage, FSNode, TrashItem, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
+import type { AISettings, ChatMessage, FSNode, FsSnapshot, TrashItem, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
 interface LogEntry {
   at: number;
@@ -38,6 +38,7 @@ interface OSState {
   /** Son geri alınabilir fs anı (tek seviye — sil/taşı/yeniden adlandır öncesi). */
   fsUndo: { root: FSNode } | null;
   trash: TrashItem[];
+  snapshots: FsSnapshot[];
   /** OS geneli metin panosu (Ctrl+C/X — uygulamalar arası taşıma). */
   sysClipboard: string;
   diskConflict: boolean;
@@ -73,6 +74,9 @@ interface OSState {
   deletePath: (path: string) => boolean;
   trashRestore: (id: string) => boolean;
   trashEmpty: () => void;
+  takeSnapshot: (label: string) => boolean;
+  restoreSnapshot: (id: string) => boolean;
+  deleteSnapshot: (id: string) => void;
   setFsClipboard: (clip: { paths: string[]; cut: boolean } | null) => void;
   pasteInto: (destDir: string) => boolean;
   movePath: (srcPath: string, destDir: string) => boolean;
@@ -99,6 +103,20 @@ const pidOfSystem: ProcessInfo[] = [
 ];
 
 const SETTINGS_KEY = "babelos.settings.v1";
+const SNAP_KEY = "babelos.snapshots.v1";
+
+function loadSnapshots(): FsSnapshot[] {
+  try {
+    const raw = localStorage.getItem(SNAP_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw) as FsSnapshot[];
+      if (Array.isArray(arr)) return arr.filter((x) => x && typeof x.id === "string" && x.fs);
+    }
+  } catch {
+    /* yoksay */
+  }
+  return [];
+}
 
 function saveSettings(settings: Settings) {
   try {
@@ -181,6 +199,7 @@ export const useOS = create<OSState>((set, get) => ({
   fsClipboard: null,
   fsUndo: null,
   trash: [],
+  snapshots: loadSnapshots(),
   sysClipboard: "",
   diskConflict: false,
   diskStatus: diskSession.initial.state,
@@ -456,6 +475,33 @@ export const useOS = create<OSState>((set, get) => ({
   trashEmpty: () => {
     set({ trash: [] });
     get().addLog("warn", "çöp boşaltıldı");
+  },
+  takeSnapshot: (label) => {
+    const fs = get().fs;
+    const snap: FsSnapshot = { id: `snap-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, at: Date.now(), label, fs: structuredClone(fs) };
+    const next = [...get().snapshots, snap].slice(-5);
+    try {
+      localStorage.setItem(SNAP_KEY, JSON.stringify(next));
+    } catch {
+      get().notify("Kurtarma", "Anlık görüntü kaydedilemedi — depolama dolu olabilir.", "⚠", "warn");
+      return false;
+    }
+    set({ snapshots: next });
+    get().addLog("info", `geri yükleme noktası: ${label}`);
+    return true;
+  },
+  restoreSnapshot: (id) => {
+    const snap = get().snapshots.find((x) => x.id === id);
+    if (!snap) return false;
+    set({ fs: structuredClone(snap.fs), diskStatus: "ready" });
+    get().notify("Kurtarma", `“${snap.label}” geri yüklendi`, "↩", "ok");
+    get().addLog("warn", `geri yükleme uygulandı: ${snap.label}`);
+    return true;
+  },
+  deleteSnapshot: (id) => {
+    const next = get().snapshots.filter((x) => x.id !== id);
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify(next)); } catch { /* yoksay */ }
+    set({ snapshots: next });
   },
 
   renamePath: (path, name) => {
