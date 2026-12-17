@@ -257,6 +257,15 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
   try {
     const port = await waitForPort(child);
 
+    // Read-only Wine status API — fixed package names and no mutation endpoint.
+    const wineRes = await fetch(`http://127.0.0.1:${port}/api/runtime/wine`);
+    const wine = (await wineRes.json()) as { runtime: string; available: boolean; ready: boolean; installed: Record<string, boolean> };
+    assert.equal(wineRes.status, 200);
+    assert.equal(wine.runtime, "wine");
+    assert.equal(typeof wine.available, "boolean");
+    assert.equal(typeof wine.ready, "boolean");
+    assert.deepEqual(Object.keys(wine.installed).sort(), ["wine", "wine-mono", "winetricks"].sort());
+
     // /health
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;
     assert.equal(health.ok, true);
