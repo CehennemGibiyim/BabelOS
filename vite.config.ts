@@ -49,26 +49,80 @@ async function storeProxyFetch(raw: string | null): Promise<StoreProxyResult> {
   }
 }
 
+/* CRX indirme zinciri (Chrome Web Store → .bext): sunucu tarafında indirir,
+   böylece tarayıcı CORS'u engellemez. URL istemciden değil sabit Google
+   şablonundan kurulur (SSRF yok); kimlik [a-p]{32} ile sınırlı, boyut 16 MB
+   ile sınırlı. GitHub Pages statik → uç nokta yok (istemci dürüst hata alır). */
+const CRX_ID_RE = /^[a-p]{32}$/;
+const CRX_MAX_BYTES = 16 * 1024 * 1024;
+const CRX_UA = "BabelOS-Store-Proxy/1.0 (+https://github.com/CehennemGibiyim/BabelOS)";
+
+function crxFetchTarget(id: string): string {
+  return `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=120.0.0.0&acceptformat=crx2,crx3&x=id%3D${id}%26uc`;
+}
+
 type ConnectLike = (
   req: { url?: string },
   res: {
     statusCode: number;
     setHeader(name: string, value: string): void;
-    end(body: string): void;
+    end(body: string | Uint8Array): void;
   },
   next: () => void,
 ) => void;
 
 function storeProxyPlugin() {
+  const sendJson = (res: Parameters<ConnectLike>[1], code: number, body: unknown) => {
+    res.statusCode = code;
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.setHeader("cache-control", "no-store");
+    res.end(JSON.stringify(body));
+  };
+
   const middleware: ConnectLike = (req, res, next) => {
-    if (!req.url || !req.url.startsWith("/babelapi/store-proxy")) return next();
+    if (!req.url) return next();
+
+    if (req.url.startsWith("/babelapi/crx-fetch")) {
+      const u = new URL(req.url, "http://localhost");
+      const id = u.searchParams.get("id") ?? "";
+      if (!CRX_ID_RE.test(id)) return sendJson(res, 400, { ok: false, error: "geçersiz uzantı kimliği" });
+      void (async () => {
+        try {
+          const upstream = await fetch(crxFetchTarget(id), {
+            headers: { "user-agent": CRX_UA },
+            redirect: "follow",
+            signal: AbortSignal.timeout(20_000),
+          });
+          if (!upstream.ok || !upstream.body) return sendJson(res, 502, { ok: false, error: `upstream HTTP ${upstream.status}` });
+          const reader = upstream.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let total = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > CRX_MAX_BYTES) {
+              await reader.cancel();
+              return sendJson(res, 413, { ok: false, error: "CRX boyut sınırı" });
+            }
+            chunks.push(value);
+          }
+          const body = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+          res.statusCode = 200;
+          res.setHeader("content-type", "application/octet-stream");
+          res.setHeader("content-length", String(total));
+          res.setHeader("cache-control", "no-store");
+          res.end(body);
+        } catch (e) {
+          sendJson(res, 502, { ok: false, error: e instanceof Error ? e.message : "indirme hatası" });
+        }
+      })();
+      return;
+    }
+
+    if (!req.url.startsWith("/babelapi/store-proxy")) return next();
     const u = new URL(req.url, "http://localhost");
-    void storeProxyFetch(u.searchParams.get("url")).then((result) => {
-      res.statusCode = 200;
-      res.setHeader("content-type", "application/json; charset=utf-8");
-      res.setHeader("cache-control", "no-store");
-      res.end(JSON.stringify(result));
-    });
+    void storeProxyFetch(u.searchParams.get("url")).then((result) => sendJson(res, 200, result));
   };
   return {
     name: "babelos-store-proxy",

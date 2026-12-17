@@ -22,6 +22,7 @@ import {
 import { createExtensionManifest, isNewerPackageVersion, packageVersionOf } from "../os/extensionPackage";
 import { scriptConsentText } from "../os/extensionPolicy";
 import { detectRuntime, planInstall, type RuntimeDetection, type RuntimePlan } from "../os/runtime";
+import { apiBase, crxToBext, fetchCrx } from "../os/crx";
 import { installFromTextSigned } from "../os/packages";
 import { parsePackage } from "../os/appPackage";
 import type { Verification } from "../os/signing";
@@ -481,18 +482,54 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
   const [twaKey, setTwaKey] = useState("");
   const [proxy, setProxy] = useState<{ ok: boolean; title?: string; error?: string; status?: number } | null>(null);
   const [proxyBusy, setProxyBusy] = useState(false);
+  const [crxBusy, setCrxBusy] = useState<string | null>(null);
 
-  /** Sunucu proxy'si (vite dev/preview + babeld): mağaza sayfasının başlığını çeker. */
+  /** Sunucu proxy'si (vite dev/preview + babeld): mağaza sayfasının başlığını çeker.
+   *  apiBase(): ISO'da web kabuğu file:// ile açılır → babeld mutlak adresle. */
   const probeProxy = async () => {
     setProxyBusy(true);
     try {
-      const r = await fetch(`/babelapi/store-proxy?url=${encodeURIComponent(src.home)}`);
+      const r = await fetch(`${apiBase()}/store-proxy?url=${encodeURIComponent(src.home)}`);
       const data = (await r.json()) as { ok: boolean; title?: string; error?: string; status?: number };
       setProxy(data);
     } catch {
       setProxy({ ok: false, error: "proxy uç noktası yok (yalnızca dev/preview/ISO)" });
     } finally {
       setProxyBusy(false);
+    }
+  };
+
+  /** Chrome Web Store indir → dönüştür → imzalı kurulum zincirinden kur. */
+  const crxInstall = async (name: string, extId: string) => {
+    setCrxBusy(extId);
+    try {
+      const buf = await fetchCrx(extId);
+      const { text, notes } = await crxToBext(buf, extId);
+      const parsed = JSON.parse(text) as { kind?: string; name?: string; permissionNote?: string };
+      if (parsed.kind === "script") {
+        // Betik modu web demosunda çalışmaz (dürüst sınır); ISO kabuğunda izin ister.
+        if (!canLoadScriptExtensions()) {
+          useOS.getState().notify(t("store.crx.scriptWeb.t"), t("store.crx.scriptWeb.b"), "🧩", "warn");
+          return;
+        }
+        if (!window.confirm(scriptConsentText(parsed.name ?? name, parsed.permissionNote ?? ""))) {
+          useOS.getState().notify(t("store.cancelled.t"), t("store.cancelled.b"), "🧩", "warn");
+          return;
+        }
+      }
+      const outcome = await installFromExtensionText(text, true);
+      if (outcome.installed) {
+        // Başarı bildirimi installFromExtensionText içinden gelir (tek bildirim);
+        // dönüşüm kapsamı log'a yazılır.
+        if (notes.length) useOS.getState().addLog("ok", `CRX dönüşümü (${name}): ${notes.join(" · ")}`);
+      } else if (outcome.verification.status !== "revoked" && outcome.verification.status !== "invalid") {
+        // Reddedilen/iptal yolları zaten kendi bildirimini yazdı.
+        useOS.getState().notify(t("store.crx.fail.t"), outcome.rejected ?? outcome.result.error?.message ?? t("store.crx.fail.b"), "🧩", "err");
+      }
+    } catch (e) {
+      useOS.getState().notify(t("store.crx.fail.t"), e instanceof Error ? e.message : t("store.crx.fail.b"), "🧩", "err");
+    } finally {
+      setCrxBusy(null);
     }
   };
   const pkgOk = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(twaPkg.trim());
@@ -542,8 +579,11 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
       </Panel>
       <Panel title={t("store.src.mirror")}>
         <p className="text-[11px] leading-relaxed text-white/45">{t("store.src.mirrorNote")}</p>
+        {id === "cws" && <p className="mt-1 text-[11px] leading-relaxed text-cyan-100/70" data-crx-note>{t("store.crx.note")}</p>}
         <ul className="mt-2 space-y-2">
-          {src.apps.map((app) => (
+          {src.apps.map((app) => {
+            const extId = id === "cws" ? app.page.match(/\/([a-p]{32})(?:[/?#]|$)/)?.[1] ?? null : null;
+            return (
             <li key={app.name} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5" data-mirror-app>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[12.5px] font-semibold text-white/90">{app.name}</span>
@@ -553,12 +593,19 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
                   {app.web && (
                     <Btn size="sm" variant="primary" onClick={() => useOS.getState().openApp("browser", { url: app.web })}>{t("store.src.run")}</Btn>
                   )}
+                  {extId && (
+                    <Btn size="sm" variant="primary" data-testid={`crx-install-${extId}`} disabled={crxBusy === extId}
+                      onClick={() => void crxInstall(app.name, extId)}>
+                      {crxBusy === extId ? "…" : t("store.crx.install")}
+                    </Btn>
+                  )}
                   <Btn size="sm" variant="ghost" onClick={() => window.open(app.page, "_blank", "noopener")}>{t("store.src.page")}</Btn>
                 </div>
               </div>
               <p className="mt-0.5 text-[11px] text-white/45">{app.desc}</p>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </Panel>
 

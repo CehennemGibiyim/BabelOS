@@ -56,7 +56,37 @@ yokken kullanıcı hiçbir şey kaybetmez.
 - Sınır: yalnızca `title` çıkardığı için içerik sunucuya geri dönmez —
   gizlilik yükü minimal.
 
+## CRX indirme zinciri (`/babelapi/crx-fetch`)
+
+Aynı ailenin ikinci ucu — **Chrome Web Store → indir → `.bext` → kur**:
+
+```
+GET /babelapi/crx-fetch?id=<32 karakter a–p>
+```
+
+- **URL istemciden gelmez**: `clients2.google.com/service/update2/crx`
+  şablonundan sabit kurulur → SSRF kapısı yok; kimlik `[a-p]{32}` ile sınırlı.
+- **Yanıt**: `application/octet-stream` ham CRX baytları (16 MB tavanı;
+  aşarsa `413`, geçersiz kimlik `400`, upstream hatası `502` — hepsi JSON).
+- **Üç ortak**: vite dev/preview middleware (`vite.config.ts`) ve babeld
+  (`/api/crx-fetch` + `/babelapi/crx-fetch` takma yolu). GitHub Pages'te yok →
+  istemci dürüst "uç noktası yok" hatası alır.
+- **İstemci** (`src/os/crx.ts`): CrX2/CrX3 başlığını atlar → ZIP →
+  `manifest.json` → `.bext` dönüşümü. Kapsam: CSS içerikleri kural (rules)
+  moduna; yalnız JS varsa betik (script) modu (web demosunda kurulmaz —
+  extensions.ts dürüst sınırı). Arka plan/popup/DNR/izin listesi atlanır ve
+  log'a yazılır. Dönüşüm çıktısı `validateExtension`'dan geçtikten sonra
+  imzalı kurulum zincirine (`installFromExtensionText`) girer.
+- ISO'da web kabuğu `file://` ile açıldığı için istemci `apiBase()` ile
+  `http://127.0.0.1:1777/api/…` mutlak adresini kullanır (babeld tüm
+  yanıtlara `Access-Control-Allow-Origin: *` yazar) — store-proxy bunu da
+  kapsar.
+
 ## Test
 
 - `e2e/storeProxy.spec.ts`: whitelist/http/URL reddi, github.com canlı
   başlık (bu ortamda erişilebilir), Mağaza arayüzünde durum rozeti.
+- `e2e/storeCrx.spec.ts`: CRX → `.bext` → kur zinciri (route ile sahte CRX,
+  Google'a canlı istek yok) + uç yoksa dürüst hata bildirimi.
+- `tests/crx.test.ts`: CrX2/CrX3 başlık çözümü, kalıp → filtre eşlemesi,
+  kural/betik modu dönüşümü, `<all_urls>` dürüst reddi, boyut/kimlik kapıları.

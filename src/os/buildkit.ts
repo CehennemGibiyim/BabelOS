@@ -1089,7 +1089,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
             self._send(200, {"log": LOG})
-        elif path == "/api/store-proxy":
+        elif path in ("/api/store-proxy", "/babelapi/store-proxy"):
             # Mağaza katalog proxy'si (ISO tarafı — web demosundaki vite
             # middleware ile aynı semantik): whitelist dışına ve http'ye
             # karşı dürüst {ok:false} döner; ayna modu her zaman yedektir.
@@ -1120,6 +1120,35 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 res = {"ok": False, "error": str(e)}
             self._send(200, res)
+        elif path in ("/api/crx-fetch", "/babelapi/crx-fetch"):
+            # CRX indirme zinciri (Chrome Web Store → .bext): URL istemciden
+            # değil sabit Google şablonundan kurulur (SSRF yok); kimlik
+            # [a-p]{32}, boyut 16 MB ile sınırlı. Yanıt ikili bayttır.
+            from urllib.parse import urlparse, parse_qs
+            import urllib.request as _u
+            import re as _re
+            qs = parse_qs(urlparse(self.path).query)
+            ext_id = (qs.get("id") or [""])[0]
+            if not _re.fullmatch(r"[a-p]{32}", ext_id):
+                self._send(400, {"ok": False, "error": "geçersiz uzantı kimliği"})
+                return
+            tgt = ("https://clients2.google.com/service/update2/crx?response=redirect"
+                   "&prodversion=120.0.0.0&acceptformat=crx2,crx3&x=id%3D" + ext_id + "%26uc")
+            try:
+                req = _u.Request(tgt, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
+                with _u.urlopen(req, timeout=20) as resp:
+                    body = resp.read(16777217)
+                    if len(body) > 16777216:
+                        self._send(413, {"ok": False, "error": "CRX boyut sınırı"})
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+            except Exception as e:
+                self._send(502, {"ok": False, "error": str(e)})
         else:
             self._send(404, {"error": "bilinmeyen yol"})
 
