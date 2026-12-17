@@ -13,6 +13,7 @@ import { Files } from "./Files";
 import { Forge } from "./Forge";
 import { G2048, Solitaire } from "./Games";
 import { WasmArcade } from "./WasmArcade";
+import { Media } from "./Media";
 import { ImageStudio } from "./ImageStudio";
 import { IsoStudio } from "./IsoStudio";
 import { Monitor } from "./Monitor";
@@ -76,6 +77,8 @@ export function renderApp(win: WindowState) {
       return <G2048 />;
     case "arcade":
       return <WasmArcade />;
+    case "media":
+      return <Media />;
     case "weather":
       return <Weather />;
     case "monitor":

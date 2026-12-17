@@ -29,6 +29,7 @@ export const APPS: AppDefinition[] = [
   { id: "solitaire", name: "Solitaire", icon: "🃏", color: "from-emerald-500 to-green-700", category: "games", desc: "Klasik klondike kağıt oyunu.", w: 880, h: 660, dock: true },
   { id: "g2048", name: "2048", icon: "🔢", color: "from-amber-300 to-orange-500", category: "games", desc: "Kaydır, birleştir, 2048’i yap.", w: 660, h: 780, dock: true },
   { id: "arcade", name: "WASM Arcade", icon: "🕹", color: "from-indigo-400 to-violet-600", category: "games", desc: "Breakout — mantık WebAssembly’de.", w: 640, h: 560 },
+  { id: "media", name: "Medya", icon: "🎬", color: "from-rose-500 to-purple-600", category: "media", desc: "Resim görüntüleyici + ses/video oynatıcı.", w: 880, h: 600, dock: true },
   { id: "monitor", name: "Görev Yöneticisi", icon: "▤", color: "from-slate-500 to-zinc-700", category: "system", desc: "Süreçler, kaynaklar, çekirdek günlüğü.", w: 880, h: 580 },
   { id: "iso", name: "ISO Stüdyosu", icon: "⌸", color: "from-indigo-500 to-purple-700", category: "system", desc: "Gerçek ISO derleme kiti + CI + kurulum paketi.", w: 940, h: 620, desktop: true, dock: true },
   { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },
