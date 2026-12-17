@@ -33,6 +33,8 @@
 
 ## Sıraya alınanlar
 
+- [x] **Ağ servisleri (smbd + sshd)** — ISO: Samba ev/genel paylaşımı + OpenSSH uzak kabuk; canlı ISO `exec-once`, kurulum `systemctl enable`; Denetim Masası → Ağ servis kartları (`docs/NET-SERVICES.md`, PR #84)
+
 - [ ] Mağaza katalog aynası sunucu proxy'si (canlı mağaza verisi — çevrimdışı ayna yerine)
 - [ ] ISO hedefi için Wine/Proton benzeri ikili uyumluluk katmanı araştırması
 - [ ] Android TWA/paket köprüsü araştırması (bubblewrap/PWABuilder)

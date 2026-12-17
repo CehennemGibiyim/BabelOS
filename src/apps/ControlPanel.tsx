@@ -394,6 +394,31 @@ export default function ControlPanel() {
                   {net.ok ? t("cp.ok") : t("cp.fail")}
                 </div>
               )}
+              {/* Ağ servisleri — ISO'da kurulu ve etkin; web'de köprü yok (dürüst sınır). */}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-testid="net-services">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.netServices.title")}</span>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-200">{t("cp.netServices.isoReady")}</span>
+                </div>
+                <div className="space-y-2">
+                  {([
+                    { k: "smbd", port: "445/TCP", name: t("cp.netServices.smb"), body: t("cp.netServices.smb.body") },
+                    { k: "sshd", port: "22/TCP", name: t("cp.netServices.ssh"), body: t("cp.netServices.ssh.body") },
+                  ]).map((row) => (
+                    <div key={row.k} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2" data-testid={`net-service-${row.k}`}>
+                      <span className="font-mono text-[12px] font-semibold text-white/90">{row.k}</span>
+                      <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[10.5px] tabular-nums text-white/60">{row.port}</span>
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-200">{t("cp.netServices.running")}</span>
+                      <span className="text-[11px] text-white/55">{row.name}</span>
+                      <a className="ms-auto text-[11px] text-sky-300 underline-offset-2 hover:underline"
+                        href="https://github.com/CehennemGibiyim/BabelOS/blob/main/docs/NET-SERVICES.md"
+                        target="_blank" rel="noreferrer noopener">{t("cp.netServices.doc")}</a>
+                      <div className="w-full text-[11px] leading-relaxed text-white/50">{row.body}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[10.5px] leading-relaxed text-white/40">{t("cp.netServices.webNote")}</p>
+              </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.network.note")}
               </div>
