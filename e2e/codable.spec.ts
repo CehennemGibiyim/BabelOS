@@ -42,7 +42,9 @@ test("kendi uygulamanı yaz, kur ve çalıştır", async ({ page }) => {
   await entry.click();
   const appWin = page.getByRole("dialog", { name: "hayalim" }).first();
   await expect(appWin).toBeVisible();
-  await expect(appWin.getByTestId("my-app-title")).toHaveText("Hayalim Uygulaması");
+  // İçerik iframe (srcdoc) içinde — frameLocator ile erişilir.
+  const frame = page.frameLocator('iframe[title="hayalim"]');
+  await expect(frame.getByTestId("my-app-title")).toHaveText("Hayalim Uygulaması");
 });
 
 test("Dosyalar'dan .html kurulumu butonu çalışır", async ({ page }) => {
