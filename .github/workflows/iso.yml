@@ -223,7 +223,12 @@ jobs:
           }
           trap cleanup EXIT
           for _ in $(seq 1 60); do [[ -S "$runtime/$socket" ]] && break; sleep 1; done
-          [[ -S "$runtime/$socket" ]] || { cat /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true; exit 1; }
+          if [[ ! -S "$runtime/$socket" ]]; then
+            cat /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true
+            diag=$(cat /tmp/weston.stdout /tmp/weston.log 2>/dev/null | tr '\n' '|' | head -c 8000)
+            echo "::error title=Weston did not create socket::$diag"
+            exit 1
+          fi
           runuser -u babeltest -- env HOME=/home/babeltest PATH=/usr/local/bin:/usr/bin:/bin \
             XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" babel-wine create ci-smoke
           timeout --signal=TERM --kill-after=5s 30s runuser -u babeltest -- env HOME=/home/babeltest \
@@ -238,6 +243,11 @@ jobs:
           done
           if [[ "$connected" != 1 ]]; then
             cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true
+            ss -xapn || true
+            pgrep -a -u "$uid" -f 'wine|notepad|wineserver|weston' || true
+            diag=$(cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null | tr '\n' '|' | head -c 8000)
+            sockets=$(ss -xapn 2>/dev/null | tr '\n' '|' | head -c 3000)
+            echo "::error title=Wine sandbox did not connect::$diag | sockets=$sockets"
             exit 1
           fi
           echo "[OK] Wine connected to headless Wayland through Bubblewrap"
