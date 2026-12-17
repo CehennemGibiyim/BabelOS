@@ -22,6 +22,21 @@ test("Wine is an opt-in runtime module, not an ISO-baked dependency", () => {
   assert.match(packages, /^polkit-gnome$/m);
 });
 
+test("per-app Wine runner keeps the prefix private and disables network access", () => {
+  const runner = buildKit().find((f) => f.path === "babelos-profile/airootfs/usr/local/bin/babel-wine")?.content ?? "";
+  assert.match(runner, /babel-wine create <id>/);
+  assert.match(runner, /babel-wine install <id> <setup\.exe>/);
+  assert.match(runner, /--unshare-all/);
+  assert.match(runner, /--die-with-parent/);
+  assert.match(runner, /--bind "\$prefix" \/prefix/);
+  assert.match(runner, /--ro-bind "\$install_source" \/input\/setup\.exe/);
+  assert.match(runner, /wine \/input\/setup\.exe/);
+  assert.match(runner, /--setenv WINEPREFIX \/prefix/);
+  assert.match(runner, /realpath -e -- "\$prefix\/drive_c\/\$rel"/);
+  assert.match(runner, /target" == "\$prefix\/drive_c\/"\*/);
+  assert.doesNotMatch(runner, /--share-net|--bind "\$HOME"/);
+});
+
 test("babeld status is read-only and install accepts no client command", () => {
   const source = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
   assert.match(source, /\/api\/runtime\/wine/);

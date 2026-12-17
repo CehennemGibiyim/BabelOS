@@ -157,6 +157,7 @@ file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
+  ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
 `;
@@ -218,6 +219,7 @@ smartmontools
 sudo
 polkit
 polkit-gnome
+bubblewrap
 
 # Grafik yığını — Wayland kabuk
 hyprland
@@ -355,6 +357,139 @@ if [[ "$(uname -m)" != "x86_64" ]]; then
   exit 78
 fi
 exec /usr/bin/pacman -Syu --needed --noconfirm wine wine-mono winetricks
+`;
+
+const BABEL_WINE = `#!/usr/bin/env bash
+# Per-app Wine prefixes. Windows programs run in a bubblewrap namespace with
+# no network, no host home, no D-Bus, and only a private prefix + Wayland socket.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+babel-wine — isolated, per-app Wine prefixes
+  babel-wine list
+  babel-wine create <id>
+  babel-wine install <id> <setup.exe>
+  babel-wine run <id> <drive_c-relative.exe>
+  babel-wine remove <id>
+USAGE
+}
+fail() { echo "babel-wine: $*" >&2; exit 2; }
+
+command_name="\${1:-help}"
+[[ "$command_name" == "help" || "$command_name" == "--help" || "$command_name" == "-h" ]] && { usage; exit 0; }
+command -v bwrap >/dev/null 2>&1 || fail "bubblewrap is missing; reinstall the BabelOS sandbox package"
+command -v wine >/dev/null 2>&1 || fail "Wine is not installed; use the Control Panel Wine module"
+
+root="$HOME/.local/share/babelos/wine"
+mkdir -p "$root"
+chmod 700 "$root"
+
+if [[ "$command_name" == "list" ]]; then
+  shopt -s nullglob
+  found=0
+  for prefix in "$root"/*; do
+    [[ -d "$prefix" && ! -L "$prefix" ]] || continue
+    printf '%s\\n' "\${prefix##*/}"
+    found=1
+  done
+  (( found )) || echo "(no Wine prefixes)"
+  exit 0
+fi
+
+[[ $# -ge 2 ]] || { usage; exit 2; }
+id="$2"
+[[ "$id" =~ ^[a-z0-9][a-z0-9._-]{0,47}$ ]] || fail "invalid app id"
+prefix="$root/$id"
+[[ ! -L "$prefix" ]] || fail "prefix must not be a symlink"
+
+if [[ "$command_name" == "create" ]]; then
+  [[ $# -eq 2 ]] || fail "create takes only an app id"
+  mkdir -p "$prefix"
+  chmod 700 "$prefix"
+  echo "Created private Wine prefix: $id"
+  exit 0
+fi
+
+if [[ "$command_name" == "remove" ]]; then
+  [[ $# -eq 2 ]] || fail "remove takes only an app id"
+  [[ -d "$prefix" ]] || fail "prefix does not exist"
+  read -r -p "Permanently delete Wine prefix '$id' and its app data? [y/N] " answer
+  [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "Cancelled."; exit 0; }
+  rm -rf -- "$prefix"
+  echo "Removed Wine prefix: $id"
+  exit 0
+fi
+
+[[ -d "$prefix" ]] || fail "prefix does not exist; run babel-wine create $id first"
+[[ $# -eq 3 ]] || fail "$command_name requires exactly one executable path"
+
+install_source=""
+case "$command_name" in
+  install)
+    install_source="$(realpath -e -- "$3")" || fail "installer file not found"
+    [[ -f "$install_source" && "$install_source" =~ \\.[Ee][Xx][Ee]$ ]] || fail "only a regular .exe installer is accepted"
+    ;;
+  run)
+    rel="$3"
+    [[ "$rel" != /* && ! "$rel" =~ (^|/)\\.\\.(/|$) ]] || fail "run path must stay inside this app's drive_c"
+    target="$(realpath -e -- "$prefix/drive_c/$rel")" || fail "executable not found in this prefix"
+    [[ -f "$target" && "$target" == "$prefix/drive_c/"* && "$target" =~ \\.[Ee][Xx][Ee]$ ]] || fail "target must be a .exe inside this prefix's drive_c"
+    ;;
+  *) fail "unknown command: $command_name" ;;
+esac
+
+[[ -n "\${WAYLAND_DISPLAY:-}" && -n "\${XDG_RUNTIME_DIR:-}" ]] || fail "a Wayland desktop session is required"
+if [[ "$WAYLAND_DISPLAY" == /* ]]; then
+  wayland_socket="$(realpath -e -- "$WAYLAND_DISPLAY")" || fail "Wayland socket not found"
+  wayland_name="wayland-0"
+else
+  [[ "$WAYLAND_DISPLAY" != *"/"* && "$WAYLAND_DISPLAY" != *".."* ]] || fail "invalid Wayland socket name"
+  wayland_name="$WAYLAND_DISPLAY"
+  wayland_socket="$(realpath -e -- "$XDG_RUNTIME_DIR/$wayland_name")" || fail "Wayland socket not found"
+fi
+[[ -S "$wayland_socket" ]] || fail "Wayland display is not a socket"
+uid="$(id -u)"
+socket_target="/run/user/$uid/$wayland_name"
+
+sandbox=(
+  bwrap --die-with-parent --new-session --unshare-all
+  --ro-bind /usr /usr --ro-bind /etc /etc
+  --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64
+  --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run
+  --dir /run/user --dir "/run/user/$uid"
+  --bind "$prefix" /prefix
+  --dir /dev/dri
+  --ro-bind "$wayland_socket" "$socket_target"
+)
+for render_node in /dev/dri/renderD*; do
+  [[ -e "$render_node" ]] && sandbox+=(--dev-bind "$render_node" "$render_node")
+done
+if [[ "$command_name" == "install" ]]; then
+  # Bind only the chosen file, never its parent (could be / or the whole home).
+  sandbox+=(--dir /input --ro-bind "$install_source" /input/setup.exe)
+fi
+sandbox+=(
+  --clearenv
+  --setenv HOME /prefix
+  --setenv XDG_CONFIG_HOME /prefix/.config
+  --setenv XDG_CACHE_HOME /prefix/.cache
+  --setenv PATH /usr/bin:/bin
+  --setenv LANG "\${LANG:-C.UTF-8}"
+  --setenv WINEPREFIX /prefix
+  --setenv WINEARCH win64
+  --setenv XDG_RUNTIME_DIR "/run/user/$uid"
+  --setenv WAYLAND_DISPLAY "$wayland_name"
+  --setenv QT_QPA_PLATFORM wayland
+  --chdir /prefix
+)
+
+if [[ "$command_name" == "install" ]]; then
+  echo "Installing into isolated prefix '$id' (network disabled; installer directory read-only)."
+  exec "\${sandbox[@]}" wine /input/setup.exe
+else
+  exec "\${sandbox[@]}" wine "/prefix/drive_c/$rel"
+fi
 `;
 
 const WINE_RUNTIME = `#!/usr/bin/env bash
@@ -1615,6 +1750,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
     { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
