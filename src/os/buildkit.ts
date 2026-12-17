@@ -206,6 +206,7 @@ mkinitcpio
 # archiso initramfs hook'ları (resmi releng ile aynı — airootfs.sfs mount)
 mkinitcpio-archiso
 networkmanager
+nftables
 openssh
 samba
 smartmontools
@@ -481,7 +482,7 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
   pacstrap --noconfirm /mnt base linux
 else
-  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware"
+  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware openssh samba nftables"
   [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
   pacstrap --noconfirm /mnt \$PKGS
 fi
@@ -495,7 +496,7 @@ install -Dm755 /opt/babel/babeld/babel.py /mnt/usr/local/bin/babel
 
 echo "[5/8] servisler etkinleştiriliyor..."
 if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
-  arch-chroot /mnt systemctl enable ollama babeld NetworkManager sshd smbd
+  arch-chroot /mnt systemctl enable ollama babeld NetworkManager sshd smbd nftables
 fi
 arch-chroot /mnt groupadd -f audio video babel
 arch-chroot /mnt useradd -m -G wheel,audio,video,babel babel || true
@@ -527,6 +528,36 @@ echo "[8/8] tamam. umount ve yeniden başlat:"
 umount -R /mnt
 echo "  → reboot yaz"
 `;
+
+const NFT_CONF = `#!/usr/sbin/nft -f
+# BabelOS varsayılan güvenlik duvarı — nftables (input drop, output accept).
+# Ağa açılan portlar: 22/tcp (sshd) + 445/tcp (smbd). Kurulum, DNS/DHCP
+# ve mevcut bağlantılar korunur. bkz. docs/NET-SERVICES.md.
+flush ruleset
+
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    ip protocol icmp accept
+    ip6 nexthdr icmpv6 accept
+    udp sport { 53, 67 } accept
+    tcp sport 53 accept
+    udp dport 5353 accept
+    tcp dport { 22, 445 } accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+`
 
 const BABELD_PY = `#!/usr/bin/env python3
 """
@@ -1150,7 +1181,7 @@ input:touchdevice {
 
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
-exec-once = sudo systemctl start smbd sshd
+exec-once = sudo systemctl start nftables smbd sshd
 exec-once = waybar
 # Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
 exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
@@ -1345,6 +1376,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
     { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
+    { path: "babelos-profile/airootfs/etc/nftables.conf", content: NFT_CONF },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },

@@ -44,6 +44,20 @@
   servisler web demosunda "çalışıyor" gibi görünmez; kurulum ve yapılandırma
   Denetim Masası → Ağ'da gösterilir.
 
+## Güvenlik duvarı (nftables)
+
+ISO, `/etc/nftables.conf` ile **varsayılan reddet** politikasıyla açılır
+(`nftables` servisi `systemctl enable` ile etkin):
+
+- **INPUT**: drop — yalnızca loopback, mevcut bağlantılar, DNS/DHCP
+  yanıtları, ICMPv6 ve `22/tcp` (sshd) + `445/tcp` (smbd) kabul edilir
+- **FORWARD**: drop (yönlendirme yok)
+- **OUTPUT**: accept (giden trafik serbest)
+
+Her ISO derlemesinde `install-smoke.py` canlı sanal makinede
+`ss -lnt | grep ':22 '` + `':445 '` + `systemctl is-active nftables`
+ile **port doğrulaması** yapar (Aşama 1b — PORTSMOKE-OK).
+
 ## Kullanım (ISO)
 
 ```bash
