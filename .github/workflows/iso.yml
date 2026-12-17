@@ -94,6 +94,14 @@ jobs:
           fi
           ISO_FILE=$(ls out/*.iso | head -n1)
           echo "::notice title=ISO boyutu::$(du -h "$ISO_FILE" | cut -f1) — $ISO_FILE"
+      - name: Build logunu sakla (başarısız olsa bile)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: iso-build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: babelos-iso
