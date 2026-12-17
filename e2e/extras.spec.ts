@@ -75,7 +75,7 @@ test.describe("Eksik tamamlama", () => {
     const h12 = await preview.textContent();
     expect(h12).not.toBe(h24);
     // tr "ÖS/ÖN", en "AM/PM" —12 saat belirtisi her dilde görünür.
-    expect(h12).toMatch(/AM|PM|ÖS|ÖN/);
+    expect(h12).toMatch(/AM|PM|ÖS|ÖÖ/);
   });
 
   test("masaüstü kısayol sağ tık → Özellikler dialogu", async ({ page }) => {
