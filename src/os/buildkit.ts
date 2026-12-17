@@ -369,8 +369,8 @@ usage() {
 babel-wine — isolated, per-app Wine prefixes
   babel-wine list
   babel-wine create <id>
-  babel-wine install <id> <setup.exe>
-  babel-wine run <id> <drive_c-relative.exe>
+  babel-wine install <id> <setup.exe>  (disabled pending security review)
+  babel-wine run <id> <drive_c-relative.exe>  (disabled pending security review)
   babel-wine remove <id>
   babel-wine smoke <id>  (developer-only Wine GUI smoke test)
 USAGE
@@ -379,6 +379,11 @@ fail() { echo "babel-wine: $*" >&2; exit 2; }
 
 command_name="\${1:-help}"
 [[ "$command_name" == "help" || "$command_name" == "--help" || "$command_name" == "-h" ]] && { usage; exit 0; }
+# Keep arbitrary Windows executable execution closed until the sandbox has passed
+# a dedicated security review (Wayland attack surface, resource limits, escape tests).
+case "$command_name" in
+  install|run) fail "EXE execution is disabled pending BabelOS Wine sandbox security review" ;;
+esac
 command -v bwrap >/dev/null 2>&1 || fail "bubblewrap is missing; reinstall the BabelOS sandbox package"
 command -v wine >/dev/null 2>&1 || fail "Wine is not installed; use the Control Panel Wine module"
 

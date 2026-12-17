@@ -182,7 +182,7 @@ jobs:
           python3 .github/scripts/install-smoke.py "$ISO" 2>&1 | tee /tmp/smoke.log || {
             echo "::error title=install-smoke::$(tail -c 20000 /tmp/smoke.log | tr '\n' '|')"; exit 1; }
 
-  # Real Wine + Bubblewrap + headless Wayland client smoke (manual dispatch only;
+  # Real Wine + Bubblewrap + headless Weston bounded-process smoke (manual dispatch only;
   # Wine is deliberately not baked into the production ISO).
   wine-sandbox-smoke:
     if: github.event_name == 'workflow_dispatch'
@@ -206,7 +206,7 @@ jobs:
           useradd --create-home babeltest
           uid=$(id -u babeltest)
           install -d -m 0700 -o "$uid" -g "$uid" "/run/user/$uid"
-      - name: Start headless Wayland and verify sandboxed Wine client
+      - name: Start headless Wayland and check bounded sandboxed Wine process
         run: |
           set -euo pipefail
           uid=$(id -u babeltest)
@@ -235,22 +235,17 @@ jobs:
             PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$socket" \
             babel-wine smoke ci-smoke >/tmp/wine-smoke.log 2>&1 &
           smoke_pid=$!
-          connected=0
-          for _ in $(seq 1 40); do
-            if ss -xapn | grep -F "$socket" | grep -q ESTAB; then connected=1; break; fi
-            if ! kill -0 "$smoke_pid" 2>/dev/null; then break; fi
-            sleep 0.5
-          done
-          # bwrap isolates network/process namespaces, so host ss cannot see the
-          # sandboxed client's socket. Check the process stays alive, then require
-          # the bounded smoke invocation to reach timeout (expected for Notepad).
+          # Allow Wine to initialize, then verify only that the bounded command
+          # remains alive. Host ss cannot observe bwrap's separate network namespace;
+          # this is not proof of a Wayland GUI connection.
+          sleep 2
           if ! kill -0 "$smoke_pid" 2>/dev/null; then
             cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null || true
             diag=$(cat /tmp/wine-smoke.log /tmp/weston.stdout /tmp/weston.log 2>/dev/null | tr '\n' '|' | head -c 8000)
             echo "::error title=Wine sandbox client exited early::$diag"
             exit 1
           fi
-          echo "[OK] Wine connected to headless Wayland through Bubblewrap"
+          echo "[OK] Wine smoke process remained alive in Bubblewrap (Wayland GUI connection not independently verified)"
           set +e
           wait "$smoke_pid"
           smoke_rc=$?
