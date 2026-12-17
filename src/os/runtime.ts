@@ -75,8 +75,10 @@ export function detectRuntime(file: { name: string; bytes: Uint8Array }): Runtim
   if (ext === "bapp" || head.includes('"babelos.app"')) return detect("bapp", "native", true);
 
   // 2) Windows PE / MSI (OLE karma dosyası).
-  if (startsWith(b, [0x4d, 0x5a])) return detect("pe", "wine", true);
-  if (startsWith(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return detect("msi", "wine", true);
+  // Identify Windows formats, but fail closed: babel-wine install/run is
+  // intentionally disabled until the per-app sandbox passes security review.
+  if (startsWith(b, [0x4d, 0x5a])) return detect("pe", "wine", false, "runtime.reason.wineDisabled");
+  if (startsWith(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return detect("msi", "wine", false, "runtime.reason.wineDisabled");
 
   // 3) Linux ELF (+ AppImage uzantısı).
   if (startsWith(b, [0x7f, 0x45, 0x4c, 0x46])) {
@@ -125,6 +127,9 @@ export function detectRuntime(file: { name: string; bytes: Uint8Array }): Runtim
  * desteklenmeyen biçimde plan yoktur — dürüst ret UI'da gösterilir).
  */
 export function planInstall(detection: RuntimeDetection, fileName: string): RuntimePlan | null {
+  // Recognition is not execution authorization. In particular, never surface a
+  // direct Wine command for EXE/MSI while the sandbox execution gate is closed.
+  if (!detection.supported) return null;
   const q = JSON.stringify(fileName);
   switch (detection.target) {
     case "wine":
