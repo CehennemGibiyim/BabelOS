@@ -86,10 +86,11 @@ jobs:
           ./build.sh babelos-profile out 2>&1 | tee /tmp/build.log
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
-            tail12=$(tail -n 12 /tmp/build.log | tr '\n' '|' | tr -cd '[:print:]|' | head -c 700)
+            # Son 40 satır / 4KB: hata satırı INFO satırlarının arasına gizlenmesin.
+            tail12=$(tail -n 40 /tmp/build.log | tr '\n' '|' | tr -cd '[:print:]|' | head -c 4000)
             # Pacman/mkarchiso kök hataları logun ortasında kalabiliyor — ayrıca tara.
             errs=$(grep -iE "error|not found|failed|impossible|conflict|unable" /tmp/build.log | tail -n 8 | tr '\n' '|' | tr -cd '[:print:]|' | head -c 1100)
-            echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | hatalar: ${errs:-yok} | son: $tail12"
+            echo "::error title=ISO derle başarısız::rc=$rc | mkarchiso=$(command -v mkarchiso || echo YOK) | $(pacman -Q archiso 2>&1 | head -c 80) | profile=$(test -d babelos-profile && echo var || echo YOK) | boyut=$(wc -c < /tmp/build.log) | hatalar: ${errs:-yok} | son: $tail12"
             exit "$rc"
           fi
           ISO_FILE=$(ls out/*.iso | head -n1)
