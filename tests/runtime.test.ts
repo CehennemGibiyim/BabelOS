@@ -12,7 +12,8 @@ test("runtime: sihirli baytlar biçimi ve hedefi belirler", () => {
   const pe = detectRuntime({ name: "oyun.exe", bytes: bytes([0x4d, 0x5a, 0x90, 0x00], [0, 0, 0, 0]) });
   assert.equal(pe.format, "pe");
   assert.equal(pe.target, "wine");
-  assert.equal(pe.supported, true);
+  assert.equal(pe.supported, false);
+  assert.equal(pe.reasonKey, "runtime.reason.wineDisabled");
 
   // ELF → linux (native)
   const elf = detectRuntime({ name: "araç", bytes: bytes([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]) });
@@ -41,6 +42,8 @@ test("runtime: sihirli baytlar biçimi ve hedefi belirler", () => {
   const msi = detectRuntime({ name: "kurulum.msi", bytes: bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) });
   assert.equal(msi.format, "msi");
   assert.equal(msi.target, "wine");
+  assert.equal(msi.supported, false);
+  assert.equal(msi.reasonKey, "runtime.reason.wineDisabled");
 });
 
 test("runtime: zip içinde AndroidManifest.xml → apk (uzantı bağımsız)", () => {
@@ -104,10 +107,10 @@ test("runtime: flatpakref metni tanınır", () => {
 
 test("runtime: planInstall her hedef için komut adımları üretir, desteklenmeyene plan vermez", () => {
   const wine = planInstall(detectRuntime({ name: "a.exe", bytes: bytes([0x4d, 0x5a]) }), "a.exe");
-  assert.deepEqual(wine?.steps, ['wine "a.exe"']);
+  assert.equal(wine, null, "Windows EXE must not get a direct Wine execution command while the sandbox gate is closed");
 
   const msi = planInstall(detectRuntime({ name: "b.msi", bytes: bytes([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) }), "b.msi");
-  assert.deepEqual(msi?.steps, ['wine msiexec /i "b.msi"']);
+  assert.equal(msi, null, "MSI must not get a direct Wine execution command while the sandbox gate is closed");
 
   const apk = planInstall(
     detectRuntime({ name: "c.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
