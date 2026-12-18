@@ -6,6 +6,20 @@ import { test, expect } from "@playwright/test";
 test.describe("Eksik tamamlama", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
 
+  test("masaüstü simgeleri pencere yüksekliğine göre yeniden akar", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("./");
+    const icons = page.locator(".desktop-icons");
+    await expect(icons).toHaveAttribute("data-auto-arrange", "on");
+    const rowsAtFullHeight = await icons.evaluate(el => getComputedStyle(el).gridTemplateRows.split(" ").length);
+    await page.setViewportSize({ width: 1440, height: 620 });
+    await expect.poll(() => icons.evaluate(el => getComputedStyle(el).gridTemplateRows.split(" ").length)).toBeLessThan(rowsAtFullHeight);
+    await page.locator(".desktop").click({ button: "right", position: { x: 900, y: 500 } });
+    await page.getByRole("button", { name: "Sıralama ölçütü" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Simgeleri otomatik düzenle" }).click();
+    await expect(icons).toHaveAttribute("data-auto-arrange", "off");
+  });
+
   test("ekran görüntüsü: Ctrl+Shift+S → diske kaydolur, bildirim merkezinde", async ({ page }) => {
     // getDisplayMedia'yi sahte canvas akışıyla ele al (tarayıcı onayı yok).
     await page.addInitScript(() => {

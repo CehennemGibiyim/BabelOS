@@ -83,6 +83,9 @@ export interface Settings {
   uiScale: number;
   /** Masaüstü kısayol simgesi boyutu (Denetim Masası → Ekran). */
   iconSize?: "small" | "medium" | "large";
+  /** Otomatik ikon yerleşimi kapalıysa elle sıralanan masaüstü kısayolları. */
+  autoArrangeIcons?: boolean;
+  desktopIconOrder?: string[];
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

@@ -11,7 +11,7 @@ const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
-export function DesktopIcons({ sortBy = "default" }: { sortBy?: "default" | "name" }) {
+export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortBy?: "default" | "name"; autoArrange?: boolean }) {
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
@@ -25,7 +25,7 @@ export function DesktopIcons({ sortBy = "default" }: { sortBy?: "default" | "nam
   const hidden = installed.length - Math.min(installed.length, 6);
   const orderedApps = sortBy === "name" ? [...apps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : apps;
   return (
-    <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy}>
+    <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
       {orderedApps.map(app => (
         <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
