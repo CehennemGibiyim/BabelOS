@@ -44,6 +44,7 @@ jobs:
               details="not present in configured signed repositories"
             fi
             printf '| `%s` | **%s** | %s |\n' "$package" "$availability" "$details" | tee -a "$report" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Android runtime package audit::$package=$availability ($details)"
             cat "$info"
             rm -f "$info"
           done
