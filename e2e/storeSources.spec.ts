@@ -5,7 +5,8 @@ import { test, expect } from "@playwright/test";
 test.describe("Mağaza kaynakları", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
 
-  test("harici kaynak seçilir; canlı çerçeve + çevrimdışı ayna görünür", async ({ page }) => {
+  test("harici kaynak seçilir; web karşılığı gerçek sekmede açılır", async ({ page }) => {
+    await page.context().route("https://web.whatsapp.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "WhatsApp test page" }));
     await page.goto("./");
     await page.locator('.dock-button[data-app="store"]').click();
     const store = page.getByRole("dialog", { name: "Mağaza" });
@@ -32,11 +33,14 @@ test.describe("Mağaza kaynakları", () => {
     await tabs.getByRole("tab", { name: "BabelOS Mağazası" }).click();
     await expect(store.locator("[data-store-source]")).toHaveCount(0);
 
-    // Son adım: Çalıştır → Babel Web penceresi açılır (açık pencere
-    // sonraki tıklamaları engellemesin diye en sonda).
+    // Web demo: Çalıştır, engellenebilecek bir iframe içine değil gerçek yeni sekmeye gider.
     await tabs.getByRole("tab", { name: "Google Play" }).click();
+    const launched = page.context().waitForEvent("page");
     await src.getByRole("button", { name: "Çalıştır" }).first().click();
-    await expect(page.getByRole("dialog", { name: "Babel Web" })).toBeVisible();
+    const webApp = await launched;
+    await expect(webApp).toHaveURL("https://web.whatsapp.com/");
+    await expect(webApp.getByText("WhatsApp test page")).toBeVisible();
+    await webApp.close();
   });
 
   test("TWA köprüsü assetlinks.json üretir", async ({ page }) => {
