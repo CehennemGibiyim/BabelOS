@@ -7,6 +7,8 @@ test.describe("Mağaza kaynakları", () => {
 
   test("harici kaynak seçilir; web karşılığı gerçek sekmede açılır", async ({ page }) => {
     await page.context().route("https://web.whatsapp.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "WhatsApp test page" }));
+    await page.context().route("https://www.instagram.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "Instagram test page" }));
+    await page.context().route("https://www.grammarly.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "Grammarly test page" }));
     await page.goto("./");
     await page.locator('.dock-button[data-app="store"]').click();
     const store = page.getByRole("dialog", { name: "Mağaza" });
@@ -33,14 +35,22 @@ test.describe("Mağaza kaynakları", () => {
     await tabs.getByRole("tab", { name: "BabelOS Mağazası" }).click();
     await expect(store.locator("[data-store-source]")).toHaveCount(0);
 
-    // Web demo: Çalıştır, engellenebilecek bir iframe içine değil gerçek yeni sekmeye gider.
-    await tabs.getByRole("tab", { name: "Google Play" }).click();
-    const launched = page.context().waitForEvent("page");
-    await src.getByRole("button", { name: "Çalıştır" }).first().click();
-    const webApp = await launched;
-    await expect(webApp).toHaveURL("https://web.whatsapp.com/");
-    await expect(webApp.getByText("WhatsApp test page")).toBeVisible();
-    await webApp.close();
+    // Microsoft Store, Google Play and Chrome Web Store mirror entries all launch
+    // their web equivalents in a real new tab in the static web demo.
+    for (const item of [
+      { tab: "Microsoft Store", source: "ms", app: "WhatsApp", url: "https://web.whatsapp.com/", body: "WhatsApp test page" },
+      { tab: "Google Play", source: "play", app: "Instagram", url: "https://www.instagram.com/", body: "Instagram test page" },
+      { tab: "Chrome Web Store", source: "cws", app: "Grammarly", url: "https://www.grammarly.com/", body: "Grammarly test page" },
+    ]) {
+      await tabs.getByRole("tab", { name: item.tab }).click();
+      const appRow = store.locator(`[data-store-source="${item.source}"] [data-mirror-app]`, { hasText: item.app });
+      const launched = page.context().waitForEvent("page");
+      await appRow.getByRole("button", { name: "Çalıştır" }).click();
+      const webApp = await launched;
+      await expect(webApp).toHaveURL(item.url);
+      await expect(webApp.getByText(item.body)).toBeVisible();
+      await webApp.close();
+    }
   });
 
   test("TWA köprüsü assetlinks.json üretir", async ({ page }) => {
