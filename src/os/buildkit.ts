@@ -157,6 +157,7 @@ file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
+  ["/usr/local/bin/babel-runtime-android"]="root:root:755"
   ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/bin/babel-flatpak"]="root:root:755"
@@ -626,6 +627,84 @@ case "$command_name" in
     exit 2
     ;;
 esac
+`;
+
+const ANDROID_RUNTIME_STATUS = `#!/usr/bin/env bash
+# Read-only Waydroid prerequisite report. No package/module changes are made.
+set -euo pipefail
+
+usage() {
+  echo "Usage: babel-runtime-android status"
+}
+[[ "\${1:-}" == "status" ]] || { usage >&2; exit 2; }
+
+failed=0
+report() {
+  local label="$1" ok="$2" detail="$3"
+  if [[ "$ok" == "yes" ]]; then
+    printf '[OK]   %s: %s\\n' "$label" "$detail"
+  else
+    printf '[MISS] %s: %s\\n' "$label" "$detail"
+    failed=1
+  fi
+}
+
+[[ "$(uname -m)" == "x86_64" ]] && report architecture yes "$(uname -m)" || report architecture no "Waydroid module target is x86_64 only"
+wayland_socket=""
+if [[ -n "\${WAYLAND_DISPLAY:-}" ]]; then
+  if [[ "$WAYLAND_DISPLAY" == /* ]]; then
+    wayland_socket="$WAYLAND_DISPLAY"
+  elif [[ -n "\${XDG_RUNTIME_DIR:-}" && "$WAYLAND_DISPLAY" != *".."* && "$WAYLAND_DISPLAY" != *"/"* ]]; then
+    wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+  fi
+fi
+[[ -n "$wayland_socket" && -S "$wayland_socket" ]] \\
+  && report wayland yes "session socket detected" || report wayland no "an active Wayland session and socket are required"
+
+kernel_config="/boot/config-$(uname -r)"
+if [[ -r /proc/config.gz ]] && command -v zgrep >/dev/null 2>&1; then
+  kernel_config="/proc/config.gz"
+  config_grep=(zgrep -E)
+elif [[ -r "$kernel_config" ]]; then
+  config_grep=(grep -E)
+else
+  kernel_config=""
+fi
+if [[ -n "$kernel_config" ]]; then
+  if "\${config_grep[@]}" '^(CONFIG_ANDROID_BINDER_IPC|CONFIG_ANDROID_BINDERFS)=y$' "$kernel_config" | grep -q '^CONFIG_ANDROID_BINDER_IPC=y$'; then
+    report binder-ipc yes "kernel config enables CONFIG_ANDROID_BINDER_IPC"
+  else
+    report binder-ipc no "kernel config does not confirm CONFIG_ANDROID_BINDER_IPC=y"
+  fi
+  if "\${config_grep[@]}" '^(CONFIG_ANDROID_BINDER_IPC|CONFIG_ANDROID_BINDERFS)=y$' "$kernel_config" | grep -q '^CONFIG_ANDROID_BINDERFS=y$'; then
+    report binderfs yes "kernel config enables CONFIG_ANDROID_BINDERFS"
+  else
+    report binderfs no "kernel config does not confirm CONFIG_ANDROID_BINDERFS=y"
+  fi
+else
+  report kernel-config no "kernel configuration is not readable"
+fi
+if [[ -e /dev/binder || -e /dev/binderfs/binder || -e /dev/binderfs ]]; then
+  report binder-device yes "binder device or binderfs detected"
+else
+  report binder-device no "no /dev/binder or /dev/binderfs; kernel binder support is not confirmed"
+fi
+if [[ -d /sys/module/binder_linux || -d /sys/module/binder ]]; then
+  report binder-module yes "binder kernel module is loaded"
+else
+  report binder-module no "binder kernel module is not loaded"
+fi
+if command -v waydroid >/dev/null 2>&1; then
+  report waydroid yes "$(command -v waydroid)"
+else
+  report waydroid no "Waydroid runtime is not installed"
+fi
+if [[ "$failed" -eq 0 ]]; then
+  echo "Prerequisite probe passed; this does not certify container security or provide an APK install/launch bridge."
+else
+  echo "Not ready: this command is read-only and does not install packages, load modules, or initialize Android images."
+fi
+exit "$failed"
 `;
 
 const BABEL_FLATPAK = `#!/usr/bin/env bash
@@ -1930,6 +2009,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-android", content: ANDROID_RUNTIME_STATUS },
     { path: "babelos-profile/airootfs/usr/local/bin/babelos-update", content: BABELOS_UPDATE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-flatpak", content: BABEL_FLATPAK },

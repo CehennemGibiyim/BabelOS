@@ -27,6 +27,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
     "babelos-profile/airootfs/usr/local/bin/babel-wine",
+    "babelos-profile/airootfs/usr/local/bin/babel-runtime-android",
     "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install",
     "build.sh",
     "Makefile",
@@ -37,7 +38,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
 });
 
 test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
-  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babelos-wine-install"));
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install"));
   assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
   const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
   try {
@@ -55,6 +56,19 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("Android runtime helper is read-only and reports Waydroid prerequisites", () => {
+  const helper = kit.find((f) => f.path.endsWith("/babel-runtime-android"));
+  assert.ok(helper, "babel-runtime-android helper missing from generated ISO");
+  assert.match(helper!.content, /status/);
+  assert.match(helper!.content, /binder-device/);
+  assert.match(helper!.content, /CONFIG_ANDROID_BINDER_IPC/);
+  assert.match(helper!.content, /CONFIG_ANDROID_BINDERFS/);
+  assert.match(helper!.content, /WAYLAND_DISPLAY/);
+  assert.match(helper!.content, /command -v waydroid/);
+  assert.match(helper!.content, /does not install packages, load modules/);
+  assert.doesNotMatch(helper!.content, /pacman -S|modprobe|waydroid init|waydroid app install/);
 });
 
 test("kit: paket listesi ve profil anahtarları tutarlı", () => {
@@ -89,6 +103,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(profiledef, /file_permissions/, "profiledef file_permissions yok (execute bitleri)");
   assert.match(profiledef, /babel-hwreport/, "babel-hwreport execute izni yok");
   assert.match(profiledef, /babel-wine/, "babel-wine execute izni yok");
+  assert.match(profiledef, /babel-runtime-android/, "Android runtime preflight execute izni yok");
   assert.match(profiledef, /babelos-wine-install/, "fixed privileged Wine helper execute izni yok");
 
   // babel-install: güvenlik kapağı + CI smoke yolu + EFI boot entry.

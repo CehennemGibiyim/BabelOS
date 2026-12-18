@@ -135,7 +135,9 @@ export function planInstall(detection: RuntimeDetection, fileName: string): Runt
     case "wine":
       return { target: "wine", steps: [detection.format === "msi" ? `wine msiexec /i ${q}` : `wine ${q}`] };
     case "waydroid":
-      return { target: "waydroid", steps: [`waydroid install ${q}`] };
+      // Waydroid's CLI installs APKs through `app install`; BabelOS does not
+      // execute this plan automatically (runtime availability must be checked).
+      return { target: "waydroid", steps: [`waydroid app install ${q}`] };
     case "convert":
       return {
         target: "convert",

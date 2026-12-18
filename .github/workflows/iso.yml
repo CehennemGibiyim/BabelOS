@@ -20,6 +20,37 @@ permissions:
   contents: read
 
 jobs:
+  # Package discovery against Arch's configured signed repositories in a
+  # disposable CI container (full signed upgrade; no runtime install into ISO).
+  # This is intentionally non-blocking: Waydroid is not added unless its
+  # package provenance and kernel prerequisites are verified first.
+  android-package-audit:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Refresh signed Arch package metadata
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+      - name: Report whether Android runtime packages are in official repositories
+        shell: bash
+        run: |
+          set -u
+          for package in waydroid lxc; do
+            info=$(mktemp)
+            if pacman -Si "$package" >"$info" 2>&1; then
+              echo "[AVAILABLE] $package"
+              grep -E '^(Repository|Name|Version|Depends On|Validated By)[[:space:]]*:' "$info" || true
+            else
+              echo "[NOT IN CONFIGURED SIGNED REPOSITORIES] $package"
+              tail -n 2 "$info"
+            fi
+            rm -f "$info"
+          done
+          echo "Read-only package discovery only; no AUR, Kali repository, or package installation used."
+
   materialize:
     runs-on: ubuntu-latest
     steps:

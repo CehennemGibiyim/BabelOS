@@ -116,7 +116,12 @@ test("runtime: planInstall her hedef için komut adımları üretir, desteklenme
     detectRuntime({ name: "c.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
     "c.apk",
   );
-  assert.deepEqual(apk?.steps, ['waydroid install "c.apk"']);
+  assert.deepEqual(apk?.steps, ['waydroid app install "c.apk"']);
+  const apkWithSpaces = planInstall(
+    detectRuntime({ name: "game.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
+    "/home/user/Android apps/game.apk",
+  );
+  assert.deepEqual(apkWithSpaces?.steps, ['waydroid app install "/home/user/Android apps/game.apk"']);
 
   const deb = planInstall(
     detectRuntime({ name: "d.deb", bytes: bytes([0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a], Array.from("debian-binary").map((c) => c.charCodeAt(0))) }),
