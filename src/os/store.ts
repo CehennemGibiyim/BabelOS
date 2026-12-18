@@ -137,6 +137,7 @@ function loadSettings(): Settings {
     motionSpeed: 1,
     showIcons: true,
     showClock: true,
+    startMenuPosition: "left",
     clock24: true,
     uiScale: 1,
     iconSize: "medium",

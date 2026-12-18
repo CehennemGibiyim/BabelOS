@@ -214,6 +214,7 @@ export function StartMenu() {
   const [q, setQ] = useState("");
   const [powerOpen, setPowerOpen] = useState(false);
   const settings = useOS(s => s.settings);
+  const position = settings.startMenuPosition ?? "left";
   const custom = useCustom(s => s.apps);
   const close = () => useOS.setState({ startMenu: false });
   useEffect(() => {
@@ -241,8 +242,14 @@ export function StartMenu() {
   };
   return (
     <div className="start-backdrop" onClick={close}>
-      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu
+      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu data-position={position}
         onClick={e => e.stopPropagation()}>
+        <div className="start-position" role="group" aria-label={t("start.position")}>
+          {(["left", "center", "right"] as const).map(value => <button key={value} type="button"
+            aria-pressed={position === value} onClick={() => useOS.getState().patchSettings({ startMenuPosition: value })}>
+            {t(`start.position${value[0].toUpperCase()}${value.slice(1)}`)}
+          </button>)}
+        </div>
         <label className="start-search">
           <Search size={15} aria-hidden="true" />
           <input autoFocus value={q} aria-label={t("menu.search")} placeholder={t("menu.search")}

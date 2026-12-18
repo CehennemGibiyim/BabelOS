@@ -86,6 +86,7 @@ export interface Settings {
   /** Otomatik ikon yerleşimi kapalıysa elle sıralanan masaüstü kısayolları. */
   autoArrangeIcons?: boolean;
   desktopIconOrder?: string[];
+  startMenuPosition?: "left" | "center" | "right";
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

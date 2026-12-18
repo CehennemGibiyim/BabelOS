@@ -1,6 +1,8 @@
 # BabelOS Yol Haritası
 
 > Durum: **v0.11.0 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
+>
+> Platform farkları ile web kabuğu/ISO/Electron kapsam ayrımı için güncel denetim: [`docs/OS-GAP-AUDIT.md`](./OS-GAP-AUDIT.md). Oradaki P0/P1/P2 sırasını izleyin; bu tarihsel roadmap'teki tamamlandı işaretleri güncel donanım doğrulaması anlamına gelmez.
 
 ## ✅ v0.9.x — Temel (şu an buradayız)
 - [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
