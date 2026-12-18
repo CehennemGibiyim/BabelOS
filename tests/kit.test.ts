@@ -122,6 +122,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   );
   assert.match(hypr!.content, /exec-once = \/usr\/bin\/python3 .*babeld\.py/, "babeld autostart yok");
   assert.match(hypr!.content, /input:touchdevice/, "dokunmatik ekran/tablet girişi (input:touchdevice) yok");
+  assert.match(hypr!.content, /XDG_DATA_DIRS.*flatpak\/exports\/share/, "Flatpak desktop entries Wofi arama yoluna eklenmeli");
 
   const syslinux = kit.find((f) => f.path.endsWith("syslinux/syslinux.cfg"))!.content;
   assert.match(syslinux, /SERIAL 0 115200/, "serial konsol açık olmalı (boot smoke)");
