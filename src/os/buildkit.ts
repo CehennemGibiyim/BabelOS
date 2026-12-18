@@ -634,9 +634,56 @@ const ANDROID_RUNTIME_STATUS = `#!/usr/bin/env bash
 set -euo pipefail
 
 usage() {
-  echo "Usage: babel-runtime-android status"
+  echo "Usage: babel-runtime-android status | install"
 }
-[[ "\${1:-}" == "status" ]] || { usage >&2; exit 2; }
+action="\${1:-help}"
+[[ $# -eq 1 ]] || { usage >&2; exit 2; }
+case "$action" in status|install) ;; *) usage >&2; exit 2 ;; esac
+
+if [[ "$action" == "install" ]]; then
+  [[ "$EUID" -eq 0 ]] || { echo "Run with sudo: babel-runtime-android install" >&2; exit 2; }
+  [[ "$(uname -m)" == "x86_64" ]] || { echo "Waydroid runtime package flow currently targets x86_64 only." >&2; exit 2; }
+  command -v pacman >/dev/null 2>&1 || { echo "pacman not found; install is supported only on Arch-based BabelOS." >&2; exit 2; }
+  repos="$(pacman-conf --repo-list 2>/dev/null || true)"
+  if grep -Eiq 'kali' <<< "$repos" || grep -Eiq '^\\s*\\[[^]]*kali[^]]*\\]' /etc/pacman.conf; then
+    echo "Refusing install: Kali repositories are configured. BabelOS uses Arch repositories only." >&2; exit 1
+  fi
+  siglevel="$(pacman-conf SigLevel 2>/dev/null || true)"
+  grep -Eq '(^|[[:space:]])(Required|PackageRequired)([[:space:]]|$)' <<< "$siglevel" || {
+    echo "Refusing install: pacman package signature verification is not required." >&2; exit 1;
+  }
+  echo "This installs Waydroid and LXC from configured signed Arch repositories using a full system upgrade."
+  echo "It does not initialize/download Android images, start a container, or install Google Play."
+  read -r -p "Continue? [y/N] " answer
+  [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "Cancelled."; exit 0; }
+  state=/var/lib/babelos/android-runtime
+  install -d -m 700 "$state"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  pacman -Qqe > "$state/packages.$stamp.before"
+  snapshot_pre=""
+  if command -v snapper >/dev/null 2>&1 && snapper list-configs | grep -q '^root '; then
+    snapshot_pre="$(snapper -c root create --type pre --print-number --description "BabelOS Android runtime $stamp")"
+    echo "Pre-update Snapper snapshot: $snapshot_pre"
+  else
+    echo "Notice: no configured root Snapper snapshot; package inventory is not a rollback backup." >&2
+  fi
+  if pacman -Syu --needed waydroid lxc; then
+    pacman -Qqe > "$state/packages.$stamp.after"
+    if [[ -n "$snapshot_pre" ]]; then
+      if snapper -c root create --type post --pre-number "$snapshot_pre" --description "BabelOS Android runtime $stamp"; then
+        echo "Rollback snapshot: sudo babelos-update rollback $snapshot_pre"
+      else
+        echo "Warning: post snapshot creation failed; pre snapshot $snapshot_pre is retained." >&2
+      fi
+    fi
+    echo "Waydroid and LXC packages installed; Android images were not initialized or downloaded."
+  else
+    echo "Package operation failed/interrupted. Inspect pacman state before rebooting." >&2
+    if [[ -n "$snapshot_pre" ]]; then echo "Pre-update rollback snapshot: sudo babelos-update rollback $snapshot_pre" >&2; fi
+    exit 1
+  fi
+  exit 0
+fi
 
 failed=0
 report() {

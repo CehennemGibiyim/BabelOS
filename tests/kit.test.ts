@@ -58,7 +58,7 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
   }
 });
 
-test("Android runtime helper is read-only and reports Waydroid prerequisites", () => {
+test("Android runtime helper reports prerequisites and gates optional installation", () => {
   const helper = kit.find((f) => f.path.endsWith("/babel-runtime-android"));
   assert.ok(helper, "babel-runtime-android helper missing from generated ISO");
   assert.match(helper!.content, /status/);
@@ -68,7 +68,16 @@ test("Android runtime helper is read-only and reports Waydroid prerequisites", (
   assert.match(helper!.content, /WAYLAND_DISPLAY/);
   assert.match(helper!.content, /command -v waydroid/);
   assert.match(helper!.content, /does not install packages, load modules/);
-  assert.doesNotMatch(helper!.content, /pacman -S|modprobe|waydroid init|waydroid app install/);
+  assert.match(helper!.content, /pacman -Syu --needed waydroid lxc/);
+  assert.match(helper!.content, /Refusing install: Kali repositories are configured/);
+  assert.match(helper!.content, /signature verification is not required/);
+  assert.match(helper!.content, /Continue\? \[y\/N\]/);
+  assert.match(helper!.content, /snapper -c root create --type pre/);
+  assert.match(helper!.content, /snapper -c root create --type post/);
+  assert.match(helper!.content, /post snapshot creation failed/);
+  assert.match(helper!.content, /babelos-update rollback/);
+  assert.doesNotMatch(helper!.content, /modprobe|waydroid init|waydroid app install/);
+  assert.doesNotMatch(helper!.content, /pacman -S(?!yu)/);
 });
 
 test("kit: paket listesi ve profil anahtarları tutarlı", () => {
