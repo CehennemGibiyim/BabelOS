@@ -1691,6 +1691,8 @@ monitor=,preferred,auto,1
 
 env = XDG_CURRENT_DESKTOP,BabelOS
 env = QT_QPA_PLATFORMTHEME,qt6ct
+# Flatpak user/system exports: Wofi can discover installed app .desktop entries.
+env = XDG_DATA_DIRS,$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 
 decoration {
   rounding = 14
@@ -1901,7 +1903,7 @@ babel-flatpak update
 babel-flatpak remove firefox
 \`\`\`
 
-The first app install adds only the official Flathub user remote from \`https://dl.flathub.org/repo/flathub.flatpakrepo\`. Flatpak verifies that configured remote; installation stays interactive so the user can review and confirm. The launcher accepts fixed aliases only: Firefox (\`org.mozilla.firefox\`), VLC (\`org.videolan.VLC\`), GIMP (\`org.gimp.GIMP\`), and LibreOffice (\`org.libreoffice.LibreOffice\`). It does not accept arbitrary app IDs, URLs, or shell commands. Apps install for the current user, not system-wide.
+The first app install adds only the official Flathub user remote from \`https://dl.flathub.org/repo/flathub.flatpakrepo\`. Flatpak verifies that configured remote; installation stays interactive so the user can review and confirm. The launcher accepts fixed aliases only: Firefox (\`org.mozilla.firefox\`), VLC (\`org.videolan.VLC\`), GIMP (\`org.gimp.GIMP\`), and LibreOffice (\`org.libreoffice.LibreOffice\`). It does not accept arbitrary app IDs, URLs, or shell commands. Apps install for the current user, not system-wide. Log out and back in after installing Flatpak so Hyprland refreshes Flatpak export paths; installed desktop entries can then appear in Wofi with Super+Space. You can also launch through \`babel-flatpak run <alias>\`.
 
 Review declared permissions before launch: \`flatpak info --show-permissions org.mozilla.firefox\`. Flatpak sandboxing does not make every app harmless; review app permissions and the publisher/remote. The static GitHub Pages demo cannot install host packages or launch host processes. Windows EXE execution remains gated pending Wine sandbox review; Android apps require a separately validated Waydroid runtime.
 `;
