@@ -159,6 +159,7 @@ file_permissions=(
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
   ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
+  ["/usr/local/bin/babel-flatpak"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
 `;
@@ -623,6 +624,71 @@ case "$command_name" in
   *)
     echo "Kullanım: sudo babel-runtime-wine install | babel-runtime-wine status"
     exit 2
+    ;;
+esac
+`;
+
+const BABEL_FLATPAK = `#!/usr/bin/env bash
+# Curated Flathub app manager. User-scoped installs only; no arbitrary IDs/URLs.
+set -euo pipefail
+readonly FLATHUB_REPO="https://dl.flathub.org/repo/flathub.flatpakrepo"
+APP_ALIASES=(firefox vlc gimp libreoffice)
+resolve_app() {
+  case "$1" in
+    firefox) printf '%s' 'org.mozilla.firefox' ;;
+    vlc) printf '%s' 'org.videolan.VLC' ;;
+    gimp) printf '%s' 'org.gimp.GIMP' ;;
+    libreoffice) printf '%s' 'org.libreoffice.LibreOffice' ;;
+    *) return 1 ;;
+  esac
+}
+usage() {
+  cat <<'USAGE'
+babel-flatpak — curated user-level Flathub apps
+  babel-flatpak list
+  babel-flatpak install <firefox|vlc|gimp|libreoffice>
+  babel-flatpak run <alias>
+  babel-flatpak remove <alias>
+  babel-flatpak update
+
+Flatpak itself is optional. Install it on BabelOS with: sudo pacman -Syu --needed flatpak
+USAGE
+}
+[[ $# -ge 1 ]] || { usage; exit 2; }
+command -v flatpak >/dev/null 2>&1 || { echo "Flatpak is not installed; it is an optional runtime." >&2; exit 1; }
+action="$1"
+if [[ "$action" == "update" ]]; then
+  [[ $# -eq 1 ]] || { usage; exit 2; }
+  exec flatpak update --user
+fi
+if [[ "$action" == "list" ]]; then
+  [[ $# -eq 1 ]] || { usage; exit 2; }
+  for alias in "\${APP_ALIASES[@]}"; do
+    app_id="$(resolve_app "$alias")"
+    if flatpak info --user "$app_id" >/dev/null 2>&1; then state=installed; else state=available; fi
+    printf '%-14s %-32s %s\\n' "$alias" "$app_id" "$state"
+  done
+  exit 0
+fi
+[[ $# -eq 2 ]] || { usage; exit 2; }
+case "$action" in install|run|remove) ;; *) usage; exit 2 ;; esac
+alias="$2"
+app_id="$(resolve_app "$alias")" || { echo "Unknown app alias: $alias" >&2; exit 2; }
+case "$action" in
+  install)
+    # Flatpak repository configuration carries Flathub's signing key; the
+    # interactive install displays permissions and asks for confirmation.
+    flatpak remote-add --user --if-not-exists flathub "$FLATHUB_REPO"
+    flatpak install --user flathub "$app_id"
+    echo "Installed $alias. Review declared permissions with: flatpak info --show-permissions $app_id"
+    ;;
+  run)
+    flatpak info --user "$app_id" >/dev/null 2>&1 || { echo "$alias is not installed for this user; run: babel-flatpak install $alias" >&2; exit 1; }
+    exec flatpak run "$app_id"
+    ;;
+  remove)
+    flatpak info --user "$app_id" >/dev/null 2>&1 || { echo "$alias is not installed for this user." >&2; exit 1; }
+    flatpak uninstall --user "$app_id"
     ;;
 esac
 `;
@@ -1822,6 +1888,24 @@ Tümleştirme sırası (ilk çalışan kazanır):
 > **DuckDuckGo HTML** (arama). Hepsi BabelOS'ta halihazırda kullanılıyor.
 `;
 
+const FLATPAK_MD = `# BabelOS optional Flatpak apps
+
+Flatpak stays out of the base ISO. On an installed Arch-based BabelOS system, install the optional runtime with a normal signed full-system transaction:
+
+\`\`\`bash
+sudo pacman -Syu --needed flatpak
+babel-flatpak list
+babel-flatpak install firefox
+babel-flatpak run firefox
+babel-flatpak update
+babel-flatpak remove firefox
+\`\`\`
+
+The first app install adds only the official Flathub user remote from \`https://dl.flathub.org/repo/flathub.flatpakrepo\`. Flatpak verifies that configured remote; installation stays interactive so the user can review and confirm. The launcher accepts fixed aliases only: Firefox (\`org.mozilla.firefox\`), VLC (\`org.videolan.VLC\`), GIMP (\`org.gimp.GIMP\`), and LibreOffice (\`org.libreoffice.LibreOffice\`). It does not accept arbitrary app IDs, URLs, or shell commands. Apps install for the current user, not system-wide.
+
+Review declared permissions before launch: \`flatpak info --show-permissions org.mozilla.firefox\`. Flatpak sandboxing does not make every app harmless; review app permissions and the publisher/remote. The static GitHub Pages demo cannot install host packages or launch host processes. Windows EXE execution remains gated pending Wine sandbox review; Android apps require a separately validated Waydroid runtime.
+`;
+
 export function buildKit(kbLayout = "tr"): KitFile[] {
   return [
     { path: "README.md", content: README },
@@ -1846,6 +1930,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
     { path: "babelos-profile/airootfs/usr/local/bin/babelos-update", content: BABELOS_UPDATE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-flatpak", content: BABEL_FLATPAK },
     { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
@@ -1854,6 +1939,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "docs/ARCHITECTURE.md", content: ARCH_MD },
     { path: "docs/INSTALL.md", content: INSTALL_MD },
     { path: "docs/FREE_PROVIDERS.md", content: FREE_MD },
+    { path: "docs/FLATPAK-COMPAT.md", content: FLATPAK_MD },
     { path: "web/NOT.txt", content: "npm run build çıktısındaki dist/index.html dosyasını bu klasöre koy → tarayıcı tabanlı BabelOS Web Kabuğu ISO içinde hazır olur." },
   ];
 }
