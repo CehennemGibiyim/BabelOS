@@ -601,7 +601,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   // The shortcut appears on the desktop and launching it runs the packaged app.
   const shortcut = page.locator(".desktop-shortcut", { hasText: "Saha Aracı" });
   await expect(shortcut).toBeVisible();
-  await shortcut.dblclick();
+  await shortcut.click();
   const frame = page.frameLocator('iframe[title="Saha Aracı"]');
   await expect(frame.locator("#k")).toHaveText("Saha aracı çalışıyor");
 
@@ -1204,7 +1204,7 @@ test("a launched custom app runs under the injected sandbox CSP", async ({ page 
   await expect(page.getByText("CSP Kilidi kuruldu")).toBeVisible();
 
   const shortcut = page.locator(".desktop-shortcut", { hasText: "CSP Kilidi" });
-  await shortcut.dblclick();
+  await shortcut.click();
   const frame = page.frameLocator('iframe[title="CSP Kilidi"]');
   await expect(frame.locator("#k")).toHaveText("csp çalışıyor");
 
