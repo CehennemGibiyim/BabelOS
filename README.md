@@ -15,7 +15,7 @@
   <img alt="Build" src="https://img.shields.io/badge/build-single--file%20HTML-success?style=flat-square" />
 </p>
 
-![BabelOS masaüstü: animasyonlu amblem, uygulamaya özgü simgeler ve canlı kuantum temalı duvar kâğıdı](docs/babelos-desktop.webp)
+![BabelOS masaüstünün animasyonlu WebP önizlemesi: hareketli amblem, uygulamaya özgü simgeler ve kuantum temalı duvar kâğıdı](docs/babelos-desktop.webp)
 
 ## İndirme ve sürümler
 

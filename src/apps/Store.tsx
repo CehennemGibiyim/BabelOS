@@ -591,7 +591,9 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
                 {app.web && <span className="rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] text-violet-200" data-twa-candidate>TWA</span>}
                 <div className="ms-auto flex flex-wrap gap-1.5">
                   {app.web && (
-                    <Btn size="sm" variant="primary" onClick={() => useOS.getState().openApp("browser", { url: app.web })}>{t("store.src.run")}</Btn>
+                    <Btn size="sm" variant="primary" onClick={() => window.location.protocol === "file:"
+                    ? useOS.getState().openApp("browser", { url: app.web })
+                    : window.open(app.web, "_blank", "noopener,noreferrer")}>{t("store.src.run")}</Btn>
                   )}
                   {extId && (
                     <Btn size="sm" variant="primary" data-testid={`crx-install-${extId}`} disabled={crxBusy === extId}
