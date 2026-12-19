@@ -52,7 +52,7 @@ ISO, `/etc/nftables.conf` ile **varsayılan reddet** politikasıyla açılır
 - **FORWARD**: drop (yönlendirme yok)
 - **OUTPUT**: accept (giden trafik serbest)
 
-ISO workflow'undaki `install-smoke.py`, QEMU canlı ortamında sshd/Samba portlarını, nftables/NetworkManager/Bluetooth etkinliğini ve PipeWire/ALSA paketleri ile kullanıcı ünitelerinin varlığını kontrol eder (PORTSMOKE-OK). Bu, fiziksel ağ/aygıt çalışmasını doğrulamaz.
+ISO workflow'undaki `install-smoke.py`, QEMU canlı ortamında sshd/Samba portlarını, nftables/NetworkManager/Bluetooth etkinliğini, yüklü nftables INPUT `policy drop` ve TCP 22/445 izinlerini, ayrıca PipeWire/ALSA paketleri ile kullanıcı ünitelerinin varlığını kontrol eder (PORTSMOKE-OK). Bu, fiziksel ağ/aygıt çalışmasını doğrulamaz.
 
 ## Kullanım (ISO)
 

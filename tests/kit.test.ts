@@ -64,6 +64,8 @@ test("ISO install smoke checks live network, Bluetooth and audio package/service
     "systemctl start nftables smbd sshd NetworkManager bluetooth",
     "systemctl is-active -q NetworkManager",
     "systemctl is-active -q bluetooth",
+    "nft list chain inet filter input | grep -q 'policy drop'",
+    "grep -Fq 'tcp dport { 22, 445 } accept'",
     "pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils",
     "/usr/lib/systemd/user/pipewire.socket",
     "/usr/lib/systemd/user/pipewire-pulse.socket",

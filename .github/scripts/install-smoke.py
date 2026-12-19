@@ -145,6 +145,8 @@ def main() -> None:
         b"ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "
         b"systemctl is-active -q nftables && systemctl is-active -q NetworkManager && "
         b"systemctl is-active -q bluetooth && "
+        b"nft list chain inet filter input | grep -q 'policy drop' && "
+        b"nft list chain inet filter input | grep -Fq 'tcp dport { 22, 445 } accept' && "
         b"pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils >/dev/null && "
         b"test -f /usr/lib/systemd/user/pipewire.socket && "
         b"test -f /usr/lib/systemd/user/pipewire-pulse.socket && "
