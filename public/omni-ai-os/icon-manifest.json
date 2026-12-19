@@ -1,0 +1,8 @@
+{
+  "version":1,
+  "fallback":{"animation":"bob","description":"Kategoriye uygun emoji glyph; harici kaynağa istek yapmaz"},
+  "icons":{
+    "firefox":{"glyph":"🦊","animation":"bounce"},"chromium":{"glyph":"🌐","animation":"orbit"},"libreoffice":{"glyph":"📄","animation":"flip"},"gimp":{"glyph":"🎨","animation":"sway"},"krita":{"glyph":"🖌️","animation":"sway"},"blender":{"glyph":"🧊","animation":"orbit"},"vlc":{"glyph":"🎬","animation":"bounce"},"audacity":{"glyph":"🎙️","animation":"pulse"},"obs":{"glyph":"📹","animation":"pulse"},"thunderbird":{"glyph":"✉️","animation":"fly"},"vscode":{"glyph":"💻","animation":"pulse"},"kate":{"glyph":"📝","animation":"flip"},"discord":{"glyph":"💬","animation":"bob"},"signal":{"glyph":"🔐","animation":"pulse"},"steam":{"glyph":"🎮","animation":"bob"},"lutris":{"glyph":"🕹️","animation":"orbit"},"heroic":{"glyph":"🏆","animation":"bounce"},"keepassxc":{"glyph":"🔑","animation":"shake"},"filezilla":{"glyph":"📂","animation":"flip"},"virtualbox":{"glyph":"🖥️","animation":"orbit"},"wine-app":{"glyph":"🪟","animation":"bob"},"android-app":{"glyph":"🤖","animation":"bounce"},"ollama":{"glyph":"✳️","animation":"pulse"},"deltachat":{"glyph":"📨","animation":"fly"}
+  },
+  "motion":{"trigger":"hover-or-focus","idle":"static","reducedMotion":"disable","fullScreen":"pause-wallpaper"}
+}

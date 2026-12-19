@@ -1,0 +1,23 @@
+# TEMPLATE ONLY — omni-sessiond is not implemented or installed by this prototype.
+# Install as a user unit only after implementing the reviewed, unprivileged daemon.
+[Unit]
+Description=Omni-AI OS user-session integration broker (template)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/omni-sessiond --socket=%t/omni-ai-os/session.sock --policy=/etc/omni-ai-os/session-policy.json
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/omni-ai-os %t/omni-ai-os
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target
