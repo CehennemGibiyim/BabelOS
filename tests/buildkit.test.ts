@@ -9,6 +9,29 @@ test("experimental installer is disabled before any disk operation", () => {
   const guard = installer.content.indexOf("exit 1");
   assert.ok(guard > 0 && guard < installer.content.indexOf("sgdisk --zap-all"));
   assert.match(installer.content, /devre dışı/);
+  const run = spawnSync("bash", ["-c", installer.content, "babel-install", "/dev/null"], {
+    encoding: "utf8",
+    env: { ...process.env, BABELOS_ALLOW_INSTALL: "", BABELOS_CONFIRM_DISK: "/dev/null" },
+  });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /Deneysel kurulum devre dışı/);
+  assert.doesNotMatch(run.stdout + run.stderr, /sgdisk|mkfs|pacstrap/);
+});
+
+test("experimental installer validates full disk and exact target confirmation before erase", () => {
+  const installer = buildKit().find(file => file.path.endsWith("/babel-install"));
+  assert.ok(installer);
+  const script = installer.content;
+  for (const marker of [
+    '[[ "$EUID" -eq 0 ]] ||',
+    '[[ "$DISK" == /dev/* && -b "$DISK" ]] ||',
+    '[[ "$DEVICE_TYPE" == "disk" ]] ||',
+    '[[ "${BABELOS_CONFIRM_DISK:-}" == "$DISK" ]] ||',
+  ]) {
+    const guard = script.indexOf(marker);
+    assert.ok(guard >= 0 && guard < script.indexOf("sgdisk --zap-all"), `missing/precedes erase: ${marker}`);
+  }
+  assert.ok(script.indexOf("MOUNTPOINTS=") < script.indexOf("sgdisk --zap-all"), "mounted-target check must precede erase");
 });
 
 test("Arch update helper is generated, syntax-valid, and refuses partial or Kali updates", () => {

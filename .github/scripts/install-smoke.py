@@ -149,8 +149,8 @@ def main() -> None:
     vm.expect(rb"PORTSMOKE-OK", 180, "port smoke (sshd 22 + smbd 445 + nftables)")
 
     vm.send(
-        b"BABELOS_ALLOW_INSTALL=1 BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 "
-        b"babel-install /dev/vda\n"
+        b"BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda "
+        b"BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 babel-install /dev/vda\n"
     )
     vm.expect(rb"\[8/8\] tamam", INSTALL_TIMEOUT, "kurulum [8/8] tamam")
     vm.send(b"poweroff\n")

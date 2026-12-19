@@ -39,7 +39,7 @@ sudo ./build.sh                   # out/babelos-0.11.0-x86_64.iso
 # 3) Sanal makinede dene
 make qemu
 
-# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda
+# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda
 # (CI install-smoke bu yolu OVMF/EFI ile doğrular; gerçek diskte çalıştırmayın.)
 \`\`\`
 
@@ -929,7 +929,7 @@ const INSTALL_SH = `#!/usr/bin/env bash
 set -euo pipefail
 if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
   echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
-  echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda" >&2
+  echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda" >&2
   exit 1
 fi
 
@@ -946,6 +946,20 @@ for arg in "\$@"; do
 done
 DISK="\${1:-}"
 [ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX [--nvidia]"; exit 1; }
+[[ "\$EUID" -eq 0 ]] || { echo "HATA: Kurulum root olarak çalıştırılmalı." >&2; exit 1; }
+[[ "\$DISK" == /dev/* && -b "\$DISK" ]] || { echo "HATA: Hedef, /dev altında mevcut bir blok aygıtı olmalı: \$DISK" >&2; exit 1; }
+command -v lsblk >/dev/null || { echo "HATA: lsblk bulunamadı; hedef güvenle doğrulanamıyor." >&2; exit 1; }
+DEVICE_TYPE="\$(lsblk --noheadings --nodeps --output TYPE -- "\$DISK" | tr -d '[:space:]')"
+[[ "\$DEVICE_TYPE" == "disk" ]] || { echo "HATA: Bölüm değil, tam disk aygıtı belirtin: \$DISK" >&2; exit 1; }
+MOUNTPOINTS="\$(lsblk --noheadings --raw --output MOUNTPOINT -- "\$DISK")"
+if grep -q '[^[:space:]]' <<< "\$MOUNTPOINTS"; then
+  echo "HATA: Hedef diskin bağlı (mount edilmiş) bölümü var; önce ayırın: \$DISK" >&2
+  exit 1
+fi
+[[ "\${BABELOS_CONFIRM_DISK:-}" == "\$DISK" ]] || {
+  echo "HATA: Silme işlemini onaylamak için hedefi aynen yazın: BABELOS_CONFIRM_DISK=\$DISK" >&2
+  exit 1
+}
 
 echo "⚠  \$DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
 sleep "\${BABELOS_INSTALL_DELAY:-10}"
