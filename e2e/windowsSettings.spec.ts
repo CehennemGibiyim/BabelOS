@@ -7,7 +7,7 @@ test("Windows-style Settings home navigates existing BabelOS settings and back",
   await expect(settings.getByRole("heading", { name: "Windows Ayarları" })).toBeVisible();
   await expect(settings.locator(".win-settings-category")).toHaveCount(13);
 
-  await settings.getByRole("button", { name: "Kişiselleştirme", exact: true }).click();
+  await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
   await expect(settings.getByRole("button", { name: "Geri", exact: false })).toBeVisible();
   await expect(settings.getByText("Tema", { exact: true })).toBeVisible();
   await settings.getByRole("button", { name: "Geri" }).click();

@@ -163,7 +163,7 @@ export function Settings({ win }: { win: WindowState }) {
           <label className="win-settings-search"><Search aria-hidden="true" size={18} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} /></label>
           <div className="win-settings-grid">
             {SETTINGS_CATEGORIES.filter(({ titleKey, descKey }) => `${t(titleKey)} ${t(descKey)}`.toLocaleLowerCase().includes(homeQuery.toLocaleLowerCase())).map(({ id, titleKey, descKey, Icon, ...rest }) => (
-              <button key={id} className="win-settings-category" aria-label={t(titleKey)} onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
+              <button key={id} className="win-settings-category" aria-label={`${t(titleKey)} ${t(descKey)}`} onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
                 <Icon aria-hidden="true" className="win-settings-icon" strokeWidth={1.7} />
                 <span><b>{t(titleKey)}</b><small>{t(descKey)}</small></span>
               </button>
