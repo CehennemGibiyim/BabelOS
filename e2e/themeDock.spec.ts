@@ -12,7 +12,7 @@ test.describe("Tema ve dock önizleme", () => {
 
     await page.locator('.dock-button[data-app="settings"]').click();
     const settings = page.getByRole("dialog", { name: "Ayarlar" });
-    await settings.getByRole("button", { name: "görünüm", exact: true }).click();
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
     await settings.getByRole("button", { name: "Aydınlık" }).click();
 
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("light");

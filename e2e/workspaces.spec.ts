@@ -11,7 +11,7 @@ test.describe("Çoklu masaüstü", () => {
     // Ayarlar → Görünüm → Çalışma Alanları: 2
     await page.locator('.dock-button[data-app="settings"]').click();
     const settings = page.getByRole("dialog", { name: "Ayarlar" });
-    await settings.getByRole("button", { name: "görünüm", exact: true }).click();
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
     await settings.getByRole("button", { name: "2", exact: true }).click();
     // Dock'ta çalışma alanı göstergesi açılır.
     await expect(page.locator(".dock-ws")).toBeVisible();
