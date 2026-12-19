@@ -843,7 +843,11 @@
 }
 .start-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: inherit; font-size: 13px; }
 .start-search input::placeholder { color: #7d8cb3; }
+.start-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .start-section-label { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #93a4c9; padding-inline: 4px; }
+.start-view-all { border: 0; border-radius: 7px; padding: 4px 7px; background: transparent; color: #bac9e8; font-size: 11px; cursor: pointer; }
+.start-view-all:hover, .start-view-all[aria-pressed="true"] { background: #ffffff12; color: #fff; }
+.start-view-all:focus-visible { outline: 2px solid #82d9ff; outline-offset: 1px; }
 .start-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow-y: auto; min-height: 0; }
 .start-app {
   display: flex; flex-direction: column; align-items: center; gap: 5px;

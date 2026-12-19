@@ -212,6 +212,7 @@ export function Launcher({ quick }: { quick: boolean }) {
 export function StartMenu() {
   const t = useT();
   const [q, setQ] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const settings = useOS(s => s.settings);
   const position = settings.startMenuPosition ?? "left";
@@ -229,7 +230,9 @@ export function StartMenu() {
   const term = q.trim().toLocaleLowerCase();
   const shown = term
     ? all.filter(a => a.name.toLocaleLowerCase().includes(term))
-    : pinned.map(id => ({ id, name: t(`app.${id}`) }));
+    : showAll
+      ? [...all].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      : pinned.map(id => ({ id, name: t(`app.${id}`) }));
   const open = (id: string) => { close(); useOS.getState().openApp(id); };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
@@ -256,8 +259,13 @@ export function StartMenu() {
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
         </label>
-        <div className="start-section-label">{term ? t("menu.search") : t("start.pinned")}</div>
-        <div className="start-grid">
+        <div className="start-section-head">
+          <div className="start-section-label">{term ? t("menu.search") : showAll ? t("start.all") : t("start.pinned")}</div>
+          {!term && <button className="start-view-all" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>
+            {showAll ? t("start.backPinned") : t("start.all")}
+          </button>}
+        </div>
+        <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
             <button key={app.id} className="start-app" onClick={() => open(app.id)}>
               <AppIcon id={app.id} />
