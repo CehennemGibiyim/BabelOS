@@ -161,8 +161,9 @@ export function Settings({ win }: { win: WindowState }) {
                 ].map((p) => (
                   <button
                     key={p.id}
+                    disabled={Boolean(settings.ai.localOnly && ["puter", "openai"].includes(p.id))}
                     onClick={() => patchAI({ provider: p.id as typeof settings.ai.provider })}
-                    className={`rounded-xl border p-3 text-left transition ${settings.ai.provider === p.id ? "border-violet-400/60 bg-violet-500/15" : "border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"}`}
+                    className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-35 ${settings.ai.provider === p.id ? "border-violet-400/60 bg-violet-500/15" : "border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"}`}
                   >
                     <div className="text-[13px] font-semibold text-white/90">{p.title}</div>
                     <div className="mt-1 text-[11.5px] leading-snug text-white/45">{p.desc}</div>
@@ -180,6 +181,10 @@ export function Settings({ win }: { win: WindowState }) {
                   {t("set.puter", { state: getPuter()?.ai ? t("set.puter.on") : t("set.puter.off") })}
                 </span>
               </div>
+              <label className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] p-3 text-[11.5px] text-white/75">
+                <input type="checkbox" checked={settings.ai.localOnly ?? false} onChange={(e) => patchAI({ localOnly: e.target.checked })} />
+                <span><b>{t("set.ai.localOnly")}</b><span className="mt-1 block text-white/45">{t("set.ai.localOnlyHint")}</span></span>
+              </label>
               {test && <pre className="mt-3 whitespace-pre-wrap rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3 font-mono text-[11.5px] text-emerald-100/80">{test}</pre>}
             </Panel>
 

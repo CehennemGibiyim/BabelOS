@@ -34,6 +34,8 @@ UI never receives root, shell, arbitrary paths, arbitrary URLs or package-manage
 
 ## Local AI contract
 
+**Implemented first in the existing BabelOS shell:** Settings → AI now has a strict local-only switch. In this mode cloud providers and non-loopback Ollama endpoints are blocked; it selects localhost Ollama when reachable or the built-in Nucleus engine otherwise. The default remains unchanged until the user opts in, preserving existing settings and provider behavior.
+
 - Default disabled. User chooses Ollama or llama.cpp and an already-downloaded model; model license, RAM/VRAM/storage needs displayed before download/use.
 - Connect only to `127.0.0.1` / Unix socket, no cloud fallback, telemetry, paid API or hidden model download. Network denial is a normal supported mode.
 - Assistant may propose actions; installation/removal/settings mutations always return a preview plan and require confirmation. Files are indexed only after explicit folder consent. No silent shell execution.

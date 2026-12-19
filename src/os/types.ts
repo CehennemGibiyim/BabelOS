@@ -59,6 +59,8 @@ export type ProviderId = "auto" | "puter" | "ollama" | "openai" | "local";
 
 export interface AISettings {
   provider: ProviderId;
+  /** Strict offline mode: only loopback Ollama or the embedded Nucleus fallback. */
+  localOnly?: boolean;
   puterModel: string;
   ollamaUrl: string;
   ollamaModel: string;
