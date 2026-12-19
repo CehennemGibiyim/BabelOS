@@ -23,9 +23,23 @@ export function Files({ win }: { win: WindowState }) {
     setHi(next.length - 1);
     setCwdState(path);
   };
+  const commitAddress = () => {
+    const target = normalize(addressValue);
+    if (getNode(fs, target)?.type !== "dir") {
+      notify(t("files.address.invalid.t"), t("files.address.invalid.b", { path: target }), "⚠", "warn");
+      return;
+    }
+    navigate(target);
+    setSels([]);
+    setAddressValue(target);
+    setAddressEditing(false);
+  };
   /** fs görünümü mü, çöp kutusu mu. */
   const [view, setView] = useState<"fs" | "trash">("fs");
   const listHeading = useRef<HTMLDivElement>(null);
+  const addressInput = useRef<HTMLInputElement>(null);
+  const [addressEditing, setAddressEditing] = useState(false);
+  const [addressValue, setAddressValue] = useState(initialPath);
   const [sels, setSels] = useState<string[]>([]);
   const lastIdxRef = useRef<number | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
@@ -126,9 +140,16 @@ export function Files({ win }: { win: WindowState }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if ((mod && key === "l") || (e.altKey && key === "d")) {
+        e.preventDefault();
+        setAddressValue(cwd);
+        setAddressEditing(true);
+        requestAnimationFrame(() => { addressInput.current?.focus(); addressInput.current?.select(); });
+        return;
+      }
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (mod && key === "c" && sels.length) {
         e.preventDefault();
         setFsClipboard({ paths: sels, cut: false });
@@ -206,15 +227,27 @@ export function Files({ win }: { win: WindowState }) {
             ∿
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-[11.5px] text-white/45">
-            <button onClick={() => navigate("/")} className="hover:text-white/80">vfs://</button>
-            {crumbs.map((c) => (
-              <span key={c.path} className="flex items-center gap-1">
-                <button onClick={() => navigate(c.path)} className="whitespace-nowrap hover:text-white/80">
-                  {c.label}
-                </button>
-                <span className="text-white/20">/</span>
-              </span>
-            ))}
+            {addressEditing ? (
+              <input ref={addressInput} autoFocus value={addressValue} aria-label={t("files.address")}
+                onChange={e => setAddressValue(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter") { e.preventDefault(); commitAddress(); }
+                  else if (e.key === "Escape") { setAddressEditing(false); setAddressValue(cwd); }
+                }}
+                className="min-w-0 flex-1 rounded-md border border-violet-300/40 bg-black/40 px-2 py-1 text-white outline-none focus:ring-2 focus:ring-violet-400/40" />
+            ) : <>
+              <button onClick={() => navigate("/")} className="hover:text-white/80">vfs://</button>
+              {crumbs.map((c) => (
+                <span key={c.path} className="flex items-center gap-1">
+                  <button onClick={() => navigate(c.path)} className="whitespace-nowrap hover:text-white/80">
+                    {c.label}
+                  </button>
+                  <span className="text-white/20">/</span>
+                </span>
+              ))}
+              <button aria-label={t("files.address.edit")} title={t("files.address.edit")} onClick={() => { setAddressValue(cwd); setAddressEditing(true); }}
+                className="ms-auto shrink-0 rounded-md px-1.5 py-1 text-white/45 hover:bg-white/10 hover:text-white">⌕</button>
+            </>}
           </div>
           <Btn size="sm" variant={view === "trash" ? "primary" : undefined} aria-pressed={view === "trash"}
             onClick={() => setView((v) => (v === "fs" ? "trash" : "fs"))}>
