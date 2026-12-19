@@ -86,7 +86,7 @@ export function renderApp(win: WindowState) {
     case "settings":
       return <Settings win={win} />;
     case "control":
-      return <ControlPanel />;
+      return <ControlPanel win={win} />;
     case "iso":
       return <IsoStudio />;
     case "verify":

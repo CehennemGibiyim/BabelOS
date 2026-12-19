@@ -6,6 +6,20 @@ import { test, expect } from "@playwright/test";
 test.describe("Eksik tamamlama", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
 
+  test("masaüstü simgeleri pencere yüksekliğine göre yeniden akar", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("./");
+    const icons = page.locator(".desktop-icons");
+    await expect(icons).toHaveAttribute("data-auto-arrange", "on");
+    const rowsAtFullHeight = await icons.evaluate(el => getComputedStyle(el).gridTemplateRows.split(" ").length);
+    await page.setViewportSize({ width: 1440, height: 620 });
+    await expect.poll(() => icons.evaluate(el => getComputedStyle(el).gridTemplateRows.split(" ").length)).toBeLessThan(rowsAtFullHeight);
+    await page.locator(".desktop").click({ button: "right", position: { x: 900, y: 500 } });
+    await page.getByRole("button", { name: "Sıralama ölçütü" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Simgeleri otomatik düzenle" }).click();
+    await expect(icons).toHaveAttribute("data-auto-arrange", "off");
+  });
+
   test("ekran görüntüsü: Ctrl+Shift+S → diske kaydolur, bildirim merkezinde", async ({ page }) => {
     // getDisplayMedia'yi sahte canvas akışıyla ele al (tarayıcı onayı yok).
     await page.addInitScript(() => {
@@ -39,11 +53,21 @@ test.describe("Eksik tamamlama", () => {
     await expect(shot.first()).toBeVisible();
     await shot.first().click();
     await expect(page.locator('img[alt^="ekran-"]')).toBeVisible();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await files.getByRole("button", { name: "＋ klasör" }).click();
+    await files.getByPlaceholder("klasör adı").fill("Bildirim testi");
+    await files.getByPlaceholder("klasör adı").press("Enter");
+    await expect(page.getByText("Oluşturuldu")).toBeVisible();
 
-    // Bildirim merkezi: kayıt bildirimi geçmişte, temizlenebilir.
+    // Bildirim merkezi: tek tek kaldırma ve tümünü temizleme.
+
     await page.locator("[data-notif-button]").click();
     const center = page.locator("[data-notif-center]");
     await expect(center).toBeVisible();
+    await expect(center.locator("[data-notif-item]")).toHaveCount(2);
+    await expect(center.locator("[data-notif-item]").first()).toContainText("Oluşturuldu");
+    await center.locator("[data-notif-item]").first().getByRole("button", { name: "Bildirimi kaldır" }).click();
+    await expect(center.locator("[data-notif-item]")).toHaveCount(1);
     await expect(center.locator("[data-notif-item]").first()).toContainText("Ekran görüntüsü kaydedildi");
     await center.getByRole("button", { name: "Tümünü temizle" }).click();
     await expect(center.locator("[data-notif-item]")).toHaveCount(0);

@@ -96,6 +96,12 @@ test.describe("Denetim Masası", () => {
     await expect(sec).toContainText("Ana CSP");
     await expect(sec).toContainText("İmzalı eklentiler");
     await expect(sec).toContainText("Güvenilen anahtarlar");
+    const guard = page.getByTestId("babel-guard-panel");
+    await expect(guard).toBeVisible();
+    await expect(guard).toContainText("Babel Guard");
+    // The static web demo has no host scanner; it must not pretend it does.
+    await expect(guard).toContainText("Yerel motor kullanılamıyor");
+    await expect(guard.getByRole("button", { name: "Tara" })).toBeDisabled();
 
     // Bluetooth: Web Bluetooth destek satırı + eşleştirme butonu.
     await nav.locator(".cp-nav-item", { hasText: "Bluetooth" }).click();

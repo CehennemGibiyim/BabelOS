@@ -1,6 +1,8 @@
 # BabelOS Yol Haritası
 
 > Durum: **v0.11.0 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
+>
+> Platform farkları ile web kabuğu/ISO/Electron kapsam ayrımı için güncel denetim: [`docs/OS-GAP-AUDIT.md`](./OS-GAP-AUDIT.md). Oradaki P0/P1/P2 sırasını izleyin; bu tarihsel roadmap'teki tamamlandı işaretleri güncel donanım doğrulaması anlamına gelmez.
 
 ## ✅ v0.9.x — Temel (şu an buradayız)
 - [x] Pencere yöneticisi, dock, spotlight, sağ-tık menüsü, güç menüsü
@@ -80,6 +82,7 @@ Hata raporu ve fikirler için Issue aç; büyük değişiklikler için önce tar
 - [x] MVP-3a: `babel-wine` CLI — prefix create/list/remove ve geliştirici smoke komutu. `install`/`run` güvenlik incelemesi tamamlanana dek açık bir fail-closed kapısıyla devre dışıdır; mevcut Bubblewrap taslağı tek başına güvenlik onayı sayılmaz.
 - [x] MVP-3b: Manuel ISO workflow'unda geçici Arch/Wine/Bubblewrap/Weston smoke (`babel-wine smoke` → Wine süreci yaşamı + temizliği) geçti (run `50146072388`). Bu, Wayland GUI bağlantısının doğrulanması veya güvenlik sertifikasyonu değildir.
 - [x] Güvenli varsayılan: `babel-wine install` ve `run` güvenlik incelemesi bitene kadar fail-closed biçimde devre dışı; testler Bubblewrap çağrılmadığını doğrular.
-- [ ] MVP-3c güvenlik kapısı: CI'da gerçek Bubblewrap ile host-home sentinel ve host loopback listener erişim negatif testleri eklendi (`babel-wine verify`); yeni run geçip Wayland tehdit yüzeyi ve kaynak sınırları ayrıca incelenmeden EXE çalıştırma açılmayacak.
-- [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; sonra opsiyonel DXVK/VKD3D.
-- [ ] Sonraki: Waydroid'i aynı isteğe bağlı/modüler kurulum yaklaşımıyla ele al.
+- [ ] MVP-3c güvenlik kapısı: gerçek Bubblewrap host-home sentinel ve host loopback negatif testleri run `50206293816` içinde geçti; ayrı Wayland/kaynak incelemesi `docs/WINE-SECURITY-REVIEW.md` içinde **NO-GO** kararı verdi. Compositor/DRM saldırı yüzeyi ve CPU/bellek/PID/disk sınırlarının eksikliği giderilip bağımsız inceleme yapılana dek EXE çalıştırma fail-closed kalacak.
+- [ ] MVP-4: Mağaza .exe/.msi kurulumu + uyumluluk verisi; yalnızca Wine sandbox NO-GO maddeleri giderilip bağımsız güvenlik incelemesi geçildikten sonra; sonra opsiyonel DXVK/VKD3D.
+- [ ] Waydroid: binder/PSI çekirdek ve imzalı paket kaynağı doğrulaması, ardından modüler kurulum, imaj ve gerçek donanım smoke'u; APK köprüsü ancak bu önkoşullar sonrası.
+- [ ] Microsoft Store / Google Play native indirme-kurma-çalıştırma: platformların resmi dağıtım/lisans kurallarına uyan kaynak ve Waydroid/Wine çalışma zamanı hazır olmadan yerel destek iddia etme. Web karşılıkları ve mağaza sayfası bağlantıları mevcut, native uygulama akışı değil.

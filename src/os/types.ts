@@ -59,6 +59,8 @@ export type ProviderId = "auto" | "puter" | "ollama" | "openai" | "local";
 
 export interface AISettings {
   provider: ProviderId;
+  /** Strict offline mode: only loopback Ollama or the embedded Nucleus fallback. */
+  localOnly?: boolean;
   puterModel: string;
   ollamaUrl: string;
   ollamaModel: string;
@@ -77,12 +79,18 @@ export interface Settings {
   motionSpeed: number;
   showIcons: boolean;
   showClock: boolean;
+  /** Sessiz saatler: bildirim geçmişini korur, açılır bildirimleri susturur. */
+  quietNotifications?: boolean;
   /** Saat biçimi: true = 24 saat, false = 12 saat (AM/PM). */
   clock24: boolean;
   /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */
   uiScale: number;
   /** Masaüstü kısayol simgesi boyutu (Denetim Masası → Ekran). */
   iconSize?: "small" | "medium" | "large";
+  /** Otomatik ikon yerleşimi kapalıysa elle sıralanan masaüstü kısayolları. */
+  autoArrangeIcons?: boolean;
+  desktopIconOrder?: string[];
+  startMenuPosition?: "left" | "center" | "right";
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

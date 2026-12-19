@@ -34,7 +34,7 @@ export const APPS: AppDefinition[] = [
   { id: "iso", name: "ISO Stüdyosu", icon: "⌸", color: "from-indigo-500 to-purple-700", category: "system", desc: "Gerçek ISO derleme kiti + CI + kurulum paketi.", w: 940, h: 620, desktop: true, dock: true },
   { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },
   { id: "docs", name: "El Kitabı", icon: "📘", color: "from-blue-500 to-indigo-600", category: "system", desc: "Mimari, kurulum, GitHub Pages, diller, ücretsiz API'ler.", w: 920, h: 640 },
-  { id: "settings", name: "Ayarlar", icon: "⚙", color: "from-zinc-400 to-slate-600", category: "system", desc: "Dil, sağlayıcı, tema, kullanıcı, sıfırlama.", w: 840, h: 600 },
+  { id: "settings", name: "Ayarlar", icon: "⚙", color: "from-zinc-400 to-slate-600", category: "system", desc: "Windows tarzı ayar merkezi: görünüm, uygulamalar, AI ve sistem tercihleri.", w: 1120, h: 760 },
   { id: "control", name: "Denetim Masası", icon: "🗔", color: "from-sky-500 to-indigo-600", category: "system", desc: "Programlar ve Özellikler, Sistem, Görünüm, Ağ — klasik panel.", w: 900, h: 640, desktop: true },
 ];
 

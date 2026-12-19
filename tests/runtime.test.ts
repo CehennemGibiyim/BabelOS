@@ -116,23 +116,32 @@ test("runtime: planInstall her hedef için komut adımları üretir, desteklenme
     detectRuntime({ name: "c.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
     "c.apk",
   );
-  assert.deepEqual(apk?.steps, ['waydroid install "c.apk"']);
+  assert.deepEqual(apk?.steps, ["waydroid app install 'c.apk'"]);
+  const apkWithSpaces = planInstall(
+    detectRuntime({ name: "game.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
+    "/home/user/Android apps/game.apk",
+  );
+  assert.deepEqual(apkWithSpaces?.steps, ["waydroid app install '/home/user/Android apps/game.apk'"]);
+  const injected = planInstall(
+    detectRuntime({ name: "c.apk", bytes: bytes([0x50, 0x4b, 0x03, 0x04]) }),
+    "x.apk'; touch /tmp/babelos-pwned; echo '",
+  );
+  assert.deepEqual(injected?.steps, [String.raw`waydroid app install 'x.apk'\''; touch /tmp/babelos-pwned; echo '\'''`]);
 
   const deb = planInstall(
     detectRuntime({ name: "d.deb", bytes: bytes([0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a], Array.from("debian-binary").map((c) => c.charCodeAt(0))) }),
     "d.deb",
   );
-  assert.equal(deb?.steps.length, 2);
-  assert.match(deb!.steps[0], /^debtap /);
+  assert.deepEqual(deb?.steps, ["debtap 'd.deb'"]);
 
   const flatpak = planInstall(
     detectRuntime({ name: "e.flatpakref", bytes: bytes(Array.from("[Flatpak Ref]").map((c) => c.charCodeAt(0))) }),
     "e.flatpakref",
   );
-  assert.deepEqual(flatpak?.steps, ['flatpak install --user "e.flatpakref"']);
+  assert.deepEqual(flatpak?.steps, ["flatpak install --user 'e.flatpakref'"]);
 
   const elf = planInstall(detectRuntime({ name: "f", bytes: bytes([0x7f, 0x45, 0x4c, 0x46]) }), "f");
-  assert.deepEqual(elf?.steps, ["chmod +x \"f\"", "./\"f\""]);
+  assert.deepEqual(elf?.steps, ["chmod +x 'f'", "./'f'"]);
 
   // Desteklenmeyen / native hedeflerde plan yok.
   const ipa = planInstall(detectRuntime({ name: "g.ipa", bytes: bytes([0x50, 0x4b, 0x03, 0x04], Array.from("Payload/").map((c) => c.charCodeAt(0))) }), "g.ipa");

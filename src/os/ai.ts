@@ -225,8 +225,17 @@ async function* responseLines(body: ReadableStream<Uint8Array>) {
   }
 }
 
+function isLoopbackUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  } catch { return false; }
+}
+
 async function* ollamaStream(cfg: AISettings, messages: ChatMessage[]) {
-  const url = (cfg.ollamaUrl || "http://localhost:11434").replace(/\/$/, "") + "/api/chat";
+  const base = cfg.ollamaUrl || "http://localhost:11434";
+  if (cfg.localOnly && !isLoopbackUrl(base)) throw new Error("Yerel AI kipinde yalnız loopback Ollama adresine bağlanılabilir");
+  const url = base.replace(/\/$/, "") + "/api/chat";
   const res = await fetch(url, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: cfg.ollamaModel || "llama3.2", messages, stream: true, options: { temperature: cfg.temperature } }),
@@ -269,14 +278,21 @@ async function* openaiStream(cfg: AISettings, messages: ChatMessage[]) {
 export type ProviderId2 = "puter" | "ollama" | "openai" | "local";
 
 export async function pickProvider(cfg: AISettings): Promise<ProviderId2> {
+  if (cfg.localOnly) {
+    const localEndpoint = cfg.ollamaUrl || "http://localhost:11434";
+    if (isLoopbackUrl(localEndpoint) && await ollamaAlive({ ...cfg, localOnly: false })) return "ollama";
+    return "local";
+  }
   if (cfg.provider !== "auto") return cfg.provider;
   if (cfg.ollamaUrl && await ollamaAlive(cfg)) return "ollama";
   return "local";
 }
 
 export async function ollamaAlive(cfg: AISettings): Promise<boolean> {
+  const base = cfg.ollamaUrl || "http://localhost:11434";
+  if (cfg.localOnly && !isLoopbackUrl(base)) return false;
   try {
-    const r = await fetch((cfg.ollamaUrl || "http://localhost:11434").replace(/\/$/, "") + "/api/tags", { signal: AbortSignal.timeout(2500) });
+    const r = await fetch(base.replace(/\/$/, "") + "/api/tags", { signal: AbortSignal.timeout(2500) });
     return r.ok;
   } catch {
     return false;
@@ -288,7 +304,7 @@ export async function* streamChat(
   messages: ChatMessage[],
   forced?: ProviderId2,
 ): AsyncGenerator<{ delta?: string; provider?: ProviderId2; error?: string }> {
-  const id = forced ?? (await pickProvider(cfg));
+  const id = cfg.localOnly ? await pickProvider({ ...cfg, provider: "auto" }) : forced ?? (await pickProvider(cfg));
   yield { provider: id };
   let received = false;
   try {
@@ -425,7 +441,9 @@ export function listen(onText: (t: string) => void, onEnd?: () => void): () => v
 
 /** Explicit model discovery; does not download, launch, or verify models. */
 export async function listOllamaModels(cfg: AISettings): Promise<string[]> {
-  const url = (cfg.ollamaUrl || "http://localhost:11434").replace(/\/$/, "") + "/api/tags";
+  const base = cfg.ollamaUrl || "http://localhost:11434";
+  if (cfg.localOnly && !isLoopbackUrl(base)) throw new Error("Yerel AI kipinde yalnız loopback Ollama adresine bağlanılabilir");
+  const url = base.replace(/\/$/, "") + "/api/tags";
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
   const data: unknown = await response.json();

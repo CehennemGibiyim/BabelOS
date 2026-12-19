@@ -11,7 +11,7 @@ const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
-export function DesktopIcons({ sortBy = "default" }: { sortBy?: "default" | "name" }) {
+export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortBy?: "default" | "name"; autoArrange?: boolean }) {
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
@@ -25,7 +25,7 @@ export function DesktopIcons({ sortBy = "default" }: { sortBy?: "default" | "nam
   const hidden = installed.length - Math.min(installed.length, 6);
   const orderedApps = sortBy === "name" ? [...apps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : apps;
   return (
-    <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy}>
+    <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
       {orderedApps.map(app => (
         <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
@@ -212,8 +212,10 @@ export function Launcher({ quick }: { quick: boolean }) {
 export function StartMenu() {
   const t = useT();
   const [q, setQ] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const settings = useOS(s => s.settings);
+  const position = settings.startMenuPosition ?? "left";
   const custom = useCustom(s => s.apps);
   const close = () => useOS.setState({ startMenu: false });
   useEffect(() => {
@@ -228,7 +230,9 @@ export function StartMenu() {
   const term = q.trim().toLocaleLowerCase();
   const shown = term
     ? all.filter(a => a.name.toLocaleLowerCase().includes(term))
-    : pinned.map(id => ({ id, name: t(`app.${id}`) }));
+    : showAll
+      ? [...all].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      : pinned.map(id => ({ id, name: t(`app.${id}`) }));
   const open = (id: string) => { close(); useOS.getState().openApp(id); };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
@@ -241,16 +245,27 @@ export function StartMenu() {
   };
   return (
     <div className="start-backdrop" onClick={close}>
-      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu
+      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu data-position={position}
         onClick={e => e.stopPropagation()}>
+        <div className="start-position" role="group" aria-label={t("start.position")}>
+          {(["left", "center", "right"] as const).map(value => <button key={value} type="button"
+            aria-pressed={position === value} onClick={() => useOS.getState().patchSettings({ startMenuPosition: value })}>
+            {t(`start.position${value[0].toUpperCase()}${value.slice(1)}`)}
+          </button>)}
+        </div>
         <label className="start-search">
           <Search size={15} aria-hidden="true" />
           <input autoFocus value={q} aria-label={t("menu.search")} placeholder={t("menu.search")}
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
         </label>
-        <div className="start-section-label">{term ? t("menu.search") : t("start.pinned")}</div>
-        <div className="start-grid">
+        <div className="start-section-head">
+          <div className="start-section-label">{term ? t("menu.search") : showAll ? t("start.all") : t("start.pinned")}</div>
+          {!term && <button className="start-view-all" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>
+            {showAll ? t("start.backPinned") : t("start.all")}
+          </button>}
+        </div>
+        <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
             <button key={app.id} className="start-app" onClick={() => open(app.id)}>
               <AppIcon id={app.id} />

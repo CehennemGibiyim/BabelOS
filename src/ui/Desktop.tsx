@@ -66,11 +66,12 @@ function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleVi
   );
 }
 
-function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, refresh }: {
+function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoArrange, setAutoArrange, refresh }: {
   x: number; y: number; close: () => void;
   targetApp: { id: string; name: string } | null;
   onProps: (app: { id: string; name: string }) => void;
-  sortBy: "default" | "name"; setSortBy: (value: "default" | "name") => void; refresh: () => void;
+  sortBy: "default" | "name"; setSortBy: (value: "default" | "name") => void;
+  autoArrange: boolean; setAutoArrange: (value: boolean) => void; refresh: () => void;
 }) {
   const t = useT();
   const [folder, setFolder] = useState(false);
@@ -109,6 +110,10 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, refre
         </div>}
         {submenuToggle("sort", t("desk.sort"), <ChevronRight />)}
         {submenu === "sort" && <div className="context-submenu-inline" role="group" aria-label={t("desk.sort")}>
+          <button className="menu-option context-suboption" role="menuitemcheckbox" aria-checked={autoArrange}
+            onClick={() => setAutoArrange(!autoArrange)}>
+            <LayoutGrid size={16} />{t("desk.autoArrange")}{autoArrange && <Check className="context-check" size={15} />}
+          </button>
           {(["default", "name"] as const).map(value => <button key={value} className="menu-option context-suboption"
             aria-pressed={sortBy === value} onClick={() => setSortBy(value)}>
             {value === "name" ? "A↕Z" : <LayoutGrid size={16} />}{t(value === "name" ? "desk.sortName" : "desk.sortDefault")}
@@ -184,6 +189,7 @@ export function Desktop() {
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [desktopSort, setDesktopSort] = useState<"default" | "name">("default");
+  const [autoArrange, setAutoArrange] = useState(true);
   const [desktopRefresh, setDesktopRefresh] = useState(0);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
   const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
@@ -364,14 +370,14 @@ export function Desktop() {
             style={{ opacity: 1 - settings.brightness }} />
         )}
         {settings.showClock && <Clock />}
-        {settings.showIcons && <DesktopIcons key={desktopRefresh} sortBy={desktopSort} />}
+        {settings.showIcons && <DesktopIcons key={desktopRefresh} sortBy={desktopSort} autoArrange={autoArrange} />}
         <div className="desktop-windows">
           {windows.map(w => (
             <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
           ))}
         </div>
         <Dock active={active?.id} />
-        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort} setSortBy={setDesktopSort}
+        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort} setSortBy={setDesktopSort} autoArrange={autoArrange} setAutoArrange={setAutoArrange}
           refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);

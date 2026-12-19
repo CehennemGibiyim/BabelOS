@@ -69,6 +69,7 @@ interface OSState {
   notify: (title: string, body?: string, icon?: string, tone?: Notification["tone"]) => void;
   dismissNotice: (id: string) => void;
   clearNotifHistory: () => void;
+  dismissNotifHistory: (id: string) => void;
   setSysClipboard: (text: string) => void;
   addLog: (level: LogEntry["level"], msg: string) => void;
   writePath: (path: string, content: string) => boolean;
@@ -137,6 +138,8 @@ function loadSettings(): Settings {
     motionSpeed: 1,
     showIcons: true,
     showClock: true,
+    quietNotifications: false,
+    startMenuPosition: "left",
     clock24: true,
     uiScale: 1,
     iconSize: "medium",
@@ -321,12 +324,17 @@ export const useOS = create<OSState>((set, get) => ({
 
   notify: (title, body = "", icon = "🜁", tone = "info") => {
     const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now() };
-    set((s) => ({ notifications: [n, ...s.notifications].slice(0, 5), notifHistory: [n, ...(s.notifHistory ?? [])].slice(0, 100) }));
+    const quiet = get().settings.quietNotifications === true;
+    set((s) => ({
+      notifications: quiet ? s.notifications : [n, ...s.notifications].slice(0, 5),
+      notifHistory: [n, ...(s.notifHistory ?? [])].slice(0, 100),
+    }));
     get().addLog(tone === "err" ? "err" : tone === "warn" ? "warn" : "ok", `${title}${body ? " — " + body : ""}`);
-    setTimeout(() => get().dismissNotice(n.id), 5200);
+    if (!quiet) setTimeout(() => get().dismissNotice(n.id), 5200);
   },
   dismissNotice: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
   clearNotifHistory: () => set({ notifHistory: [] }),
+  dismissNotifHistory: (id) => set((s) => ({ notifHistory: (s.notifHistory ?? []).filter((n) => n.id !== id) })),
   setSysClipboard: (text) => set({ sysClipboard: text }),
 
   addLog: (level, msg) => set((s) => ({ log: [...s.log, { at: Date.now(), level, msg }].slice(-260) })),

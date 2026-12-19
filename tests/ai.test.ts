@@ -45,6 +45,30 @@ test("partial answer is not silently mixed with fallback", async () => {
 });
 
 
+test("strict local-only AI mode never contacts configured cloud or remote Ollama endpoints", async () => {
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw new Error("network must not be used"); };
+  try {
+    const parts = [];
+    for await (const part of streamChat({ ...cfg, provider: "openai", localOnly: true, ollamaUrl: "https://remote.example/ollama", baseUrl: "https://api.example/v1" }, messages)) parts.push(part);
+    assert.equal(requests, 0);
+    assert.ok(parts.every(part => !["openai", "ollama", "puter"].includes(part.provider ?? "")));
+    assert.equal(parts[0]?.provider, "local");
+    assert.match(parts.map(part => part.delta ?? "").join(""), /Nucleus/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("strict local-only mode accepts only loopback Ollama URLs", async () => {
+  const urls: string[] = [];
+  globalThis.fetch = async url => { urls.push(String(url)); return Response.json({ models: [] }); };
+  try {
+    const result = await chatOnce({ ...cfg, provider: "openai", localOnly: true, ollamaUrl: "http://127.0.0.1:11434" }, messages);
+    assert.equal(result.provider, "local");
+    assert.deepEqual(urls, ["http://127.0.0.1:11434/api/tags", "http://127.0.0.1:11434/api/tags", "http://127.0.0.1:11434/api/chat"]);
+    assert.ok(urls.every(url => new URL(url).hostname === "127.0.0.1"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Ollama discovery validates names, reports errors and does not download models", async () => {
   try {
     const urls: string[] = [];
@@ -53,6 +77,7 @@ test("Ollama discovery validates names, reports errors and does not download mod
       assert.equal(init?.method, undefined);
       return Response.json({ models: [{ name: "small:latest" }, { name: "small:latest" }, { name: "other:1b" }, { name: "" }, { name: 4 }, null] });
     };
+    await assert.rejects(listOllamaModels({ ...cfg, localOnly: true, ollamaUrl: "https://remote.example" }), /loopback/);
     assert.deepEqual(await listOllamaModels(cfg), ["small:latest", "other:1b"]);
     assert.deepEqual(urls, ["http://localhost:11434/api/tags"]);
     globalThis.fetch = async () => Response.json({ unexpected: [] });

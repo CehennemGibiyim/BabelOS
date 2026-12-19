@@ -38,7 +38,7 @@ jobs:
         if: matrix.project == 'chromium'
         with:
           name: babelos-readme-screenshot
-          path: test-results/babelos-desktop.png
+          path: test-results/babelos-*.png
           if-no-files-found: error
           retention-days: 7
       - run: npm run test:e2e -- --project=${{ matrix.project }}

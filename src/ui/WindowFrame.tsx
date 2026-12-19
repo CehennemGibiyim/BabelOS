@@ -11,29 +11,48 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
   const { focusWindow, closeWindow, minimizeWindow, toggleMaximize, setBounds } = useOS();
   const t = useT();
   const title = win.appId.startsWith("custom:") ? win.title : t(`app.${win.appId}`);
-  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const resize = useRef<{ dir: Dir; x: number; y: number; w: number; h: number; ox: number; oy: number } | null>(null);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (win.maximized || e.button !== 0 || (e.target as Element).closest("button")) return;
-      drag.current = { dx: e.clientX - win.x, dy: e.clientY - win.y };
+      drag.current = { dx: e.clientX - win.x, dy: e.clientY - win.y, sx: e.clientX, sy: e.clientY, moved: false };
       const move = (ev: PointerEvent) => {
         if (!drag.current) return;
+        if (Math.abs(ev.clientX - drag.current.sx) + Math.abs(ev.clientY - drag.current.sy) > 4) drag.current.moved = true;
         setBounds(win.id, {
           x: Math.max(-20, Math.min(window.innerWidth - 120, ev.clientX - drag.current.dx)),
           y: Math.max(48, Math.min(window.innerHeight - 112, ev.clientY - drag.current.dy)),
         });
       };
-      const up = () => {
+      const up = (ev: PointerEvent) => {
+        const wasDragging = drag.current?.moved === true;
         drag.current = null;
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
+        if (!wasDragging) return;
+        const desktop = document.querySelector<HTMLElement>(".desktop");
+        const dock = desktop?.querySelector<HTMLElement>(".dock");
+        if (!desktop || !dock || desktop.clientWidth < 800) return;
+        const rect = desktop.getBoundingClientRect();
+        const localX = ev.clientX - rect.left;
+        const top = Number.parseFloat(getComputedStyle(desktop).getPropertyValue("--bar-h")) || 48;
+        const dockTop = dock.getBoundingClientRect().top - rect.top;
+        const half = Math.floor((rect.width - 20) / 2);
+        const height = Math.max(260, Math.floor(dockTop - top - 18));
+        if (localX <= 12) {
+          setBounds(win.id, { x: 6, y: top + 8, w: half, h: height });
+        } else if (localX >= rect.width - 12) {
+          setBounds(win.id, { x: half + 14, y: top + 8, w: half, h: height });
+        } else if (ev.clientY - rect.top <= top + 2 && !win.maximized) {
+          toggleMaximize(win.id);
+        }
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     },
-    [win, setBounds],
+    [win, setBounds, toggleMaximize],
   );
 
   const onResizeDown = (dir: Dir) => (e: React.PointerEvent) => {

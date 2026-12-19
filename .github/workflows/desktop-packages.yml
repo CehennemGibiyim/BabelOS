@@ -7,6 +7,54 @@ on:
 permissions:
   contents: read
 jobs:
+  android-package-audit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Refresh Arch keyring and perform a full signed container upgrade
+        run: |
+          pacman -Sy --noconfirm archlinux-keyring
+          pacman -Syu --noconfirm
+      - name: Report package availability in configured signed repositories
+        shell: bash
+        run: |
+          set -u
+          report="$RUNNER_TEMP/android-package-audit.md"
+          {
+            echo "# Android runtime package provenance"
+            echo
+            echo "Queries against configured Arch repositories after a full signed upgrade of this disposable CI container. No runtime package is installed into the ISO; no AUR or Kali repository is added."
+            echo
+            echo "| Package | Availability | Repository metadata |"
+            echo "| --- | --- | --- |"
+          } | tee "$report" >> "$GITHUB_STEP_SUMMARY"
+
+          for package in waydroid lxc; do
+            info=$(mktemp)
+            if pacman -Si "$package" >"$info" 2>&1; then
+              repo=$(awk '/^Repository[[:space:]]*:/ {sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$info")
+              version=$(awk '/^Version[[:space:]]*:/ {sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$info")
+              signature=$(awk '/^Validated By[[:space:]]*:/ {sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$info")
+              availability="AVAILABLE"
+              details="repo=${repo:-unknown}; version=${version:-unknown}; validated-by=${signature:-unknown}"
+            else
+              availability="NOT FOUND"
+              details="not present in configured signed repositories"
+            fi
+            printf '| `%s` | **%s** | %s |\n' "$package" "$availability" "$details" | tee -a "$report" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Android runtime package audit::$package=$availability ($details)"
+            cat "$info"
+            rm -f "$info"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-package-provenance
+          path: ${{ runner.temp }}/android-package-audit.md
+          if-no-files-found: error
+          retention-days: 7
+
   package:
     strategy:
       fail-fast: false

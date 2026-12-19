@@ -3,7 +3,7 @@
 
 Aşamalar:
   1) OVMF (UEFI) + ISO ile canlı boot → login:   (UEFI canlı önyükleme)
-  1b) Port smoke: nftables + smbd (445) + sshd (22) canlı ISO'da dinliyor
+  1b) Servis smoke: portlar, NetworkManager/Bluetooth ve PipeWire paket/üniteleri
   2) BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda (minimal mod) → [8/8] tamam
   3) poweroff → ISO'suz aynı diski EFI ile boot → login: (kurulan sistem)
 
@@ -138,19 +138,25 @@ def main() -> None:
     vm.send(b"root\n")
     vm.expect(rb"~ #", PROMPT_TIMEOUT, "root prompt")
 
-    # Aşama 1b: ağ servisi port smoke — nftables + smbd (445) + sshd (22)
-    # canlı ISO'da gerçekten dinliyor mu? (install-smoke yalnızca buildkit.ts
-    # değişince koşar — bu smoke port doğrulamasının kaynağı.)
+    # Aşama 1b: canlı ISO'da ağ servisleri/portları ve donanım kullanıcı alanı
+    # paket/ünitelerinin hazır oluşu. Gerçek aygıt bağlantısı doğrulanmaz.
     vm.send(
-        b"systemctl start nftables smbd sshd; "
+        b"systemctl start nftables smbd sshd NetworkManager bluetooth; "
         b"ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "
-        b"systemctl is-active -q nftables && echo PORTSMOKE-OK\n"
+        b"systemctl is-active -q nftables && systemctl is-active -q NetworkManager && "
+        b"systemctl is-active -q bluetooth && "
+        b"nft list chain inet filter input | grep -q 'policy drop' && "
+        b"nft list chain inet filter input | grep -Fq 'tcp dport { 22, 445 } accept' && "
+        b"pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils >/dev/null && "
+        b"test -f /usr/lib/systemd/user/pipewire.socket && "
+        b"test -f /usr/lib/systemd/user/pipewire-pulse.socket && "
+        b"test -f /usr/lib/systemd/user/wireplumber.service && echo PORTSMOKE-OK\n"
     )
     vm.expect(rb"PORTSMOKE-OK", 180, "port smoke (sshd 22 + smbd 445 + nftables)")
 
     vm.send(
-        b"BABELOS_ALLOW_INSTALL=1 BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 "
-        b"babel-install /dev/vda\n"
+        b"BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda "
+        b"BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 babel-install /dev/vda\n"
     )
     vm.expect(rb"\[8/8\] tamam", INSTALL_TIMEOUT, "kurulum [8/8] tamam")
     vm.send(b"poweroff\n")

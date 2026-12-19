@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildKit } from "../src/os/buildkit";
@@ -27,6 +27,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
     "babelos-profile/airootfs/usr/local/bin/babel-wine",
+    "babelos-profile/airootfs/usr/local/bin/babel-runtime-android",
     "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install",
     "build.sh",
     "Makefile",
@@ -37,7 +38,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
 });
 
 test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
-  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babelos-wine-install"));
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install"));
   assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
   const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
   try {
@@ -55,6 +56,43 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("ISO install smoke checks live network, Bluetooth and audio package/service readiness", () => {
+  const smoke = readFileSync(join(process.cwd(), ".github/scripts/install-smoke.py"), "utf8");
+  for (const expected of [
+    "systemctl start nftables smbd sshd NetworkManager bluetooth",
+    "systemctl is-active -q NetworkManager",
+    "systemctl is-active -q bluetooth",
+    "nft list chain inet filter input | grep -q 'policy drop'",
+    "grep -Fq 'tcp dport { 22, 445 } accept'",
+    "pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils",
+    "/usr/lib/systemd/user/pipewire.socket",
+    "/usr/lib/systemd/user/pipewire-pulse.socket",
+    "/usr/lib/systemd/user/wireplumber.service",
+  ]) assert.ok(smoke.includes(expected), `install smoke missing hardware stack assertion: ${expected}`);
+});
+
+test("Android runtime helper reports prerequisites and gates optional installation", () => {
+  const helper = kit.find((f) => f.path.endsWith("/babel-runtime-android"));
+  assert.ok(helper, "babel-runtime-android helper missing from generated ISO");
+  assert.match(helper!.content, /status/);
+  assert.match(helper!.content, /binder-device/);
+  assert.match(helper!.content, /CONFIG_ANDROID_BINDER_IPC/);
+  assert.match(helper!.content, /CONFIG_ANDROID_BINDERFS/);
+  assert.match(helper!.content, /WAYLAND_DISPLAY/);
+  assert.match(helper!.content, /command -v waydroid/);
+  assert.match(helper!.content, /does not install packages, load modules/);
+  assert.match(helper!.content, /pacman -Syu --needed waydroid lxc/);
+  assert.match(helper!.content, /Refusing install: Kali repositories are configured/);
+  assert.match(helper!.content, /signature verification is not required/);
+  assert.match(helper!.content, /Continue\? \[y\/N\]/);
+  assert.match(helper!.content, /snapper -c root create --type pre/);
+  assert.match(helper!.content, /snapper -c root create --type post/);
+  assert.match(helper!.content, /post snapshot creation failed/);
+  assert.match(helper!.content, /babelos-update rollback/);
+  assert.doesNotMatch(helper!.content, /modprobe|waydroid init|waydroid app install/);
+  assert.doesNotMatch(helper!.content, /pacman -S(?!yu)/);
 });
 
 test("kit: paket listesi ve profil anahtarları tutarlı", () => {
@@ -89,6 +127,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(profiledef, /file_permissions/, "profiledef file_permissions yok (execute bitleri)");
   assert.match(profiledef, /babel-hwreport/, "babel-hwreport execute izni yok");
   assert.match(profiledef, /babel-wine/, "babel-wine execute izni yok");
+  assert.match(profiledef, /babel-runtime-android/, "Android runtime preflight execute izni yok");
   assert.match(profiledef, /babelos-wine-install/, "fixed privileged Wine helper execute izni yok");
 
   // babel-install: güvenlik kapağı + CI smoke yolu + EFI boot entry.

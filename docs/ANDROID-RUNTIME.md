@@ -38,7 +38,11 @@
 Tarayıcı içinde LXC/binder/Wayland **mümkün değil** (sandbox sınırı). Web demosunda dürüst durum: Android runtime kapalı; Play uygulamalarının **web karşılıkları** çalışır (Mağaza → Google Play → Çalıştır, PR #73).
 
 ### ISO hedefi (yol haritası)
-BabelOS ISO zaten bir Linux dağıtımı olacak → Waydroid doğrudan uyar:
+BabelOS ISO zaten bir Linux dağıtımı olacak → Waydroid doğrudan uyar. Henüz Waydroid/APK yükleme ve çalıştırma entegrasyonu yoktur.
+
+İlk, yalnızca tanılama amaçlı adım olarak ISO kitine `babel-runtime-android status` eklendi. Bu **salt okunur** komut mimariyi, aktif Wayland soketini, binder aygıt/modül/çekirdek ayarlarını ve Waydroid komutunu raporlar; paket kurmaz, modül yüklemez ve Android imajı başlatmaz. Eksik önkoşul varsa başarısız çıkar. Bu tespit Waydroid uyumluluğunu veya güvenliği sertifikalandırmaz.
+
+Paket kaynağı denetimi (`android-package-audit` CI) Waydroid `1.6.3-1` ve LXC'nin Arch `extra` imzalı deposunda bulunduğunu ve imza doğrulama metadatasını gösterdi (PR #111 CI). ISO'ya varsayılan eklenmez. Uyumlu x86_64 BabelOS kurulumunda kullanıcı isteğe bağlı olarak `sudo babel-runtime-android install` çalıştırabilir: komut Kali deposu ve pacman imza politikasını kontrol eder, tam `pacman -Syu --needed waydroid lxc` işlemi öncesi onay ister; Snapper root yapılandırılmışsa pre/post snapshot alır ve `babelos-update rollback` ile geri dönüş yolunu gösterir. Snapper yoksa açıkça tam sistem geri alma olmadığı uyarısını verir. Bu **yalnızca runtime paketlerini kurar**; Waydroid imajlarını indirme/başlatma, binder modülü yükleme veya Google Play kurma yapmaz. `status` ile önkoşulları tekrar denetleyin. Bu CI depo sorgusu, gerçek cihaz kurulumu değildir.
 
 1. **Çekirdek:** `CONFIG_ANDROID_BINDER_IPC=y`, `CONFIG_ANDROID_BINDERFS=y`, `CONFIG_PSI=y`, loop/netlink modülleri; `binder_linux` modül yükleme.
 2. **Paket:** `waydroid` + LXC + gbinder paketleri ISO'ya gömülür; `waydroid-container.service` etkin.
@@ -52,6 +56,8 @@ AppArmor profilleri + konteyner izolasyonu (Waydroid kurulumunda uygulanır); An
 
 ## Sıraya alınanlar
 
+- [x] ISO kitine salt okunur `babel-runtime-android status` önkoşul raporu; kit/shell testleri geçti ve bu sandbox'ta beklenen `Not ready` çıktısı doğrulandı. Arch BabelOS donanımında henüz çalıştırılmadı.
+- [x] İsteğe bağlı `babel-runtime-android install`: yalnızca imzalı Arch depolarından Waydroid/LXC kurar, tam `pacman -Syu` uygular, Kali/imza kapısı ve kullanıcı onayı vardır; image init/Play kurmaz. CI kaynak denetimi PR #111'de geçti; gerçek Arch donanım kurulumu bekliyor.
 - [ ] ISO çekirdek yapılandırmasına binder/PSI bayrakları
 - [ ] ISO'ya waydroid paket gömme + ilk kurulum image akışı
 - [ ] BabelStore → .apk → `waydroid app install` köprüsü
