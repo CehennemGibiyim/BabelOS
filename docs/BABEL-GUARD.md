@@ -9,6 +9,7 @@ Babel Guard, BabelOS'un deneysel archiso/diske kurulum akışına ClamAV'ı ekle
 - `babel-guard status` motoru, imza dosyalarını/güncellik yaşını ve günlük timer'ı kontrol eder; imza veritabanı 7 günden eskiyse başarısız durum bildirir.
 - `babel-guard scan <dosya-veya-dizin>` seçilen yolu özyinelemeli tarar. `babel-guard self-test`, zararsız EICAR test dizgesini geçici dosyada oluşturup algılanmasını doğrular ve dosyayı temizler.
 - Güvenlik → Babel Guard paneli yerel daemon üzerinden motor/imza/timer durumunu gösterir ve elle girilen kullanıcı dizini içindeki dosya/klasör yollarını tarar. API sabit `clamscan` argv'si kullanır, yolu daemon'ın kullanıcı köküne hapseder, tarama boyutu/derinliği/dosya sayısı/süresi sınırları uygular ve sonucu gösterir.
+- Evrensel çalıştırıcıda seçilen dosya (20 MiB'a kadar) yalnızca yerel BabelOS daemon'una geçici, 0600 izinli dosya olarak aktarılır ve tarama sonunda silinir. ClamAV bulgusu veya hazır olmayan imza veritabanı `.bapp` kurulumunu durdurur; daemon yoksa web sürümü ana makineyi tarayamayacağını gösterir ve `.bapp` imza/güven kontrolleri yine uygulanır. Dosya BabelOS dışına gönderilmez.
 - Silme/karantina yoktur; tarama hedefi kullanıcı tarafından açıkça seçilir.
 - Çıkış kodları ClamAV semantiğidir: 0 temiz, 1 tespit, 2 tarama hatası. Güncelleme başarısını `systemctl status babel-guard-update.timer` ve `journalctl -u babel-guard-update.service` ile denetleyin.
 

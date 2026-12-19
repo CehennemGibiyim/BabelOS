@@ -300,16 +300,18 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(extraField.status, 400);
     const escapedScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "../outside" }) });
     assert.equal(escapedScan.status, 403);
-    const safeScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
-    const safeScanText = await safeScanRes.text();
-    assert.equal(safeScanRes.status, 200, safeScanText);
-    const safeScan = JSON.parse(safeScanText) as { state: string; output: string };
-    assert.equal(safeScan.state, "clean");
-    assert.match(safeScan.output, /fake clean scan/);
-    const detectedRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
-    const detected = await detectedRes.json() as { state: string; output: string };
-    assert.equal(detected.state, "detected");
-    assert.match(detected.output, /Eicar-Test-Signature/);
+    const unavailableScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    const unavailableScanBody = await unavailableScan.json() as { error: string };
+    assert.equal(unavailableScan.status, 503, "must fail closed when signature DB is unavailable");
+    assert.match(unavailableScanBody.error, /İmza veritabanı yok/);
+    const uploadNoOrigin = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
+      method: "POST", headers: { "content-type": "application/octet-stream" }, body: Buffer.from("test"),
+    });
+    assert.equal(uploadNoOrigin.status, 403);
+    const uploadStaleDb = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
+      method: "POST", headers: { origin: "null", "content-type": "application/octet-stream" }, body: Buffer.from("test"),
+    });
+    assert.equal(uploadStaleDb.status, 503, "upload scan must fail closed without fresh signatures");
 
     // /health
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;

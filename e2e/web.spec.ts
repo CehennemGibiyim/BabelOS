@@ -1333,6 +1333,22 @@ test("universal runner detects Windows files but blocks execution until sandbox 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).toContain("evrensel-arac");
 });
 
+test("universal .bapp upload blocks installation when the local scanner reports a threat", async ({ page }) => {
+  await page.route("**/babelapi/runtime/clamav/scan-upload", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ state: "detected", exitCode: 1, output: "test signature" }),
+  }));
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  const pkg = { format: "babelos.app", version: 1, id: "guard-denied", name: "Guard denied", icon: "🧪", desc: "test", shortcut: false, provider: "test", html: "<h1>should never install</h1>" };
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({ name: "blocked.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(dialog.getByText("Zararlı içerik algılandı; imzalı paket kurulumu durduruldu")).toBeVisible();
+  await expect(page.getByText("Guard denied kuruldu")).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("guard-denied");
+});
+
 test("ready-made apps and extensions install from the ready panels with one click", async ({ page }) => {
   await page.goto("./");
 

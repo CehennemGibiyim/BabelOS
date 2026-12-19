@@ -271,7 +271,8 @@ case "$action" in
     # EICAR is a harmless industry-standard antivirus test string, not malware.
     printf '%s' 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > "$tmp/eicar.com"
     set +e
-    /usr/bin/clamscan --infected --no-summary -- "$tmp/eicar.com"
+    /usr/bin/clamscan --infected --no-summary --max-filesize=20M --max-scansize=100M \
+      --max-files=5000 --max-recursion=10 --alert-exceeds-max -- "$tmp/eicar.com"
     rc=$?
     set -e
     if [[ "$rc" -eq 1 ]]; then echo "Babel Guard self-test passed (test file detected)."; exit 0; fi
@@ -1216,7 +1217,7 @@ v1 özellikleri:
 
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re
+import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -1228,6 +1229,7 @@ ROOT = os.path.realpath(os.path.expanduser(os.environ.get("HOME", "/")))
 LOG = []
 WINE_TASKS = {}
 WINE_TASK_LOCK = threading.Lock()
+CLAM_SCAN_LOCK = threading.Lock()
 WINE_LAST_START = 0.0
 VERSION = "1.0.0"
 MAX_FILE_BYTES = 32000
@@ -1753,6 +1755,39 @@ def start_wine_install():
     return task_id, None
 
 
+def scan_with_clamav(target):
+    """Run only the fixed scanner command; fail closed for absent/stale signatures."""
+    executable = shutil.which("clamscan")
+    if not executable:
+        return None, "ClamAV kurulu değil"
+    try:
+        dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
+                   if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+        newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
+    except OSError:
+        newest = 0
+    if not newest or time.time() - newest > 7 * 86400:
+        return None, "İmza veritabanı yok veya 7 günden eski; önce güncelleyin"
+    if not CLAM_SCAN_LOCK.acquire(blocking=False):
+        return {"state": "error", "error": "başka bir tarama sürüyor"}, None
+    try:
+        try:
+            result = subprocess.run([executable, "--recursive", "--infected", "--no-summary",
+                                     "--max-filesize=20M", "--max-scansize=100M", "--max-files=5000",
+                                     "--max-recursion=10", "--alert-exceeds-max", "--", target],
+                                    capture_output=True, text=True, timeout=180, check=False)
+        except subprocess.TimeoutExpired:
+            return {"state": "error", "error": "tarama 180 saniye sınırını aştı"}, None
+        except OSError:
+            return {"state": "error", "error": "ClamAV başlatılamadı"}, None
+        output = (result.stdout + result.stderr)[-8000:]
+        incomplete = "WARNING:" in output or "ERROR:" in output
+        state = "error" if incomplete or result.returncode not in (0, 1) else "clean" if result.returncode == 0 else "detected"
+        return {"state": state, "exitCode": result.returncode, "output": output}, None
+    finally:
+        CLAM_SCAN_LOCK.release()
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -1950,10 +1985,6 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict) or set(payload) != {"path"} or not isinstance(payload["path"], str):
                 self._send(400, {"error": "yalnız path parametresi kabul edilir"})
                 return
-            executable = shutil.which("clamscan")
-            if not executable:
-                self._send(503, {"error": "ClamAV kurulu değil"})
-                return
             supplied = payload["path"].strip()
             if not supplied or len(supplied) > 2048:
                 self._send(400, {"error": "geçersiz tarama yolu"})
@@ -1970,21 +2001,55 @@ class Handler(BaseHTTPRequestHandler):
             if target == ROOT or not os.path.exists(target) or not (os.path.isfile(target) or os.path.isdir(target)):
                 self._send(400, {"error": "kök dizin taranamaz; var olan dosya veya alt dizin seçin"})
                 return
+            result, error = scan_with_clamav(target)
+            if error:
+                self._send(503, {"error": error})
+                return
+            self._send(200, result)
+            return
+
+        if path in ("/api/runtime/clamav/scan-upload", "/babelapi/runtime/clamav/scan-upload"):
+            # Browser-selected file bytes: bounded, local-only, temporary non-executable file.
             try:
-                result = subprocess.run([executable, "--recursive", "--infected", "--no-summary",
-                                         "--max-filesize=20M", "--max-scansize=100M", "--max-files=5000",
-                                         "--max-recursion=10", "--alert-exceeds-max", "--", target],
-                                        capture_output=True, text=True, timeout=180, check=False)
-            except subprocess.TimeoutExpired:
-                self._send(504, {"state": "error", "error": "tarama 180 saniye sınırını aştı"})
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 20 * 1024 * 1024:
+                    self.close_connection = True
+                    self._send(413, {"error": "dosya 20 MiB sınırını aşıyor veya boş"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik dosya verisi"})
+                    return
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz dosya boyutu"})
                 return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/octet-stream":
+                self._send(415, {"error": "application/octet-stream gerekli"})
+                return
+            temp_path = None
+            try:
+                fd, temp_path = tempfile.mkstemp(prefix="babel-guard-", suffix=".upload", dir="/tmp")
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as temp_file:
+                    temp_file.write(raw)
+                result, error = scan_with_clamav(temp_path)
+                if error:
+                    self._send(503, {"error": error})
+                    return
+                self._send(200, result)
             except OSError:
-                self._send(500, {"state": "error", "error": "ClamAV başlatılamadı"})
-                return
-            output = (result.stdout + result.stderr)[-8000:]
-            incomplete = "WARNING:" in output or "ERROR:" in output
-            state = "error" if incomplete or result.returncode not in (0, 1) else "clean" if result.returncode == 0 else "detected"
-            self._send(200, {"state": state, "exitCode": result.returncode, "output": output})
+                self._send(500, {"state": "error", "error": "geçici tarama dosyası oluşturulamadı"})
+            finally:
+                if temp_path:
+                    try:
+                        os.unlink(temp_path)
+                    except OSError:
+                        pass
             return
 
         if path in ("/api/runtime/wine/install", "/babelapi/runtime/wine/install"):

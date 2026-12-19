@@ -155,7 +155,7 @@ export function Store({ win }: { win: WindowState }) {
   const [onlineMessage, setOnlineMessage] = useState("");
 
   /** Evrensel kur: uzantıya bakılmaz, ilk baytlardan biçim bulunur ve yönlendirilir. */
-  const [uni, setUni] = useState<{ name: string; detection: RuntimeDetection; plan: RuntimePlan | null } | null>(null);
+  const [uni, setUni] = useState<{ name: string; detection: RuntimeDetection; plan: RuntimePlan | null; scanInfo?: { state: "clean" | "detected" | "error" | "unavailable" | "tooLarge"; message?: string } } | null>(null);
 
   const pickUniversal = () => {
     const input = document.createElement("input");
@@ -164,15 +164,39 @@ export function Store({ win }: { win: WindowState }) {
     input.addEventListener("change", () => {
       const file = input.files?.[0];
       if (!file) return;
-      void file.slice(0, 8192).arrayBuffer().then((buffer) => {
+      void file.slice(0, 8192).arrayBuffer().then(async (buffer) => {
         const detection = detectRuntime({ name: file.name, bytes: new Uint8Array(buffer) });
-        // .bapp doğrudan imzalı mağaza zincirine yönlenir (imza/güven/iptal kapıları).
+        if (detection.format === "bapp" && file.size > 1024 * 1024) {
+          notify(t("store.uni.tooBig"), "", "🌍", "err");
+          return;
+        }
+        let scanInfo: { state: "clean" | "detected" | "error" | "unavailable" | "tooLarge"; message?: string };
+        if (file.size > 20 * 1024 * 1024) {
+          scanInfo = { state: "tooLarge" };
+        } else {
+          try {
+            const api = window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
+            const response = await fetch(`${api}/runtime/clamav/scan-upload`, {
+              method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
+            });
+            if (response.status === 404) scanInfo = { state: "unavailable" };
+            else {
+              const data = await response.json() as { state?: "clean" | "detected" | "error"; error?: string };
+              scanInfo = response.ok && data.state ? { state: data.state, message: data.error }
+                : { state: "error", message: data.error ?? `HTTP ${response.status}` };
+            }
+          } catch {
+            // Web demo/static hosting has no host scanner. Signed .bapp checks remain active.
+            scanInfo = { state: "unavailable" };
+          }
+        }
         if (detection.format === "bapp") {
-          if (file.size > 1024 * 1024) {
-            notify(t("store.uni.tooBig"), "", "🌍", "err");
+          setUni({ name: file.name, detection, plan: null, scanInfo });
+          if (scanInfo.state === "detected" || scanInfo.state === "error") {
+            notify(t("store.uni.scanBlocked"), scanInfo.message ?? "", "🛡", "err");
             return;
           }
-          setUni({ name: file.name, detection, plan: null });
+          // .bapp still passes signed store trust/revocation validation after a clean or unavailable scan.
           void file.text().then(async (text) => {
             const { installedId } = await installFromTextSigned(text);
             if (!installedId) {
@@ -182,8 +206,8 @@ export function Store({ win }: { win: WindowState }) {
           });
           return;
         }
-        // Yabancı biçim: tarayıcıda yürütülemez → dürüst kurulum planı kartta.
-        setUni({ name: file.name, detection, plan: planInstall(detection, file.name) });
+        // Yabancı biçimler tarayıcıda çalıştırılmaz; scan result is informational beside the plan.
+        setUni({ name: file.name, detection, plan: planInstall(detection, file.name), scanInfo });
       });
     });
     input.click();
@@ -388,6 +412,11 @@ export function Store({ win }: { win: WindowState }) {
                     : t("store.uni.unsupported", { reason: t(uni.detection.reasonKey ?? "runtime.reason.unknown") })}
                 </span>
               </div>
+              {uni.scanInfo && (
+                <div className={`mt-1.5 rounded-lg px-2 py-1.5 text-[10.5px] ${uni.scanInfo.state === "clean" ? "bg-emerald-500/10 text-emerald-200" : uni.scanInfo.state === "detected" || uni.scanInfo.state === "error" ? "bg-red-500/10 text-red-200" : "bg-amber-500/10 text-amber-200"}`} role="status">
+                  {t(`store.uni.scan.${uni.scanInfo.state}`)}{uni.scanInfo.message ? ` — ${uni.scanInfo.message}` : ""}
+                </div>
+              )}
               {uni.detection.format === "bapp" && (
                 <div className="mt-1.5 text-white/55">{t("store.uni.bappRouted")}</div>
               )}

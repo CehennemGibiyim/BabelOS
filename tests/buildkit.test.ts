@@ -132,6 +132,7 @@ test("Babel Guard is included, updates official signatures on a timer and scans 
   assert.match(scanner, /age > 604800/);
   assert.match(scanner, /self-test/);
   assert.match(scanner, /EICAR-STANDARD-ANTIVIRUS-TEST-FILE/);
+  assert.match(scanner, /--alert-exceeds-max/);
   assert.doesNotMatch(scanner, /--remove|--move/);
   const extracted = buildKit().find(file => file.path.endsWith("/babel-guard"))?.content ?? "";
   assert.match(extracted, /X5O!P%@AP\[4\\PZX54/);
