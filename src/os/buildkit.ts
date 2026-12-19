@@ -161,6 +161,7 @@ file_permissions=(
   ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/bin/babel-flatpak"]="root:root:755"
+  ["/usr/local/bin/babel-guard"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
 `;
@@ -206,6 +207,81 @@ initrd   /babel/boot/x86_64/initramfs-linux.img
 options  archisobasedir=babel archisolabel=BABEL_OS console=tty0 console=ttyS0,115200
 `;
 
+const BABEL_GUARD_UPDATE_SERVICE = `[Unit]
+Description=BabelOS malware signature update (ClamAV official database)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/freshclam --verbose
+Nice=10
+IOSchedulingClass=idle
+`;
+
+const BABEL_GUARD_UPDATE_TIMER = `[Unit]
+Description=Daily BabelOS malware signature update
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=24h
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`;
+
+const BABEL_GUARD = `#!/usr/bin/env bash
+# ClamAV wrapper: transparent status, explicit scans, harmless EICAR self-test.
+# Never auto-delete, quarantine, fetch arbitrary feeds, or execute samples.
+set -euo pipefail
+usage() { echo "Usage: babel-guard status | scan <existing-file-or-directory> | self-test"; }
+action="\${1:-status}"
+case "$action" in
+  status)
+    /usr/bin/clamscan --version || exit 2
+    if compgen -G '/var/lib/clamav/*.cvd' >/dev/null || compgen -G '/var/lib/clamav/*.cld' >/dev/null; then
+      echo "Signature database files found."
+      find /var/lib/clamav -maxdepth 1 -type f \\( -name '*.cvd' -o -name '*.cld' \\) -printf '%TY-%Tm-%Td %TH:%TM %f\\n' | sort
+      newest="$(find /var/lib/clamav -maxdepth 1 -type f \\( -name '*.cvd' -o -name '*.cld' \\) -printf '%T@\\n' | sort -nr | head -n1)"
+      age=$(( $(date +%s) - \${newest%.*} ))
+      if (( age > 604800 )); then echo "Warning: signatures are older than 7 days." >&2; exit 1; fi
+    else
+      echo "Signatures not yet installed; connect to the internet and wait for the update timer." >&2
+      exit 1
+    fi
+    if systemctl is-enabled --quiet babel-guard-update.timer; then
+      echo "Daily signature update timer: enabled"
+    else
+      echo "Daily signature update timer: not enabled" >&2
+      exit 1
+    fi
+    ;;
+  scan)
+    [[ $# -eq 2 && -e "$2" ]] || { usage >&2; exit 2; }
+    target="$(realpath -- "$2")"
+    [[ "$target" != / ]] || { echo "Refusing a full-root scan; select a directory." >&2; exit 2; }
+    exec /usr/bin/clamscan --recursive --infected --no-summary -- "$target"
+    ;;
+  self-test)
+    tmp="$(mktemp -d)"
+    trap 'rm -rf -- "$tmp"' EXIT
+    chmod 700 "$tmp"
+    # EICAR is a harmless industry-standard antivirus test string, not malware.
+    printf '%s' 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > "$tmp/eicar.com"
+    set +e
+    /usr/bin/clamscan --infected --no-summary -- "$tmp/eicar.com"
+    rc=$?
+    set -e
+    if [[ "$rc" -eq 1 ]]; then echo "Babel Guard self-test passed (test file detected)."; exit 0; fi
+    echo "Self-test failed: clamscan exit=$rc (database may be missing/outdated)." >&2
+    exit 2
+    ;;
+  *) usage >&2; exit 2 ;;
+esac
+`;
+
 const PACKAGES = `# BabelOS temel paket listesi (x86_64)
 base
 base-devel
@@ -219,6 +295,7 @@ nftables
 openssh
 samba
 smartmontools
+clamav
 sudo
 polkit
 polkit-gnome
@@ -1036,9 +1113,17 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
   pacstrap --noconfirm /mnt base linux
 else
-  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
+  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama clamav hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
   [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
   pacstrap --noconfirm /mnt \$PKGS
+fi
+
+# Babel Guard ships in the full profile; CI's minimal smoke image omits ClamAV.
+if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
+  install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard
+  install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service
+  install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer
+  systemctl --root=/mnt enable babel-guard-update.timer
 fi
 
 genfstab -U /mnt >> /mnt/etc/fstab
@@ -2118,6 +2203,9 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.service", content: BABEL_GUARD_UPDATE_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.timer", content: BABEL_GUARD_UPDATE_TIMER },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-guard", content: BABEL_GUARD },
     { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
     { path: "babelos-profile/airootfs/etc/nftables.conf", content: NFT_CONF },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },

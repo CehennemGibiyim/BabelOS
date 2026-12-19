@@ -115,6 +115,28 @@ test("ISO provides and starts a local PipeWire audio stack plus Bluetooth", () =
   assert.match(hypr, /sudo systemctl start NetworkManager nftables smbd sshd bluetooth/);
 });
 
+test("Babel Guard is included, updates official signatures on a timer and scans only explicit paths", () => {
+  const files = buildKit();
+  const packages = files.find(file => file.path.endsWith("/packages.x86_64"))?.content ?? "";
+  const install = files.find(file => file.path.endsWith("/babel-install"))?.content ?? "";
+  const scanner = files.find(file => file.path.endsWith("/babel-guard"))?.content ?? "";
+  const service = files.find(file => file.path.endsWith("/babel-guard-update.service"))?.content ?? "";
+  const timer = files.find(file => file.path.endsWith("/babel-guard-update.timer"))?.content ?? "";
+  assert.match(packages, /^clamav$/m);
+  assert.match(install, /clamav/);
+  assert.match(install, /systemctl --root=\/mnt enable babel-guard-update.timer/);
+  assert.match(service, /freshclam/);
+  assert.match(timer, /OnUnitActiveSec=24h/);
+  assert.match(scanner, /clamscan --recursive --infected/);
+  assert.match(scanner, /Refusing a full-root scan/);
+  assert.match(scanner, /age > 604800/);
+  assert.match(scanner, /self-test/);
+  assert.match(scanner, /EICAR-STANDARD-ANTIVIRUS-TEST-FILE/);
+  assert.doesNotMatch(scanner, /--remove|--move/);
+  const extracted = buildKit().find(file => file.path.endsWith("/babel-guard"))?.content ?? "";
+  assert.match(extracted, /X5O!P%@AP\[4\\PZX54/);
+});
+
 test("babel-hwreport covers platform devices privately and reports write failures honestly", () => {
   const report = buildKit().find(file => file.path.endsWith("/babel-hwreport"));
   assert.ok(report);

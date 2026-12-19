@@ -130,7 +130,10 @@ export function planInstall(detection: RuntimeDetection, fileName: string): Runt
   // Recognition is not execution authorization. In particular, never surface a
   // direct Wine command for EXE/MSI while the sandbox execution gate is closed.
   if (!detection.supported) return null;
-  const q = JSON.stringify(fileName);
+  // Render for a POSIX shell only; JSON.stringify is not shell escaping and
+  // leaves command substitution/metacharacters active. Plans are display-only,
+  // but should remain safe if copied into a terminal.
+  const q = "'" + fileName.split("'").join("'" + String.fromCharCode(92) + "''") + "'";
   switch (detection.target) {
     case "wine":
       return { target: "wine", steps: [detection.format === "msi" ? `wine msiexec /i ${q}` : `wine ${q}`] };
@@ -139,10 +142,9 @@ export function planInstall(detection: RuntimeDetection, fileName: string): Runt
       // execute this plan automatically (runtime availability must be checked).
       return { target: "waydroid", steps: [`waydroid app install ${q}`] };
     case "convert":
-      return {
-        target: "convert",
-        steps: [`debtap ${q}`, `sudo pacman -U "$(ls -t ./*.pkg.tar.* | head -n1)"`],
-      };
+      // Conversion may create a package but does not install it. Avoid a
+      // generated shell expansion or an implicit privileged system install.
+      return { target: "convert", steps: [`debtap ${q}`] };
     case "flatpak":
       return { target: "flatpak", steps: [`flatpak install --user ${q}`] };
     case "linux":
