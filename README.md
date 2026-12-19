@@ -43,7 +43,7 @@ sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
 
 ## Omni-AI OS statik prototipi
 
-Ayrı, vanilla HTML/CSS/JavaScript prototipi: [`public/omni-ai-os/`](public/omni-ai-os/). GitHub Pages'e doğrudan yayınlanabilir; uygulama mağazası, yerel kural tabanlı asistan ve hareketli ikonlar web sandbox'ında açıkça simüle edilir. Gerçek Linux entegrasyon planı: [`docs/OMNI-AI-OS-INTEGRATION.md`](docs/OMNI-AI-OS-INTEGRATION.md). Bu ek prototip mevcut BabelOS masaüstü/ISO/Electron özelliklerini değiştirmez veya kaldırmaz.
+Ayrı, vanilla HTML/CSS/JavaScript prototipi: [`public/omni-ai-os/`](public/omni-ai-os/) · [GitHub Pages demosu](https://cehennemgibiyim.github.io/BabelOS/omni-ai-os/). GitHub Pages'e doğrudan yayınlanabilir; uygulama mağazası, yerel kural tabanlı asistan ve hareketli ikonlar web sandbox'ında açıkça simüle edilir. Gerçek Linux entegrasyon planı: [`docs/OMNI-AI-OS-INTEGRATION.md`](docs/OMNI-AI-OS-INTEGRATION.md). Bu ek prototip mevcut BabelOS masaüstü/ISO/Electron özelliklerini değiştirmez veya kaldırmaz.
 
 ## Canlı masaüstü
 
