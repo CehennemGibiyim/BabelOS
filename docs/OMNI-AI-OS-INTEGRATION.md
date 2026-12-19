@@ -1,6 +1,6 @@
-# Omni-AI OS — Linux entegrasyon yol haritası ve referans şablonu
+# Omni-AI OS — mevcut BabelOS'a entegrasyon planı
 
-Bu yeni tasarım mevcut BabelOS özelliklerinin **üstüne eklenir**; mevcut web kabuğu, Electron, ISO, buildkit, updater, installer ve servisler korunur. Static Pages prototipi kendi başına OS eylemi gerçekleştirmez. Bu belge gerçek entegrasyon için güvenlik kapılarını tanımlar; henüz uygulanmış/üretime hazır installer iddiası değildir.
+Bu yol haritası **ayrı demo/Pages ürünü oluşturmaz**. İstenen yetenekler mevcut BabelOS masaüstü kabuğu ve Arch ISO'suna eklenecek; web uygulaması, Electron paketi, buildkit, updater, installer ve servisler korunacak. Entegrasyon noktaları `src/apps/Store.tsx`, `Assistant.tsx`, `Settings.tsx`, `src/os/runtime.ts` ve `src/os/buildkit.ts`'tir. Bu belge plan/şablondur; henüz uygulanmış veya üretime hazır installer iddiası değildir.
 
 ## Katmanlar ve onay sınırı
 
@@ -37,11 +37,11 @@ UI never receives root, shell, arbitrary paths, arbitrary URLs or package-manage
 - Default disabled. User chooses Ollama or llama.cpp and an already-downloaded model; model license, RAM/VRAM/storage needs displayed before download/use.
 - Connect only to `127.0.0.1` / Unix socket, no cloud fallback, telemetry, paid API or hidden model download. Network denial is a normal supported mode.
 - Assistant may propose actions; installation/removal/settings mutations always return a preview plan and require confirmation. Files are indexed only after explicit folder consent. No silent shell execution.
-- The Pages demo is rule-based and has no AI endpoint at all.
+- Mevcut BabelOS web kabuğunda kural tabanlı yerel eylemler AI sağlayıcısından ayrı, çevrimdışı çalışabilen bir komut yönlendiricisi olarak uygulanmalı.
 
 ## Desktop integration roadmap
 
-1. Preserve static demo as a separate route/directory. Reuse visual patterns only; do not make it an implicit privileged controller.
+1. Extend the existing BabelOS desktop shell and apps. Keep settings, files, store, AI, extension signing, snapshots and security controls in the current product; do not fork a parallel shell or remove existing features.
 2. Add a schema-validated user-session service communicating over a private Unix socket. Electron main process can be a client, never a root authority.
 3. Implement read-only capabilities first: installed app inventory, compatibility reasons, service/model status, `.desktop` metadata watcher.
 4. Add Flatpak user install/remove with transaction lock, signature/source validation, cancellation and rollback limitations surfaced. Keep native package manager adapter disabled by default until per-distro policy exists.

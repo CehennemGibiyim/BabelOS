@@ -41,10 +41,6 @@ sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
 
 **ISO boyutu:** CI her derlemede boyutu `::notice` olarak raporlar. `ollama-cuda` bilerek paket listesinde **değildir** — canlı ISO'da NVIDIA sürücüsü kurulu olmadığından CUDA zaten yüklenemez, GB'lerce ölü ağırlıktır; CPU-only `ollama` yeterlidir (kurulum betiği de yalnız `ollama` kurar). Buna rağmen ISO ~5 GB civarıysa parçalı release akışı (yukarıda) devrededir.
 
-## Omni-AI OS statik prototipi
-
-Ayrı, vanilla HTML/CSS/JavaScript prototipi: [`public/omni-ai-os/`](public/omni-ai-os/) · [GitHub Pages demosu](https://cehennemgibiyim.github.io/BabelOS/omni-ai-os/). GitHub Pages'e doğrudan yayınlanabilir; uygulama mağazası, yerel kural tabanlı asistan ve hareketli ikonlar web sandbox'ında açıkça simüle edilir. Gerçek Linux entegrasyon planı: [`docs/OMNI-AI-OS-INTEGRATION.md`](docs/OMNI-AI-OS-INTEGRATION.md). Bu ek prototip mevcut BabelOS masaüstü/ISO/Electron özelliklerini değiştirmez veya kaldırmaz.
-
 ## Canlı masaüstü
 
 Web demosu doğrudan **Kuantum Ötesi** sahnesiyle açılır. Merkeze tıklayarak veya dokunarak bir enerji dalgası gönder. **Görünüm** menüsünde kristal işlemcili **Hiperküp** ve BabelOS logosunu taşıyan detaylı reaktör, yıldız gözlemevi ve geçit temalı **Horizon, Constellation, Gateway 2027** sahnelerini seçebilir, hızı 0,5x ile 2x arasında değiştirebilir, masaüstü simgelerini ve saati gizleyebilirsin.
