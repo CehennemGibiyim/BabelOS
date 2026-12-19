@@ -142,9 +142,14 @@ def main() -> None:
     # canlı ISO'da gerçekten dinliyor mu? (install-smoke yalnızca buildkit.ts
     # değişince koşar — bu smoke port doğrulamasının kaynağı.)
     vm.send(
-        b"systemctl start nftables smbd sshd; "
+        b"systemctl start nftables smbd sshd NetworkManager bluetooth; "
         b"ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "
-        b"systemctl is-active -q nftables && echo PORTSMOKE-OK\n"
+        b"systemctl is-active -q nftables && systemctl is-active -q NetworkManager && "
+        b"systemctl is-active -q bluetooth && "
+        b"pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils >/dev/null && "
+        b"test -f /usr/lib/systemd/user/pipewire.socket && "
+        b"test -f /usr/lib/systemd/user/pipewire-pulse.socket && "
+        b"test -f /usr/lib/systemd/user/wireplumber.service && echo PORTSMOKE-OK\n"
     )
     vm.expect(rb"PORTSMOKE-OK", 180, "port smoke (sshd 22 + smbd 445 + nftables)")
 

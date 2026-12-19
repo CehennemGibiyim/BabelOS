@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildKit } from "../src/os/buildkit";
@@ -56,6 +56,19 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("ISO install smoke checks live network, Bluetooth and audio package/service readiness", () => {
+  const smoke = readFileSync(join(process.cwd(), ".github/scripts/install-smoke.py"), "utf8");
+  for (const expected of [
+    "systemctl start nftables smbd sshd NetworkManager bluetooth",
+    "systemctl is-active -q NetworkManager",
+    "systemctl is-active -q bluetooth",
+    "pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils",
+    "/usr/lib/systemd/user/pipewire.socket",
+    "/usr/lib/systemd/user/pipewire-pulse.socket",
+    "/usr/lib/systemd/user/wireplumber.service",
+  ]) assert.ok(smoke.includes(expected), `install smoke missing hardware stack assertion: ${expected}`);
 });
 
 test("Android runtime helper reports prerequisites and gates optional installation", () => {
