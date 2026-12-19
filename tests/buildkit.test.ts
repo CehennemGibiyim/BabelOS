@@ -102,6 +102,31 @@ SigLevel = Required DatabaseOptional
   }
 });
 
+test("ISO provides and starts a local PipeWire audio stack plus Bluetooth", () => {
+  const files = buildKit();
+  const packages = files.find(file => file.path.endsWith("/packages.x86_64"))?.content ?? "";
+  const install = files.find(file => file.path.endsWith("/babel-install"))?.content ?? "";
+  const hypr = files.find(file => file.path.endsWith("hyprland.conf"))?.content ?? "";
+  for (const pkg of ["pipewire", "pipewire-alsa", "pipewire-pulse", "wireplumber", "alsa-utils", "bluez", "bluez-utils"]) {
+    assert.match(packages, new RegExp(`^${pkg}$`, "m"), `live ISO missing ${pkg}`);
+    assert.ok(install.includes(pkg), `installed system missing ${pkg}`);
+  }
+  assert.match(hypr, /systemctl --user start pipewire\.socket pipewire-pulse\.socket wireplumber\.service/);
+  assert.match(hypr, /sudo systemctl start NetworkManager nftables smbd sshd bluetooth/);
+});
+
+test("babel-hwreport covers platform devices privately and reports write failures honestly", () => {
+  const report = buildKit().find(file => file.path.endsWith("/babel-hwreport"));
+  assert.ok(report);
+  assert.match(report.content, /umask 077/);
+  for (const section of ["Firmware ve güvenli önyükleme", "Ağ ve Wi-Fi", "Bluetooth", "Ses aygıtları", "Güç ve pil", "Ekranlar"]) {
+    assert.ok(report.content.includes(section), `missing hardware report section: ${section}`);
+  }
+  assert.doesNotMatch(report.content, /Serial Number/);
+  assert.match(report.content, /Donanım raporu dosyaya yazılamadı/);
+  assert.doesNotMatch(report.content, /modprobe|pacman -S|systemctl enable/);
+});
+
 test("buildkit: hyprland.conf ayarlardaki klavye düzenini kullanır", () => {
   const conf = (k: string) => buildKit(k).find(f => f.path.endsWith("hyprland.conf"))?.content ?? "";
   assert.ok(conf("de").includes("kb_layout = de"));

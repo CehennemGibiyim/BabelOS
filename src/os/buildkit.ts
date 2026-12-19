@@ -257,6 +257,11 @@ libinput
 bluez
 bluez-utils
 sof-firmware
+pipewire
+pipewire-alsa
+pipewire-pulse
+wireplumber
+alsa-utils
 
 # Araçlar
 git
@@ -879,10 +884,20 @@ const HWREPORT = `#!/usr/bin/env bash
 # babel-hwreport — BabelOS canlı ortam donanım/sürücü raporu
 # Kullanım: babel-hwreport [çıktı-dosyası]   (varsayılan: ~/donanim-raporu.txt)
 set -uo pipefail
+umask 077
 OUT="\${1:-/home/babel/donanim-raporu.txt}"
 {
   echo "=== BabelOS Donanım Raporu ==="
-  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)"
+  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)  mimari: \$(uname -m)"
+  echo "komut satırı: \$(cat /proc/cmdline 2>/dev/null || echo unavailable)"
+  echo
+  echo "--- Firmware ve güvenli önyükleme ---"
+  if [[ -d /sys/firmware/efi ]]; then
+    echo "firmware: UEFI"
+    if command -v bootctl >/dev/null 2>&1; then bootctl status 2>&1 | grep -Ei 'secure boot|firmware|boot loader' || true; fi
+  else
+    echo "firmware: BIOS/Legacy veya EFI değişkenleri görünmüyor"
+  fi
   echo
   echo "--- CPU ---"
   grep -m1 "model name" /proc/cpuinfo || grep -m1 "Model" /proc/cpuinfo || true
@@ -898,7 +913,7 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   if command -v smartctl >/dev/null 2>&1; then
     smartctl --scan 2>/dev/null | awk '{print $1}' | while read -r d; do
       echo "[$d]"
-      smartctl -H -A "$d" 2>/dev/null | grep -E "Model Family|Device Model|Serial Number|SMART overall|Power_On_Hours|Reallocated_Sector|Pending" || true
+      smartctl -H -A "$d" 2>/dev/null | grep -E "Model Family|Device Model|SMART overall|Power_On_Hours|Reallocated_Sector|Pending" || true
     done
   else
     echo "smartmontools yok"
@@ -913,18 +928,50 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   echo "--- Giriş aygıtları (dokunmatik dahil) ---"
   libinput list-devices 2>/dev/null | grep -E "^(Device|Capabilities|Kernel)" || echo "libinput yok"
   echo
-  echo "--- Ağ ---"
-  ip -br link 2>/dev/null || true
+  echo "--- Ağ ve Wi-Fi ---"
+  ip -br link 2>/dev/null || echo "ip aracı yok"
   ip -br addr 2>/dev/null || true
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>&1 || true
+    nmcli radio wifi 2>&1 || true
+  else
+    echo "NetworkManager CLI yok; bağlantı durumu doğrulanamadı"
+  fi
+  echo
+  echo "--- Bluetooth ---"
+  if command -v bluetoothctl >/dev/null 2>&1; then
+    bluetoothctl show 2>&1 || echo "Bluetooth denetleyicisi yok veya servis çalışmıyor"
+  else
+    echo "bluetoothctl yok"
+  fi
+  echo
+  echo "--- Ses aygıtları ---"
+  if command -v wpctl >/dev/null 2>&1; then
+    wpctl status 2>&1 || echo "PipeWire durumu alınamadı"
+  elif command -v pactl >/dev/null 2>&1; then
+    pactl info 2>&1 || echo "PulseAudio uyumluluk durumu alınamadı"
+  else
+    echo "Ses denetim aracı yok; donanım/ses yolu doğrulanamadı"
+  fi
+  echo
+  echo "--- Güç ve pil ---"
+  if compgen -G "/sys/class/power_supply/*" >/dev/null; then
+    for f in /sys/class/power_supply/*/type /sys/class/power_supply/*/status /sys/class/power_supply/*/capacity; do
+      [[ -r "$f" ]] && printf '%s: %s\\n' "$f" "$(cat "$f")"
+    done
+  else
+    echo "Pil/ACPI güç aygıtı raporlanmadı"
+  fi
+  if [[ -r /sys/power/mem_sleep ]]; then echo "uyku modları: $(cat /sys/power/mem_sleep)"; fi
   echo
   echo "--- Ekranlar ---"
   (hyprctl monitors 2>/dev/null || wlr-randr 2>/dev/null || echo "ekran bilgisi yok")
   echo
   echo "--- Sürücü özeti ---"
   hwinfo --short 2>/dev/null || echo "hwinfo yok"
-} | tee "\$OUT"
+} | tee "\$OUT" || { echo "HATA: Donanım raporu dosyaya yazılamadı: \$OUT" >&2; exit 1; }
 echo
-echo "Rapor kaydedildi: \$OUT"
+echo "Rapor kaydedildi (yalnız kullanıcı okuyabilir): \$OUT"
 `;
 
 const INSTALL_SH = `#!/usr/bin/env bash
@@ -987,7 +1034,7 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
   pacstrap --noconfirm /mnt base linux
 else
-  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware openssh samba nftables"
+  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
   [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
   pacstrap --noconfirm /mnt \$PKGS
 fi
@@ -1856,7 +1903,8 @@ input:touchdevice {
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
 exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
-exec-once = sudo systemctl start nftables smbd sshd
+exec-once = sudo systemctl start NetworkManager nftables smbd sshd bluetooth
+exec-once = systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
 exec-once = waybar
 # Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
 exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
