@@ -16,5 +16,5 @@ test("Windows-style Settings home navigates existing BabelOS settings and back",
   const search = settings.getByRole("textbox", { name: "Bir ayar bulun" });
   await search.fill("güncelleştirme");
   await expect(settings.locator(".win-settings-category")).toHaveCount(1);
-  await expect(settings.getByRole("button", { name: "Güncelleştirme ve Güvenlik", exact: true })).toBeVisible();
+  await expect(settings.getByRole("button", { name: /Güncelleştirme ve Güvenlik/ })).toBeVisible();
 });

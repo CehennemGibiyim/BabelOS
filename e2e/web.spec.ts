@@ -36,6 +36,7 @@ test("local inference is routed to Ollama and streamed response is shown", async
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   await openSettingsSection(page, "AI");
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.getByText("Yerel model test yanıtı")).toBeVisible();
 });
@@ -46,6 +47,7 @@ test("local AI failure is visible instead of a false success", async ({ page }) 
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   await openSettingsSection(page, "AI");
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.locator("pre").filter({ hasText: "Ollama HTTP 404" })).toBeVisible();
 });
@@ -358,6 +360,7 @@ test("image preview does not claim an unsaved image was written to disk", async 
 test("forge reports partial installation if app source cannot be saved", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
+  await openSettingsSection(page, "AI");
   await page.getByRole("button", { name: /Nucleus \(çevrimdışı\)/ }).click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -518,6 +521,7 @@ test("Ollama models are listed only on request and can be selected", async ({ pa
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   await openSettingsSection(page, "AI");
+  await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await expect(page.getByText("Ollama: erişilebilir")).toBeVisible();
   const before = requests;
   await expect(page.getByLabel("Listeden model seç")).toHaveCount(0);
