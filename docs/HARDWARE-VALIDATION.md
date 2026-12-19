@@ -9,7 +9,7 @@ Durum: 2026-12-13. Bu belge test kapsamını tanımlar; fiziksel cihaz sonuçlar
 | ISO üretimi ve paket çözümleme | Arch `mkarchiso` workflow’u | ISO farklı PC üreticilerinde çalıştırılmadı |
 | BIOS/UEFI boot | CI serial boot smoke + OVMF UEFI install smoke | Gerçek BIOS/UEFI firmware doğrulanmadı |
 | Temel disk kurulumu | İzole QEMU `virtio` diske kurulum ve kurulu diskin EFI boot testi | NVMe/SATA/eMMC, farklı bölümleme ve mevcut OS ile çoklu boot denenmedi |
-| Servis/portlar | QEMU install smoke’ta nftables, sshd ve Samba port kontrolü | Gerçek router/LAN/kurumsal ağ yok |
+| Servis/portlar | QEMU install smoke’ta nftables, sshd/Samba portları, NetworkManager/Bluetooth etkinliği ve PipeWire/ALSA paket-kullanıcı ünitesi varlığı | Gerçek router/LAN/kurumsal ağ, Wi-Fi bağlantısı, ses aygıtı üretimi veya Bluetooth aygıt eşleşmesi yok |
 | GPU/ekran | CI görüntü donanımı testi yapmıyor | Intel/AMD/NVIDIA, hibrit grafik, çoklu ekran, çözünürlük/uyku sonrası ekran denenmedi |
 | Wi-Fi/Ethernet | CI ağ modeli yerel fiziksel aygıtı sınamıyor | NetworkManager başlatma eklendi; firmware, WPA2/3, roaming, captive portal doğrulanmadı |
 | Ses | Önceki ISO’da kullanıcı sesi için açık PipeWire yığını yoktu; PipeWire/WirePlumber ve ALSA paketleri eklendi | Çıkış/giriş aygıtı, mikrofon, Bluetooth ses codec’leri gerçek cihazda denenmedi |

@@ -3,7 +3,7 @@
 
 Aşamalar:
   1) OVMF (UEFI) + ISO ile canlı boot → login:   (UEFI canlı önyükleme)
-  1b) Port smoke: nftables + smbd (445) + sshd (22) canlı ISO'da dinliyor
+  1b) Servis smoke: portlar, NetworkManager/Bluetooth ve PipeWire paket/üniteleri
   2) BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda (minimal mod) → [8/8] tamam
   3) poweroff → ISO'suz aynı diski EFI ile boot → login: (kurulan sistem)
 
@@ -138,9 +138,8 @@ def main() -> None:
     vm.send(b"root\n")
     vm.expect(rb"~ #", PROMPT_TIMEOUT, "root prompt")
 
-    # Aşama 1b: ağ servisi port smoke — nftables + smbd (445) + sshd (22)
-    # canlı ISO'da gerçekten dinliyor mu? (install-smoke yalnızca buildkit.ts
-    # değişince koşar — bu smoke port doğrulamasının kaynağı.)
+    # Aşama 1b: canlı ISO'da ağ servisleri/portları ve donanım kullanıcı alanı
+    # paket/ünitelerinin hazır oluşu. Gerçek aygıt bağlantısı doğrulanmaz.
     vm.send(
         b"systemctl start nftables smbd sshd NetworkManager bluetooth; "
         b"ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "

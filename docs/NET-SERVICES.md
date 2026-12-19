@@ -52,9 +52,7 @@ ISO, `/etc/nftables.conf` ile **varsayılan reddet** politikasıyla açılır
 - **FORWARD**: drop (yönlendirme yok)
 - **OUTPUT**: accept (giden trafik serbest)
 
-Her ISO derlemesinde `install-smoke.py` canlı sanal makinede
-`ss -lnt | grep ':22 '` + `':445 '` + `systemctl is-active nftables`
-ile **port doğrulaması** yapar (Aşama 1b — PORTSMOKE-OK).
+ISO workflow'undaki `install-smoke.py`, QEMU canlı ortamında sshd/Samba portlarını, nftables/NetworkManager/Bluetooth etkinliğini ve PipeWire/ALSA paketleri ile kullanıcı ünitelerinin varlığını kontrol eder (PORTSMOKE-OK). Bu, fiziksel ağ/aygıt çalışmasını doğrulamaz.
 
 ## Kullanım (ISO)
 
@@ -74,7 +72,7 @@ ssh babel@192.168.1.x
 
 - [x] Paketler + yapılandırma + etkinleştirme (kit dosyaları)
 - [x] Denetim Masası → Ağ servis kartları (web görünür)
-- [x] ISO UEFI install smoke'ta sshd/Samba portları ve nftables etkinliği doğrulanır (`PORTSMOKE-OK`)
+- [x] ISO UEFI install smoke'ta sshd/Samba portları, nftables/NetworkManager/Bluetooth etkinliği ve PipeWire/ALSA paket-kullanıcı üniteleri doğrulanır (`PORTSMOKE-OK`); fiziksel aygıt bağlantısı doğrulanmaz
 - [x] nftables varsayılan INPUT/FORWARD reddet politikası kurulu ve etkin
 - [ ] Gerçek LAN/kurumsal ağ, Wi-Fi ve parola/anahtar politikası fiziksel cihazda sınanmalı
 - [ ] Samba yazıcı paylaşısı (CUPS köprüsü) — talebe göre
