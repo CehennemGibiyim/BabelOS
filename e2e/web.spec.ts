@@ -597,6 +597,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await (await chooser).setFiles({ name: "saha-araci.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
   await expect(page.getByText("Saha Aracı kuruldu")).toBeVisible();
   await expect(page.getByText("/apps/saha-araci.html")).toBeVisible();
+  await page.locator('.os-window[aria-label="Ayarlar"] .window-buttons button').nth(2).click();
 
   // The shortcut appears on the desktop and launching it runs the packaged app.
   const shortcut = page.locator(".desktop-shortcut", { hasText: "Saha Aracı" });
@@ -1202,6 +1203,7 @@ test("a launched custom app runs under the injected sandbox CSP", async ({ page 
   await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({ name: "csp-kilidi.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
   await expect(page.getByText("CSP Kilidi kuruldu")).toBeVisible();
+  await settings.locator(".window-buttons button").nth(2).click();
 
   const shortcut = page.locator(".desktop-shortcut", { hasText: "CSP Kilidi" });
   await shortcut.click();
