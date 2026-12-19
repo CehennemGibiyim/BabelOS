@@ -41,6 +41,8 @@ export function Files({ win }: { win: WindowState }) {
   const [addressEditing, setAddressEditing] = useState(false);
   const [addressValue, setAddressValue] = useState(initialPath);
   const [sels, setSels] = useState<string[]>([]);
+  const [sortMode, setSortMode] = useState<"nameAsc" | "nameDesc" | "type" | "modified">("nameAsc");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const lastIdxRef = useRef<number | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
   /** Tek seçim türevi — alt panel ve tekil işlemler için. */
@@ -51,7 +53,23 @@ export function Files({ win }: { win: WindowState }) {
   const [creating, setCreating] = useState<null | "dir" | "file">(null);
   const [name, setName] = useState("");
   const usage = useMemo(() => diskUsage(fs), [fs]);
-  const items = listDir(fs, cwd);
+  const items = useMemo(() => {
+    const entries = [...listDir(fs, cwd)];
+    const dirOrder = (a: typeof entries[number], b: typeof entries[number]) => Number(b.type === "dir") - Number(a.type === "dir");
+    entries.sort((a, b) => {
+      const folders = dirOrder(a, b);
+      if (folders) return folders;
+      if (sortMode === "nameDesc") return b.name.localeCompare(a.name, settings.locale, { sensitivity: "base" });
+      if (sortMode === "type") {
+        const extA = a.name.includes(".") ? a.name.split(".").pop()! : "";
+        const extB = b.name.includes(".") ? b.name.split(".").pop()! : "";
+        return extA.localeCompare(extB, settings.locale, { sensitivity: "base" }) || a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
+      }
+      if (sortMode === "modified") return b.modified - a.modified || a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
+      return a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
+    });
+    return entries;
+  }, [fs, cwd, sortMode, settings.locale]);
   const selNode = sel && parentOf(sel) === normalize(cwd) ? getNode(fs, sel) : null;
   const isSvg = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".svg");
   const isImage = selNode?.type === "file" && (selNode.content ?? "").startsWith("data:image/");
@@ -249,6 +267,16 @@ export function Files({ win }: { win: WindowState }) {
                 className="ms-auto shrink-0 rounded-md px-1.5 py-1 text-white/45 hover:bg-white/10 hover:text-white">⌕</button>
             </>}
           </div>
+          <select aria-label={t("files.sortBy")} value={sortMode} onChange={e => setSortMode(e.target.value as typeof sortMode)}
+            className="max-w-28 rounded-md border border-white/10 bg-slate-900 px-2 py-1 text-[10.5px] text-white/70 focus:outline-none focus:ring-2 focus:ring-violet-400/50">
+            <option value="nameAsc">{t("files.sort.nameAsc")}</option>
+            <option value="nameDesc">{t("files.sort.nameDesc")}</option>
+            <option value="type">{t("files.sort.type")}</option>
+            <option value="modified">{t("files.sort.modified")}</option>
+          </select>
+          <button type="button" aria-label={t(viewMode === "list" ? "files.view.grid" : "files.view.list")} title={t(viewMode === "list" ? "files.view.grid" : "files.view.list")}
+            onClick={() => setViewMode(mode => mode === "list" ? "grid" : "list")}
+            className="rounded-md bg-white/[0.07] px-2 py-1 text-[12px] text-white/65 hover:bg-white/15">{viewMode === "list" ? "▦" : "☷"}</button>
           <Btn size="sm" variant={view === "trash" ? "primary" : undefined} aria-pressed={view === "trash"}
             onClick={() => setView((v) => (v === "fs" ? "trash" : "fs"))}>
             {t("files.trash")}
@@ -313,7 +341,7 @@ export function Files({ win }: { win: WindowState }) {
             {view === "trash" ? t("files.trash.hint") : t("files.hint")}
           </div>
           {view === "fs" && !items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
-          {view === "fs" && items.map((n, idx) => {
+          {view === "fs" && <div className={viewMode === "grid" ? "file-grid" : "space-y-0"} data-file-view={viewMode}>{items.map((n, idx) => {
             const path = normalize(`${cwd}/${n.name}`);
             return (
               <div
@@ -346,7 +374,7 @@ export function Files({ win }: { win: WindowState }) {
                   const srcPath = e.dataTransfer.getData("text/plain");
                   if (srcPath && n.type === "dir" && srcPath !== path) movePath(srcPath, path);
                 }}
-                className={`group flex cursor-default items-center gap-3 rounded-xl px-3 py-2 text-[12.5px] transition ${sels.includes(path) ? "bg-violet-500/20" : "hover:bg-white/[0.06]"} ${dropDir === path ? "ring-2 ring-violet-400/70" : ""}`}
+                className={`group cursor-default rounded-xl text-[12.5px] transition ${viewMode === "grid" ? "flex min-h-28 flex-col items-start gap-2 p-3" : "flex items-center gap-3 px-3 py-2"} ${sels.includes(path) ? "bg-violet-500/20" : "hover:bg-white/[0.06]"} ${dropDir === path ? "ring-2 ring-violet-400/70" : ""}`}
               >
                 <button
                   type="button"
@@ -356,7 +384,7 @@ export function Files({ win }: { win: WindowState }) {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") { event.preventDefault(); openNode(n, true); }
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded text-left text-white/85"
+                  className={`flex min-w-0 flex-1 items-center gap-3 rounded text-left text-white/85 ${viewMode === "grid" ? "w-full" : ""}`}
                 >
                   <span aria-hidden="true" className="w-5 shrink-0 text-center">{icon(n as never)}</span>
                   <span className="min-w-0 truncate">{n.name}</span>
@@ -389,7 +417,7 @@ export function Files({ win }: { win: WindowState }) {
                 </div>
               </div>
             );
-          })}
+          })}</div>}
           {view === "fs" && sels.length > 1 && (
             <div className="mt-1 flex items-center gap-3 rounded-xl border border-violet-400/25 bg-violet-500/15 px-3 py-2 text-[11.5px]" data-selection-bar>
               <span className="text-violet-100">{t("files.selected", { n: sels.length })}</span>

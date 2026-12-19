@@ -702,6 +702,10 @@
 .disk-conflict button { flex: none; padding: 7px 10px; border-radius: 8px; background: #ffcf7140; font-weight: 700; }
 
 @media (hover: none) { .file-actions { opacity: 1; } }
+.file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 5px; align-content: start; }
+.file-grid [data-file-row] { min-width: 0; border: 1px solid transparent; }
+.file-grid [data-file-row]:hover, .file-grid [data-file-row][aria-pressed="true"] { border-color: #ffffff18; }
+.file-grid [data-file-row] > button { min-height: 44px; }
 
 /* Dokunmatik cihazda odaklanan düzenlenebilir alanlar iOS'un otomatik
    yakınlaştırmasını tetiklemesin (16px eşiği Safari'nin zoom kuralı). */
