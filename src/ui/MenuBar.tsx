@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Check, ChevronDown, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw,
+  Check, ChevronDown, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
   Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
 } from "lucide-react";
 import { CURATED, isLearned, learnLocale, LOCALES, needsTopUp, useT } from "../os/i18n";
@@ -75,6 +75,7 @@ export function MenuBar() {
   const notifHistory = useOS(s => s.notifHistory);
   const settings = useOS(s => s.settings);
   const clearNotifHistory = useOS(s => s.clearNotifHistory);
+  const dismissNotifHistory = useOS(s => s.dismissNotifHistory);
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const openApp = useOS(s => s.openApp);
@@ -216,6 +217,7 @@ export function MenuBar() {
                 ["showIcons", t("quick.icons")],
                 ["showClock", t("quick.clock")],
                 ["clock24", t("quick.clock24")],
+                ["quietNotifications", t("quick.quiet")],
               ] as const).map(([key, label]) => (
                 <button key={key} type="button" className={`quick-toggle${settings[key] ? " on" : ""}`}
                   aria-pressed={settings[key]} data-quick-toggle={key}
@@ -249,7 +251,8 @@ export function MenuBar() {
                   <div className="flex items-center gap-2 text-[12px]">
                     <span aria-hidden>{n.icon}</span>
                     <span className="font-medium text-white/90">{n.title}</span>
-                    <span className="ml-auto text-[10px] text-white/35">{new Date(n.at).toLocaleTimeString(useOS.getState().settings.locale, { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="ml-auto text-[10px] text-white/45">{new Date(n.at).toLocaleTimeString(useOS.getState().settings.locale, { hour: "2-digit", minute: "2-digit" })}</span>
+                    <button aria-label={t("notif.dismiss")} title={t("notif.dismiss")} onClick={() => dismissNotifHistory(n.id)} className="grid size-6 shrink-0 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white"><X size={13} /></button>
                   </div>
                   {n.body && <div className="mt-0.5 text-[11px] text-white/55">{n.body}</div>}
                 </div>

@@ -5,6 +5,26 @@ import { test, expect } from "@playwright/test";
 test.describe("Hızlı Ayarlar", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "tek tarayıcı");
 
+  test("Rahatsız etmeyin toast bildirimlerini susturur ama geçmişi korur", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("button", { name: "Hızlı Ayarlar" }).click();
+    const quick = page.getByRole("dialog", { name: "Hızlı Ayarlar" });
+    const quiet = quick.locator('[data-quick-toggle="quietNotifications"]');
+    await quiet.click();
+    await expect(quiet).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Hızlı Ayarlar" }).click();
+
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await files.getByRole("button", { name: "＋ klasör" }).click();
+    await files.getByPlaceholder("klasör adı").fill("Sessiz klasör");
+    await files.getByPlaceholder("klasör adı").press("Enter");
+    await expect(page.locator(".desktop-notice")).toHaveCount(0);
+    await page.locator("[data-notif-button]").click();
+    const center = page.locator("[data-notif-center]");
+    await expect(center.locator("[data-notif-item]").first()).toContainText("Oluşturuldu");
+  });
+
   test("parlaklık, metin boyutu ve hızlı anahtarlar çalışır", async ({ page }) => {
     await page.goto("./");
     await page.getByRole("button", { name: "Hızlı Ayarlar" }).click();
@@ -36,8 +56,17 @@ test.describe("Hızlı Ayarlar", () => {
     await fx.click();
     await expect(fx).toHaveAttribute("aria-pressed", before === "true" ? "false" : "true");
 
+    // Rahatsız etmeyin ayarı açılır ve oturumlar arasında saklanır.
+    const quiet = quick.locator('[data-quick-toggle="quietNotifications"]');
+    await quiet.click();
+    await expect(quiet).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await page.getByRole("button", { name: "Hızlı Ayarlar" }).click();
+    const reopened = page.getByRole("dialog", { name: "Hızlı Ayarlar" });
+    await expect(reopened.locator('[data-quick-toggle="quietNotifications"]')).toHaveAttribute("aria-pressed", "true");
+
     // Ağ durumu satırı görünür.
-    await expect(quick.locator("[data-quick-net]")).toContainText("Çevrimiçi");
+    await expect(reopened.locator("[data-quick-net]")).toContainText("Çevrimiçi");
 
     // Kapat: tekrar tıkla.
     await page.getByRole("button", { name: "Hızlı Ayarlar" }).click();

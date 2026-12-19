@@ -79,6 +79,8 @@ export interface Settings {
   motionSpeed: number;
   showIcons: boolean;
   showClock: boolean;
+  /** Sessiz saatler: bildirim geçmişini korur, açılır bildirimleri susturur. */
+  quietNotifications?: boolean;
   /** Saat biçimi: true = 24 saat, false = 12 saat (AM/PM). */
   clock24: boolean;
   /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */

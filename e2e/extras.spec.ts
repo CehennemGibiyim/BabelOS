@@ -53,11 +53,21 @@ test.describe("Eksik tamamlama", () => {
     await expect(shot.first()).toBeVisible();
     await shot.first().click();
     await expect(page.locator('img[alt^="ekran-"]')).toBeVisible();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await files.getByRole("button", { name: "＋ klasör" }).click();
+    await files.getByPlaceholder("klasör adı").fill("Bildirim testi");
+    await files.getByPlaceholder("klasör adı").press("Enter");
+    await expect(page.getByText("Oluşturuldu")).toBeVisible();
 
-    // Bildirim merkezi: kayıt bildirimi geçmişte, temizlenebilir.
+    // Bildirim merkezi: tek tek kaldırma ve tümünü temizleme.
+
     await page.locator("[data-notif-button]").click();
     const center = page.locator("[data-notif-center]");
     await expect(center).toBeVisible();
+    await expect(center.locator("[data-notif-item]")).toHaveCount(2);
+    await expect(center.locator("[data-notif-item]").first()).toContainText("Oluşturuldu");
+    await center.locator("[data-notif-item]").first().getByRole("button", { name: "Bildirimi kaldır" }).click();
+    await expect(center.locator("[data-notif-item]")).toHaveCount(1);
     await expect(center.locator("[data-notif-item]").first()).toContainText("Ekran görüntüsü kaydedildi");
     await center.getByRole("button", { name: "Tümünü temizle" }).click();
     await expect(center.locator("[data-notif-item]")).toHaveCount(0);
