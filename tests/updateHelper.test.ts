@@ -114,6 +114,23 @@ test("post-snapshot failure is reported without claiming the update transaction 
   }
 });
 
+test("rollback requires affirmative confirmation and invokes only the selected valid snapshot", () => {
+  const f = fixture();
+  try {
+    const cancelled = f.run(["rollback", "1"], { SNAPPER_CONFIGURED: "1", SNAPPER_HAS_ID: "1" }, "n\n");
+    assert.equal(cancelled.status, 0, cancelled.stderr);
+    assert.match(cancelled.stdout, /review snapshot before confirming/);
+    assert.doesNotMatch(readFileSync(f.log, "utf8"), /snapper .*rollback/);
+
+    const confirmed = f.run(["rollback", "1"], { SNAPPER_CONFIGURED: "1", SNAPPER_HAS_ID: "1" }, "y\n");
+    assert.equal(confirmed.status, 0, confirmed.stderr);
+    assert.match(readFileSync(f.log, "utf8"), /snapper -c root rollback 1/);
+    assert.match(confirmed.stdout, /Rollback snapshot created/);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("rollback refuses when Snapper is unavailable or snapshot id does not exist", () => {
   const f = fixture();
   try {
