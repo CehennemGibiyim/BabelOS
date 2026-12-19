@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import net from "node:net";
@@ -18,8 +18,14 @@ const skip = !hasPy;
 const tmp = mkdtempSync(join(tmpdir(), "babeld-test-"));
 const scriptPath = join(tmp, "babeld.py");
 const rootDir = join(tmp, "root");
+const fakeBin = join(tmp, "bin");
 mkdirSync(rootDir);
+mkdirSync(fakeBin);
 writeFileSync(join(rootDir, "ad.txt"), "ada lokantası");
+writeFileSync(join(rootDir, "infected.txt"), "harmless test fixture");
+const fakeClam = join(fakeBin, "clamscan");
+writeFileSync(fakeClam, "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'ClamAV test stub'; exit 0; }\ncase \"$*\" in *infected.txt*) echo 'Eicar-Test-Signature FOUND'; exit 1;; esac\necho 'fake clean scan'\nexit 0\n");
+chmodSync(fakeClam, 0o755);
 const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
 
@@ -253,6 +259,7 @@ function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: ne
 test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket akışı", { skip, timeout: 60000 }, async () => {
   const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir], {
     stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
   });
   try {
     const port = await waitForPort(child);
@@ -277,6 +284,32 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(rejectedCommand.status, 400);
     const invalidTask = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/tasks/not-a-task`);
     assert.equal(invalidTask.status, 400);
+
+    // Babel Guard status reports capabilities honestly; scan requires null origin,
+    // exact JSON schema and paths strictly inside the daemon user's home jail.
+    const guardStatusRes = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav`);
+    const guardStatus = await guardStatusRes.json() as { runtime: string; installed: boolean; ready: boolean };
+    assert.equal(guardStatusRes.status, 200);
+    assert.equal(guardStatus.runtime, "clamav");
+    assert.equal(guardStatus.installed, true);
+    assert.equal(guardStatus.ready, false, "stub has no signature DB/system timer");
+    const scanUrl = `http://127.0.0.1:${port}/api/runtime/clamav/scan`;
+    const noOrigin = await fetch(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    assert.equal(noOrigin.status, 403);
+    const extraField = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt", command: "unsafe" }) });
+    assert.equal(extraField.status, 400);
+    const escapedScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "../outside" }) });
+    assert.equal(escapedScan.status, 403);
+    const safeScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    const safeScanText = await safeScanRes.text();
+    assert.equal(safeScanRes.status, 200, safeScanText);
+    const safeScan = JSON.parse(safeScanText) as { state: string; output: string };
+    assert.equal(safeScan.state, "clean");
+    assert.match(safeScan.output, /fake clean scan/);
+    const detectedRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
+    const detected = await detectedRes.json() as { state: string; output: string };
+    assert.equal(detected.state, "detected");
+    assert.match(detected.output, /Eicar-Test-Signature/);
 
     // /health
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;

@@ -7,7 +7,9 @@ Babel Guard, BabelOS'un deneysel archiso/diske kurulum akışına ClamAV'ı ekle
 - ISO profilinde ve BabelOS disk kurulum paket listesinde `clamav` bulunur.
 - Kurulumdan sonra `babel-guard-update.timer`, ağ hazır olduktan sonra ilk güncelleme için 10 dakika bekler; sonrasında yaklaşık 24 saatte bir `freshclam` çalıştırır. Kalıcı timer, kapalı olunan zamanda kaçırılan çalışmayı açılışta telafi etmeye çalışır.
 - `babel-guard status` motoru, imza dosyalarını/güncellik yaşını ve günlük timer'ı kontrol eder; imza veritabanı 7 günden eskiyse başarısız durum bildirir.
-- `babel-guard scan <dosya-veya-dizin>` seçilen yolu özyinelemeli tarar ve yalnızca bulguları gösterir. `babel-guard self-test`, zararsız EICAR test dizgesini geçici dosyada oluşturup algılanmasını doğrular ve dosyayı temizler. Silme/karantina yoktur; tarama hedefi kullanıcı tarafından açıkça seçilir.
+- `babel-guard scan <dosya-veya-dizin>` seçilen yolu özyinelemeli tarar. `babel-guard self-test`, zararsız EICAR test dizgesini geçici dosyada oluşturup algılanmasını doğrular ve dosyayı temizler.
+- Güvenlik → Babel Guard paneli yerel daemon üzerinden motor/imza/timer durumunu gösterir ve elle girilen kullanıcı dizini içindeki dosya/klasör yollarını tarar. API sabit `clamscan` argv'si kullanır, yolu daemon'ın kullanıcı köküne hapseder, tarama boyutu/derinliği/dosya sayısı/süresi sınırları uygular ve sonucu gösterir.
+- Silme/karantina yoktur; tarama hedefi kullanıcı tarafından açıkça seçilir.
 - Çıkış kodları ClamAV semantiğidir: 0 temiz, 1 tespit, 2 tarama hatası. Güncelleme başarısını `systemctl status babel-guard-update.timer` ve `journalctl -u babel-guard-update.service` ile denetleyin.
 
 ## Bilinçli sınırlar / yapılmayanlar
@@ -22,4 +24,4 @@ Güncelleme ve tarama durumunu kurulumdan sonra doğrulayın; önemli verilerin 
 
 ## Kapsam / sonraki olgunlaşma adımları
 
-Önce kurulu ISO'yu temiz VM'de test ederek ClamAV paketi, ilk imza çekimi, timer, tarama ve hata durumlarını doğrulamak gerekir. Sonra (1) güncelleme yaşı/sağlık göstergesi ve kullanıcı onaylı karantina, (2) indirilen dosyalarda tarama köprüsü ve tarama başarısızsa açık uyarı, (3) imzalı ve lisans/mahremiyet incelemesinden geçmiş ek feed değerlendirmesi, (4) gerçek zamanlı koruma için Linux fanotify/ClamAV on-access yeteneklerinin performans ve kapsam testleri ele alınabilir. Bunlar henüz uygulanmış özellikler değildir.
+CI'da ClamAV imzaları, EICAR self-test, ISO build/boot smoke ve BabelOS kurulum smoke'u doğrulanmıştır; fakat tam ClamAV'lı BabelOS kurulumunu gerçek VM'de ilk imza çekimiyle henüz uçtan uca test etmedik. Sonraki olgunlaşma işleri: (1) kullanıcı onaylı, geri alınabilir karantina, (2) indirme/kurulum akışına tarama köprüsü ve tarama hatasında açık blok/uyarı davranışı, (3) imzalı ve lisans/mahremiyet incelemesinden geçmiş ek feed değerlendirmesi, (4) gerçek zamanlı koruma için Linux fanotify/ClamAV on-access performans ve kapsam testleri. Bunlar henüz uygulanmış özellikler değildir.

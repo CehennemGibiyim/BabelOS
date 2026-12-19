@@ -1804,6 +1804,33 @@ class Handler(BaseHTTPRequestHandler):
                 if result:
                     result["log"] = list(result["log"])
             self._send(200 if result else 404, result or {"error": "görev bulunamadı"})
+        elif path in ("/api/runtime/clamav", "/babelapi/runtime/clamav"):
+            # Read-only ClamAV health: fixed executable names, bounded subprocesses.
+            engine = shutil.which("clamscan")
+            version = ""
+            if engine:
+                try:
+                    probe = subprocess.run([engine, "--version"], capture_output=True, text=True, timeout=3, check=False)
+                    version = probe.stdout.strip()[:160] if probe.returncode == 0 else ""
+                except (subprocess.TimeoutExpired, OSError):
+                    pass
+            dbfiles = []
+            try:
+                dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
+                           if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+            except OSError:
+                pass
+            newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
+            age = max(0, int(time.time() - newest)) if newest else None
+            try:
+                timer = subprocess.run(["systemctl", "is-enabled", "--quiet", "babel-guard-update.timer"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False).returncode == 0
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                timer = False
+            fresh = age is not None and age <= 7 * 86400
+            self._send(200, {"runtime": "clamav", "installed": bool(engine), "version": version,
+                             "database": bool(dbfiles), "databaseAgeSeconds": age, "fresh": fresh,
+                             "timerEnabled": timer, "ready": bool(engine and fresh and timer)})
         elif path in ("/api/runtime/wine", "/babelapi/runtime/wine"):
             # Salt-okunur yerel yetenek kontrolü. İstek hiçbir komut çalıştırmaz;
             # subprocess argüman listesi kullanılır, shell yok.
@@ -1891,6 +1918,75 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path in ("/api/runtime/clamav/scan", "/babelapi/runtime/clamav/scan"):
+            # Explicit, non-destructive scans only; no caller command, no root path,
+            # jail to babeld's configured user root, bounded argv and runtime.
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 4096:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik istek gövdesi"})
+                    return
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz istek boyutu"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or set(payload) != {"path"} or not isinstance(payload["path"], str):
+                self._send(400, {"error": "yalnız path parametresi kabul edilir"})
+                return
+            executable = shutil.which("clamscan")
+            if not executable:
+                self._send(503, {"error": "ClamAV kurulu değil"})
+                return
+            supplied = payload["path"].strip()
+            if not supplied or len(supplied) > 2048:
+                self._send(400, {"error": "geçersiz tarama yolu"})
+                return
+            candidate = supplied if os.path.isabs(supplied) else os.path.join(ROOT, supplied)
+            target = os.path.realpath(candidate)
+            try:
+                if os.path.commonpath([ROOT, target]) != ROOT:
+                    self._send(403, {"error": "tarama yolu kullanıcı kökünün dışında"})
+                    return
+            except ValueError:
+                self._send(403, {"error": "geçersiz tarama yolu"})
+                return
+            if target == ROOT or not os.path.exists(target) or not (os.path.isfile(target) or os.path.isdir(target)):
+                self._send(400, {"error": "kök dizin taranamaz; var olan dosya veya alt dizin seçin"})
+                return
+            try:
+                result = subprocess.run([executable, "--recursive", "--infected", "--no-summary",
+                                         "--max-filesize=20M", "--max-scansize=100M", "--max-files=5000",
+                                         "--max-recursion=10", "--alert-exceeds-max", "--", target],
+                                        capture_output=True, text=True, timeout=180, check=False)
+            except subprocess.TimeoutExpired:
+                self._send(504, {"state": "error", "error": "tarama 180 saniye sınırını aştı"})
+                return
+            except OSError:
+                self._send(500, {"state": "error", "error": "ClamAV başlatılamadı"})
+                return
+            output = (result.stdout + result.stderr)[-8000:]
+            incomplete = "WARNING:" in output or "ERROR:" in output
+            state = "error" if incomplete or result.returncode not in (0, 1) else "clean" if result.returncode == 0 else "detected"
+            self._send(200, {"state": state, "exitCode": result.returncode, "output": output})
+            return
+
         if path in ("/api/runtime/wine/install", "/babelapi/runtime/wine/install"):
             # Installation is a fixed pkexec helper, never a caller-supplied command.
             # Require the local file-origin app; pkexec provides native admin auth.

@@ -54,6 +54,8 @@ function btApi(): boolean {
 
 type WineRuntime = { state: "checking" | "ready" | "missing" | "unavailable"; packages?: string[]; available?: boolean };
 type WineTask = { id: string; state: "authorizing" | "installing" | "succeeded" | "cancelled" | "failed"; log: string[] };
+type GuardRuntime = { runtime: "clamav"; installed: boolean; version: string; database: boolean; databaseAgeSeconds: number | null; fresh: boolean; timerEnabled: boolean; ready: boolean };
+type GuardScan = { state: "clean" | "detected" | "error"; output?: string; error?: string; exitCode?: number };
 function runtimeApiBase(): string {
   return window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
 }
@@ -66,6 +68,11 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [wineTask, setWineTask] = useState<WineTask | null>(null);
   const [wineInstallError, setWineInstallError] = useState("");
   const [wineRequesting, setWineRequesting] = useState(false);
+  const [guardRuntime, setGuardRuntime] = useState<GuardRuntime | null>(null);
+  const [guardPath, setGuardPath] = useState("");
+  const [guardScan, setGuardScan] = useState<GuardScan | null>(null);
+  const [guardScanning, setGuardScanning] = useState(false);
+  const [guardError, setGuardError] = useState("");
   useEffect(() => {
     if (tab !== "compat") return;
     const controller = new AbortController();
@@ -82,6 +89,18 @@ export default function ControlPanel({ win }: { win: WindowState }) {
       .catch(() => { if (!controller.signal.aborted) setWineRuntime({ state: "unavailable" }); });
     return () => controller.abort();
   }, [tab, wineTask?.state === "succeeded"]);
+  useEffect(() => {
+    if (tab !== "sec") return;
+    const controller = new AbortController();
+    fetch(`${runtimeApiBase()}/runtime/clamav`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("runtime status unavailable");
+        return res.json() as Promise<GuardRuntime>;
+      })
+      .then(setGuardRuntime)
+      .catch(() => { if (!controller.signal.aborted) setGuardRuntime(null); });
+    return () => controller.abort();
+  }, [tab]);
   useEffect(() => {
     if (!wineTask?.id || !["authorizing", "installing"].includes(wineTask.state)) return;
     let active = true;
@@ -263,6 +282,27 @@ export default function ControlPanel({ win }: { win: WindowState }) {
 
   const fmtBytes = (n: number) =>
     n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(n / (1 << 20)))} MB`;
+
+  const scanWithGuard = async () => {
+    const path = guardPath.trim();
+    if (!path) return;
+    setGuardScanning(true);
+    setGuardError("");
+    setGuardScan(null);
+    try {
+      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/scan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json() as GuardScan & { error?: string };
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setGuardScan(data);
+      if (data.state === "error") setGuardError(data.output || t("cp.guard.scanError"));
+    } catch (error) {
+      setGuardError(error instanceof Error ? error.message : t("cp.guard.unavailable"));
+    } finally { setGuardScanning(false); }
+  };
 
   return (
     <div className="control-panel flex h-full text-white/90">
@@ -656,6 +696,33 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                 </ul>
                 <p className="mt-1.5 text-[10.5px] leading-relaxed text-white/40">{t("cp.sec.fw.note")}</p>
               </div>
+              <section className="rounded-xl border border-cyan-400/20 bg-cyan-500/[0.05] p-3" data-testid="babel-guard-panel">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("cp.guard.title")}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] ${guardRuntime?.ready ? "bg-emerald-500/15 text-emerald-200" : "bg-amber-500/15 text-amber-200"}`}>
+                    {guardRuntime ? (guardRuntime.ready ? t("cp.guard.ready") : t("cp.guard.notReady")) : t("cp.guard.unavailable")}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-white/55">{t("cp.guard.note")}</p>
+                <div className="mt-2 space-y-1 text-[10.5px] text-white/60" aria-live="polite">
+                  <div>{t("cp.guard.engine")}: {guardRuntime?.version || (guardRuntime?.installed ? t("cp.guard.unknown") : t("cp.guard.missing"))}</div>
+                  <div>{t("cp.guard.signatures")}: {guardRuntime?.databaseAgeSeconds == null ? t("cp.guard.missing") : t("cp.guard.age", { days: (guardRuntime.databaseAgeSeconds / 86400).toFixed(1) })}</div>
+                  <div>{t("cp.guard.timer")}: {guardRuntime?.timerEnabled ? t("cp.guard.enabled") : t("cp.guard.disabled")}</div>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input value={guardPath} onChange={(e) => setGuardPath(e.target.value)} placeholder={t("cp.guard.pathPlaceholder")}
+                    aria-label={t("cp.guard.pathLabel")} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-[11px] text-white/85" />
+                  <button type="button" onClick={() => void scanWithGuard()} disabled={!guardRuntime?.ready || guardScanning || !guardPath.trim()}
+                    className="rounded-lg bg-cyan-500/20 px-3 py-1.5 text-[11px] text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-40">
+                    {guardScanning ? t("cp.guard.scanning") : t("cp.guard.scan")}
+                  </button>
+                </div>
+                {guardError && <p role="alert" className="mt-2 break-words text-[10.5px] text-amber-200">{guardError}</p>}
+                {guardScan && <div role="status" className={`mt-2 rounded-lg p-2 text-[10.5px] ${guardScan.state === "clean" ? "bg-emerald-500/10 text-emerald-100" : guardScan.state === "detected" ? "bg-red-500/10 text-red-100" : "bg-amber-500/10 text-amber-100"}`}>
+                  <b>{t(`cp.guard.result.${guardScan.state}`)}</b>
+                  {guardScan.output && <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono">{guardScan.output}</pre>}
+                </div>}
+              </section>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.sec.note")}
               </div>
