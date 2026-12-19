@@ -20,5 +20,6 @@ test("dragging a window to the screen edge snaps it to half the desktop", async 
   expect(after.x).toBeGreaterThan(700);
   expect(after.width).toBeGreaterThan(650);
   expect(after.width).toBeLessThan(730);
-  expect(after.y).toBeGreaterThan(before.y);
+  expect(after.y).toBeLessThan(before.y);
+  expect(after.y).toBeCloseTo(56, 0);
 });
