@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildKit } from "../src/os/buildkit";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 test("experimental installer is disabled before any disk operation", () => {
   const installer = buildKit().find(file => file.path.endsWith("/babel-install"));
@@ -46,6 +49,57 @@ test("Arch update helper is generated, syntax-valid, and refuses partial or Kali
   assert.doesNotMatch(helper.content, /pacman -Sy(?:\\s|$)/);
   assert.match(helper.content, /Kali repositories are configured/);
   assert.match(helper.content, /No configured Snapper root snapshot/);
+});
+
+test("Arch updater check fails closed for Kali repos and missing package signature enforcement", () => {
+  const helper = buildKit().find(file => file.path === "babelos-profile/airootfs/usr/local/bin/babelos-update");
+  assert.ok(helper);
+  const dir = mkdtempSync(join(tmpdir(), "babelos-update-check-"));
+  try {
+    const bin = join(dir, "bin");
+    const config = join(dir, "pacman.conf");
+    const script = join(dir, "babelos-update");
+    const pacmanLog = join(dir, "pacman.log");
+    const shellLog = ["#!/usr/bin/env bash", 'echo "$*" >> "$PACMAN_LOG"'].join("\n") + "\n";
+    mkdirSync(bin);
+    writeFileSync(config, `[options]
+SigLevel = Required DatabaseOptional
+`);
+    writeFileSync(script, helper.content.replaceAll("/etc/pacman.conf", config));
+    chmodSync(script, 0o755);
+    writeFileSync(join(bin, "pacman"), shellLog);
+    const pacmanConfStub = [
+      "#!/usr/bin/env bash",
+      'case "$1" in',
+      '  --repo-list) echo "${FAKE_REPOS:-core extra}" ;;',
+      '  SigLevel) echo "${FAKE_SIGLEVEL:-Required DatabaseOptional}" ;;',
+      "esac",
+    ].join("\n") + "\n";
+    writeFileSync(join(bin, "pacman-conf"), pacmanConfStub);
+    chmodSync(join(bin, "pacman"), 0o755);
+    chmodSync(join(bin, "pacman-conf"), 0o755);
+    const runCheck = (extra: NodeJS.ProcessEnv = {}) => spawnSync("bash", [script, "check"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PACMAN_LOG: pacmanLog, ...extra },
+    });
+
+    const good = runCheck();
+    assert.equal(good.status, 0, good.stderr);
+    assert.match(good.stdout, /Signed configured Arch repositories only/);
+    assert.equal(existsSync(pacmanLog), false, "check must not perform any package operation");
+
+    const kali = runCheck({ FAKE_REPOS: "core extra kali-rolling" });
+    assert.notEqual(kali.status, 0);
+    assert.match(kali.stderr, /Kali repositories are configured/);
+    assert.equal(existsSync(pacmanLog), false);
+
+    const unsigned = runCheck({ FAKE_SIGLEVEL: "Never" });
+    assert.notEqual(unsigned.status, 0);
+    assert.match(unsigned.stderr, /package signature verification is not required/);
+    assert.equal(existsSync(pacmanLog), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("buildkit: hyprland.conf ayarlardaki klavye düzenini kullanır", () => {
