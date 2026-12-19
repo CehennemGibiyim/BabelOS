@@ -53,6 +53,7 @@ esac`);
   const scriptText = source.content
     .replace("STATE=/var/lib/babelos/updates", `STATE=${state}`)
     .replaceAll("/etc/pacman.conf", config)
+    .replaceAll("/run/lock/babelos-update.lock", join(root, "update.lock"))
     .replace('[[ $EUID -eq 0 ]] || { echo "Run with sudo: babelos-update update" >&2; exit 1; }', "true")
     .replaceAll('[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }', "true");
   writeFileSync(script, scriptText);
@@ -64,6 +65,22 @@ esac`);
   });
   return { root, state, config, log, run, dispose: () => rmSync(root, { recursive: true, force: true }) };
 }
+
+test("concurrent update lock refusal happens before checks or package/snapshot operations", () => {
+  const f = fixture();
+  try {
+    const flock = join(f.root, "bin", "flock");
+    writeFileSync(flock, "#!/usr/bin/env bash\\nexit 1\\n");
+    chmodSync(flock, 0o755);
+    const result = f.run(["update"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Another BabelOS update is already running/);
+    assert.equal(existsSync(f.log), false, "lock refusal must precede pacman and Snapper operations");
+    assert.equal(existsSync(f.state), false, "lock refusal must not create update records");
+  } finally {
+    f.dispose();
+  }
+});
 
 test("failed full upgrade preserves pre-update records and never reports success", () => {
   const f = fixture();

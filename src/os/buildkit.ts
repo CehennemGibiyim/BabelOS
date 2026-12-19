@@ -378,6 +378,8 @@ case "$1" in
     ;;
   update)
     [[ $EUID -eq 0 ]] || { echo "Run with sudo: babelos-update update" >&2; exit 1; }
+    exec 9>/run/lock/babelos-update.lock
+    flock -n 9 || { echo "Another BabelOS update is already running; refusing concurrent update." >&2; exit 1; }
     "$0" check
     id="$(date -u +%Y%m%dT%H%M%SZ)"
     dir="$STATE/$id"
