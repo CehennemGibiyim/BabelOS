@@ -13,6 +13,7 @@ import { installReadyApp, READY_APPS } from "../os/forge";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
+import type { WindowState } from "../os/types";
 
 
 /* Denetim Masası — Windows Control Panel'in dört klasik kategorisi:
@@ -57,9 +58,10 @@ function runtimeApiBase(): string {
   return window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
 }
 
-export default function ControlPanel() {
+export default function ControlPanel({ win }: { win: WindowState }) {
   const t = useT();
-  const [tab, setTab] = useState<Tab>("programs");
+  const initial = String(win.props?.tab ?? "programs") as Tab;
+  const [tab, setTab] = useState<Tab>(["programs", "system", "appearance", "ekran", "a11y", "datetime", "network", "bt", "hws", "power", "recovery", "sec", "compat"].includes(initial) ? initial : "programs");
   const [wineRuntime, setWineRuntime] = useState<WineRuntime>({ state: "checking" });
   const [wineTask, setWineTask] = useState<WineTask | null>(null);
   const [wineInstallError, setWineInstallError] = useState("");

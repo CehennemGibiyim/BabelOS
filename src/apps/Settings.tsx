@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import "./settingsWindows.css";
+import { Accessibility, Bluetooth, Blocks, Gamepad2, Globe2, Languages, Monitor, Paintbrush, Search, Shield, Smartphone, UserRound, RefreshCw, type LucideIcon } from "lucide-react";
 import { chatOnce, getPuter, listOllamaModels, ollamaAlive, providerLabel } from "../os/ai";
 import { APPS } from "../os/appmeta";
 import { Appearance } from "../ui/Appearance";
@@ -26,12 +28,29 @@ import {
   useTrust,
 } from "../os/trust";
 
-type Tab = "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "update" | "hakkinda";
+type Tab = "home" | "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "update" | "hakkinda";
+type SettingsCategory = { id: string; titleKey: string; descKey: string; Icon: LucideIcon; tab?: Tab; control?: string; app?: string };
+const SETTINGS_CATEGORIES: SettingsCategory[] = [
+  { id: "system", titleKey: "win.settings.system", descKey: "win.settings.system.d", Icon: Monitor, tab: "hakkinda" },
+  { id: "devices", titleKey: "win.settings.devices", descKey: "win.settings.devices.d", Icon: Bluetooth, control: "bt" },
+  { id: "mobile", titleKey: "win.settings.mobile", descKey: "win.settings.mobile.d", Icon: Smartphone, control: "compat" },
+  { id: "network", titleKey: "win.settings.network", descKey: "win.settings.network.d", Icon: Globe2, control: "network" },
+  { id: "personal", titleKey: "win.settings.personal", descKey: "win.settings.personal.d", Icon: Paintbrush, tab: "gorunum" },
+  { id: "apps", titleKey: "win.settings.apps", descKey: "win.settings.apps.d", Icon: Blocks, tab: "uygulamalar" },
+  { id: "accounts", titleKey: "win.settings.accounts", descKey: "win.settings.accounts.d", Icon: UserRound, tab: "kullanici" },
+  { id: "language", titleKey: "win.settings.language", descKey: "win.settings.language.d", Icon: Languages, control: "datetime" },
+  { id: "gaming", titleKey: "win.settings.gaming", descKey: "win.settings.gaming.d", Icon: Gamepad2, app: "arcade" },
+  { id: "accessibility", titleKey: "win.settings.accessibility", descKey: "win.settings.accessibility.d", Icon: Accessibility, control: "a11y" },
+  { id: "search", titleKey: "win.settings.search.cat", descKey: "win.settings.search.d", Icon: Search, app: "spotlight" },
+  { id: "privacy", titleKey: "win.settings.privacy", descKey: "win.settings.privacy.d", Icon: Shield, control: "sec" },
+  { id: "update", titleKey: "win.settings.update", descKey: "win.settings.update.d", Icon: RefreshCw, tab: "update" },
+];
 
 export function Settings({ win }: { win: WindowState }) {
   const t = useT();
   const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
-  const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "ai");
+  const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "home");
+  const [homeQuery, setHomeQuery] = useState("");
   const [upd, setUpd] = useState<{ status: "idle" | "checking" | "latest" | "available" | "offline"; info?: UpdateInfo }>({ status: "idle" });
 
   async function runUpdateCheck() {
@@ -129,25 +148,47 @@ export function Settings({ win }: { win: WindowState }) {
     setTesting(false);
   };
 
-  return (
-    <div className="flex h-full flex-col">
-      <div className="shrink-0 overflow-x-auto whitespace-nowrap border-b border-white/[0.07] px-4 py-2.5">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "ai", label: t("set.tab.ai") },
-            { value: "uygulamalar", label: t("set.tab.apps") },
-            { value: "gorunum", label: t("set.tab.view") },
-            { value: "kullanici", label: t("set.tab.user") },
-            { value: "depo", label: t("set.tab.storage") },
-            { value: "update", label: t("set.tab.update") },
-            { value: "hakkinda", label: t("set.tab.about") },
-          ] as { value: Tab; label: string }[]}
-        />
-      </div>
+  const chooseCategory = (category: SettingsCategory) => {
+    if (category.tab) { setTab(category.tab); return; }
+    if (category.control) { useOS.getState().openApp("control", { tab: category.control }); return; }
+    if (category.app === "spotlight") { useOS.setState({ spotlight: true }); return; }
+    if (category.app) useOS.getState().openApp(category.app);
+  };
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+  return (
+    <div className="win-settings-shell h-full">
+      {tab === "home" ? (
+        <section className="win-settings-home" aria-label={t("win.settings.title")}>
+          <h1>{t("win.settings.title")}</h1>
+          <label className="win-settings-search"><Search aria-hidden="true" size={18} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} /></label>
+          <div className="win-settings-grid">
+            {SETTINGS_CATEGORIES.filter(({ titleKey, descKey }) => `${t(titleKey)} ${t(descKey)}`.toLocaleLowerCase().includes(homeQuery.toLocaleLowerCase())).map(({ id, titleKey, descKey, Icon, ...rest }) => (
+              <button key={id} className="win-settings-category" aria-label={t(titleKey)} onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
+                <Icon aria-hidden="true" className="win-settings-icon" strokeWidth={1.7} />
+                <span><b>{t(titleKey)}</b><small>{t(descKey)}</small></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <div className="win-settings-detail-shell">
+          <header className="win-settings-detail-head">
+            <button aria-label={t("win.settings.back")} onClick={() => setTab("home")}><span aria-hidden="true">←</span> {t("win.settings.back")}</button>
+            <h1>{t("win.settings.title")}</h1>
+            <label className="win-settings-search"><Search aria-hidden="true" size={17} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} /></label>
+          </header>
+          <div className="win-settings-detail">
+            <nav className="win-settings-side" aria-label={t("win.settings.categories")}>
+              {SETTINGS_CATEGORIES.filter(c => (c.tab || c.control) && `${t(c.titleKey)} ${t(c.descKey)}`.toLocaleLowerCase().includes(homeQuery.toLocaleLowerCase())).map(({ id, titleKey, descKey, Icon, ...rest }) => (
+                <button key={id} aria-label={t(titleKey)} onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
+                  <Icon aria-hidden="true" size={17} /><span>{t(titleKey)}</span>
+                </button>
+              ))}
+              <button aria-label={t("set.tab.ai")} onClick={() => setTab("ai")}><Shield size={17}/><span>{t("set.tab.ai")}</span></button>
+              <button aria-label={t("set.tab.storage")} onClick={() => setTab("depo")}><Monitor size={17}/><span>{t("set.tab.storage")}</span></button>
+            </nav>
+            <main className="win-settings-content">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {tab === "ai" && (
           <>
             <Panel title={t("set.ai.panel")}>
@@ -610,7 +651,11 @@ export function Settings({ win }: { win: WindowState }) {
             </div>
           </Panel>
         )}
-      </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
