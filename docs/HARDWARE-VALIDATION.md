@@ -22,7 +22,7 @@ Durum: 2026-12-13. Bu belge test kapsamını tanımlar; fiziksel cihaz sonuçlar
 
 - Canlı ISO oturumunda `NetworkManager`, `nftables`, `sshd`, `smbd` ve Bluetooth servisi başlatılır; kurulu sistemde NetworkManager zaten boot’ta etkinleştirilir.
 - Kurulum paket listesine PipeWire, ALSA eklentileri ve WirePlumber eklendi; Hyprland oturumunda kullanıcı PipeWire socket’leri ve WirePlumber başlatılır.
-- `babel-hwreport` BIOS/UEFI, kernel cmdline, Wi-Fi/ağ, Bluetooth, ses, pil/ACPI ve ekran durumlarını raporlar. Rapor varsayılan olarak yalnız kullanıcı tarafından okunabilir oluşturulur, SMART seri numaralarını dışarı vermez ve dosya yazma hatasını başarı diye bildirmez. Rapor araçları kurulu olmayan/aygıt bulunmayan durumu ayrı belirtebilir; bu rapor sürücü kurmaz veya donanımı değiştirmez.
+- `babel-hwreport` BIOS/UEFI, kernel cmdline, Wi-Fi/ağ, Bluetooth, ses, pil/ACPI ve ekran durumlarını raporlar. Rapor varsayılan olarak yalnız kullanıcı tarafından okunabilir oluşturulur, SMART seri numaralarını dışarı vermez ve dosya yazma hatasını başarı diye bildirmez. Rapor araçları kurulu olmayan/aygıt bulunmayan durumu ayrı belirtebilir; bu rapor sürücü kurmaz veya donanımı değiştirmez. `tests/hardwareReport.test.ts` sahte aygıt komutlarıyla rapor içeriğini, 0600 izinlerini, seri numarası sızıntısı olmadığını ve yazma hatasını doğrular.
 
 Bu değişiklikler otomatik test ve ISO workflow’unda doğrulanmadan kullanıma hazır sayılmaz. Rapor çıktısı paylaşılmadan önce kullanıcı tarafından gözden geçirilmelidir; PCI/USB aygıt modelleri gibi cihaz envanteri içerir.
 
