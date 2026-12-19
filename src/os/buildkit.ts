@@ -388,7 +388,11 @@ case "$1" in
     if pacman -Syu; then
       pacman -Qqe > "$dir/packages.explicit.after"
       if [[ -s "$dir/snapshot.pre" ]]; then
-        snapper -c root create --type post --pre-number "$(cat "$dir/snapshot.pre")" --description "BabelOS update $id"
+        if ! snapper -c root create --type post --pre-number "$(cat "$dir/snapshot.pre")" --description "BabelOS update $id"; then
+          echo "Warning: packages updated, but post-update snapshot creation failed." >&2
+          echo "Pre-update snapshot $(cat "$dir/snapshot.pre") is retained; inspect the system before rebooting. Record: $dir" >&2
+          exit 1
+        fi
       fi
       echo "Update completed. Record: $dir"
     else
