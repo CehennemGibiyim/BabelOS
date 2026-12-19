@@ -9,7 +9,7 @@ async function openSettingsSection(page: Page, section: "AI" | "Depolama") {
 
 async function openSettingsApps(page: Page) {
   const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.locator(".win-settings-category").filter({ hasText: "Uygulamalar" }).click();
+  await settings.getByRole("button", { name: /^Uygulamalar / }).click();
 }
 
 test("desktop, scene controls and persistence work in the repository subpath", async ({ page }) => {
