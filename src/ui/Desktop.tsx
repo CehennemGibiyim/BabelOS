@@ -443,7 +443,13 @@ export function Desktop() {
                     {APP_ICON_IDS.filter(iconId => iconId !== appProps.id).map(iconId => <option key={iconId} value={iconId}>{iconId}</option>)}
                   </select>
                 </label>
-                <div className="flex justify-end px-3 pb-1">
+                <div className="flex justify-between gap-2 px-3 pb-1">
+                  <button className="menu-option text-rose-300 hover:text-rose-200" onClick={() => {
+                    const hidden = new Set(settings.hiddenDesktopShortcuts ?? []);
+                    hidden.add(appProps.id);
+                    useOS.getState().patchSettings({ hiddenDesktopShortcuts: [...hidden] });
+                    setAppProps(null);
+                  }}>{t("m.removeShortcut")}</button>
                   <button className="menu-option" onClick={() => setAppProps(null)}>{t("m.propsClose")}</button>
                 </div>
               </div>

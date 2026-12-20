@@ -14,6 +14,7 @@ import { persistenceStatus, requestPersistence, storageEstimate, type Persistenc
 import type { WindowState } from "../os/types";
 import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
 import { APP_ICON_IDS } from "../ui/AppIcon";
+import { DESKTOP_SHORTCUTS } from "../ui/DesktopApps";
 import { useCustom } from "../os/custom";
 import { hardware, memoryGB } from "./ControlPanel";
 import { installReadyApp, READY_APPS } from "../os/forge";
@@ -332,6 +333,24 @@ export function Settings({ win }: { win: WindowState }) {
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.ws.note")}</p>
             </Panel>
             <Appearance />
+            <Panel title={t("set.shortcuts.title")}>
+              <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.shortcuts.hint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
+                  ...customApps.map(app => ({ id: `custom:${app.id}`, name: app.name }))].map(shortcut => {
+                  const hidden = (settings.hiddenDesktopShortcuts ?? []).includes(shortcut.id);
+                  return <label key={shortcut.id} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-2.5 text-xs">
+                    <span className="min-w-0 truncate">{shortcut.name}</span>
+                    <input type="checkbox" role="switch" aria-label={t("set.shortcuts.visible", { name: shortcut.name })} className="desktop-switch" checked={!hidden}
+                      onChange={e => {
+                        const next = new Set(settings.hiddenDesktopShortcuts ?? []);
+                        if (e.target.checked) next.delete(shortcut.id); else next.add(shortcut.id);
+                        patchSettings({ hiddenDesktopShortcuts: [...next] });
+                      }} />
+                  </label>;
+                })}
+              </div>
+            </Panel>
             <Panel title={t("set.icons.title")}>
               <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.icons.hint")}</p>
               <div className="grid gap-2 sm:grid-cols-2">

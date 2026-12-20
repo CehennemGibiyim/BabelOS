@@ -7,7 +7,7 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
-const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store", "control"];
+export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
@@ -16,15 +16,18 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
   const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? {});
+  const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? []);
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
   const installed = custom.filter(app => app.shortcut !== false);
-  const apps = shortcuts.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })).concat(
-    installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
-  );
+  const apps: { id: string; name: string }[] = [
+    ...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
+    ...installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
+  ];
   const hidden = installed.length - Math.min(installed.length, 6);
-  const orderedApps = sortBy === "name" ? [...apps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : apps;
+  const visibleApps = apps.filter(app => !hiddenShortcuts.includes(app.id));
+  const orderedApps = sortBy === "name" ? [...visibleApps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : visibleApps;
   return (
     <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
       {orderedApps.map(app => {

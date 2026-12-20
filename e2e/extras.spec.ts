@@ -128,6 +128,15 @@ test.describe("Eksik tamamlama", () => {
     await expect(shortcut.locator("img")).toHaveAttribute("src", /terminal\.webp$/);
     await props.getByRole("button", { name: "Kapat" }).click();
     await expect(props).toHaveCount(0);
+    await shortcut.click({ button: "right" });
+    await page.locator("[data-menu-props]").click();
+    await page.locator("[data-app-props]").getByRole("button", { name: "Kısayolu masaüstünden kaldır" }).click();
+    await expect(shortcut).toHaveCount(0);
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("switch", { name: "Terminal masaüstünde göster" }).check();
+    await expect(shortcut).toBeVisible();
   });
 
   test("BabelOS logo rotates with a moving inner glint on hover", async ({ page }) => {
