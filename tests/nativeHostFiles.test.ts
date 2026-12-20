@@ -5,20 +5,25 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}> } };
+const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}> } };
 
 test("native host folder grants list only selected tree and reject traversal and symlinks", async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "babelos-host-files-"));
   const root = path.join(base, "chosen");
   await fs.mkdir(path.join(root, "folder"), { recursive: true });
   await fs.writeFile(path.join(root, "note.txt"), "secret");
+  await fs.writeFile(path.join(root, "binary.bin"), Buffer.from([0, 1, 2]));
+  await fs.writeFile(path.join(root, "large.txt"), Buffer.alloc(1024 * 1024 + 1, 65));
   await fs.symlink(base, path.join(root, "escape"));
   const bridge = createHostFiles({ showOpenDialog: async () => ({ canceled: false, filePaths: [root] }) });
   try {
     const grant = await bridge.choose(null);
     assert.equal(grant.ok, true);
     const listing = await bridge.list(grant.token!, "");
-    assert.deepEqual(listing.entries, [{ name: "folder", type: "dir" }, { name: "note.txt", type: "file" }]);
+    assert.deepEqual(listing.entries, [{ name: "folder", type: "dir" }, { name: "binary.bin", type: "file" }, { name: "large.txt", type: "file" }, { name: "note.txt", type: "file" }]);
+    assert.deepEqual(await bridge.readText(grant.token!, "note.txt"), { ok: true, text: "secret" });
+    assert.equal((await bridge.readText(grant.token!, "binary.bin")).ok, false);
+    assert.equal((await bridge.readText(grant.token!, "large.txt")).ok, false);
     assert.equal((await bridge.list(grant.token!, "../" )).ok, false);
     assert.equal((await bridge.list(grant.token!, "escape" )).ok, false);
     assert.equal((await bridge.list("unknown", "")).ok, false);

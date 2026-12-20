@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('babelNative', Object.freeze({
   hostFiles: Object.freeze({
     choose: () => ipcRenderer.invoke('babelos-host-files:choose'),
     list: (token, relative = '') => ipcRenderer.invoke('babelos-host-files:list', token, relative),
+    readText: (token, relative) => ipcRenderer.invoke('babelos-host-files:readText', token, relative),
   }),
   extensions: Object.freeze({
     load: (manifest) => call('load', manifest),
