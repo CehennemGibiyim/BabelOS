@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}> } };
+const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; revoke: (token:string) => {ok:boolean}; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}> } };
 
 test("native host folder grants list only selected tree and reject traversal and symlinks", async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "babelos-host-files-"));
@@ -27,5 +27,7 @@ test("native host folder grants list only selected tree and reject traversal and
     assert.equal((await bridge.list(grant.token!, "../" )).ok, false);
     assert.equal((await bridge.list(grant.token!, "escape" )).ok, false);
     assert.equal((await bridge.list("unknown", "")).ok, false);
+    assert.equal(bridge.revoke(grant.token!).ok, true);
+    assert.equal((await bridge.list(grant.token!, "")).ok, false);
   } finally { await fs.rm(base, { recursive: true, force: true }); }
 });

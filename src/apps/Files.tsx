@@ -42,11 +42,12 @@ export function Files({ win }: { win: WindowState }) {
   const [hostGrant, setHostGrant] = useState<{ token: string; name: string; relative: string } | null>(null);
   const [hostEntries, setHostEntries] = useState<{ name: string; type: string }[] | null>(null);
   const [hostPreview, setHostPreview] = useState<{ name: string; text: string } | null>(null);
-  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }> } } }).babelNative?.hostFiles;
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }> } } }).babelNative?.hostFiles;
   const openHostFolder = async () => {
     if (!hostBridge) return;
     const picked = await hostBridge.choose();
     if (!picked.ok || !picked.token) return;
+    if (hostGrant) await hostBridge.revoke(hostGrant.token);
     const result = await hostBridge.list(picked.token, "");
     if (result.ok) { setHostGrant({ token: picked.token, name: picked.name || "Selected folder", relative: "" }); setHostEntries(result.entries || []); }
     else notify("Could not open folder", result.error || "Access failed", "⚠", "warn");
@@ -315,7 +316,7 @@ export function Files({ win }: { win: WindowState }) {
         </div>
 
         {hostGrant && <section className="mx-3 mb-2 rounded-lg border border-sky-300/20 bg-sky-400/[0.04] p-2" aria-label="Local host folder" data-host-folder>
-          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><span className="flex gap-3">{hostGrant.relative && <button onClick={async () => { if (!hostBridge) return; const parent = hostGrant.relative.split("/").slice(0, -1).join("/"); const result = await hostBridge.list(hostGrant.token, parent); if (result.ok) { setHostGrant({ ...hostGrant, relative: parent }); setHostEntries(result.entries || []); setHostPreview(null); } }} className="text-sky-200">Up</button>}<button onClick={() => { setHostGrant(null); setHostEntries(null); setHostPreview(null); }} className="text-white/60">Close</button></span></div>
+          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><span className="flex gap-3">{hostGrant.relative && <button onClick={async () => { if (!hostBridge) return; const parent = hostGrant.relative.split("/").slice(0, -1).join("/"); const result = await hostBridge.list(hostGrant.token, parent); if (result.ok) { setHostGrant({ ...hostGrant, relative: parent }); setHostEntries(result.entries || []); setHostPreview(null); } }} className="text-sky-200">Up</button>}<button onClick={() => { if (hostGrant) void hostBridge?.revoke(hostGrant.token); setHostGrant(null); setHostEntries(null); setHostPreview(null); }} className="text-white/60">Close</button></span></div>
           <p className="my-1 text-[10px] text-white/45">Read-only view of the folder you selected. Links are not followed.</p>
           {hostPreview && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{hostPreview.name}</strong><button onClick={() => setHostPreview(null)}>×</button></div><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-white/75">{hostPreview.text}</pre></div>}
           <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <button key={entry.name} className="block w-full truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {

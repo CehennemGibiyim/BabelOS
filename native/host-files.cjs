@@ -18,6 +18,7 @@ function createHostFiles(dialog) {
     return target;
   }
   return {
+    revoke(token) { return { ok: roots.delete(token) }; },
     async choose(owner) {
       const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
       if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
