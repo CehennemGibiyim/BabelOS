@@ -1226,10 +1226,12 @@ OPENAI_BASE = ""
 OPENAI_KEY = ""
 MODEL = {"ollama": "llama3.2", "openai": "llama-3.3-70b-versatile"}
 ROOT = os.path.realpath(os.path.expanduser(os.environ.get("HOME", "/")))
+CLAM_DB_DIR = os.path.realpath(os.environ.get("CLAMAV_DB_DIR", "/var/lib/clamav"))
 LOG = []
 WINE_TASKS = {}
 WINE_TASK_LOCK = threading.Lock()
 CLAM_SCAN_LOCK = threading.Lock()
+QUARANTINE_LOCK = threading.Lock()
 WINE_LAST_START = 0.0
 VERSION = "1.0.0"
 MAX_FILE_BYTES = 32000
@@ -1761,8 +1763,8 @@ def scan_with_clamav(target):
     if not executable:
         return None, "ClamAV kurulu değil"
     try:
-        dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
-                   if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+        dbfiles = [os.path.join(CLAM_DB_DIR, n) for n in os.listdir(CLAM_DB_DIR)
+                   if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join(CLAM_DB_DIR, n))]
         newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
     except OSError:
         newest = 0
@@ -1786,6 +1788,148 @@ def scan_with_clamav(target):
         return {"state": state, "exitCode": result.returncode, "output": output}, None
     finally:
         CLAM_SCAN_LOCK.release()
+
+
+def quarantine_root():
+    requested = os.path.join(ROOT, ".local", "share", "babelos", "quarantine")
+    os.makedirs(requested, mode=0o700, exist_ok=True)
+    if os.path.islink(requested) or not os.path.isdir(requested):
+        raise PermissionError("karantina dizini güvenli değil")
+    root = os.path.realpath(requested)
+    if os.path.commonpath([ROOT, root]) != ROOT:
+        raise PermissionError("karantina yolu kullanıcı kökünün dışında")
+    os.chmod(root, 0o700)
+    return root
+
+
+def list_quarantined():
+    base = os.path.join(ROOT, ".local", "share", "babelos", "quarantine")
+    try:
+        if not os.path.isdir(base) or os.path.islink(base) or os.path.commonpath([ROOT, os.path.realpath(base)]) != ROOT:
+            return []
+    except (OSError, ValueError):
+        return []
+    records = []
+    for name in sorted(os.listdir(base)):
+        if not re.fullmatch(r"[0-9a-f]{32}\.json", name):
+            continue
+        qid = name[:-5]
+        try:
+            with open(os.path.join(base, name), "r", encoding="utf-8") as f:
+                record = json.load(f)
+            payload = os.path.join(base, qid + ".qtn")
+            pst = os.lstat(payload)
+            if not isinstance(record, dict) or not os.path.isfile(payload) or os.path.islink(payload):
+                continue
+            records.append({"id": qid, "name": os.path.basename(record.get("originalPath", "quarantined file")),
+                            "storedAt": record.get("storedAt", ""), "size": record.get("size", 0),
+                            "sha256": record.get("sha256", "")})
+        except (OSError, ValueError, TypeError):
+            continue
+    return records[-100:]
+
+
+def quarantine_detected_file(target):
+    if not QUARANTINE_LOCK.acquire(blocking=False):
+        return None, "başka bir karantina işlemi sürüyor"
+    try:
+        try:
+            before = os.lstat(target)
+            if not os.path.isfile(target) or os.path.islink(target) or before.st_nlink != 1:
+                return None, "yalnızca tek bağlantılı normal dosyalar karantinaya alınabilir"
+            if before.st_size > 20 * 1024 * 1024:
+                return None, "dosya 20 MiB karantina sınırını aşıyor"
+            digest = hashlib.sha256()
+            fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, "rb") as f:
+                while True:
+                    chunk = f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            hashed = os.lstat(target)
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (hashed.st_dev, hashed.st_ino, hashed.st_size, hashed.st_mtime_ns):
+                return None, "dosya tarama sırasında değişti; yeniden tarayın"
+            scan, error = scan_with_clamav(target)
+            if error:
+                return None, error
+            after_scan = os.lstat(target)
+            if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (after_scan.st_dev, after_scan.st_ino, after_scan.st_size, after_scan.st_mtime_ns):
+                return None, "dosya tarama sırasında değişti; yeniden tarayın"
+            if scan.get("state") != "detected":
+                return {"state": scan.get("state"), "output": scan.get("output", "")}, None
+            base = quarantine_root()
+            if os.stat(base).st_dev != before.st_dev:
+                return None, "karantina hedefi farklı dosya sisteminde; atomik taşıma yapılamaz"
+            qid = uuid.uuid4().hex
+            payload = os.path.join(base, qid + ".qtn")
+            manifest = os.path.join(base, qid + ".json")
+            record = {"originalPath": os.path.relpath(target, ROOT), "mode": before.st_mode & 0o777,
+                      "mtimeNs": before.st_mtime_ns, "size": before.st_size, "sha256": digest.hexdigest(),
+                      "storedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            os.rename(target, payload)
+            moved = os.lstat(payload)
+            if not os.path.isfile(payload) or os.path.islink(payload) or (moved.st_dev, moved.st_ino) != (before.st_dev, before.st_ino):
+                try: os.rename(payload, target)
+                except OSError: pass
+                return None, "dosya güvenli biçimde taşınamadı"
+            try:
+                fd, temp = tempfile.mkstemp(prefix=qid + ".", suffix=".tmp", dir=base)
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(record, f, ensure_ascii=False)
+                    f.flush(); os.fsync(f.fileno())
+                os.replace(temp, manifest)
+            except Exception:
+                try: os.rename(payload, target)
+                except OSError: pass
+                raise
+            return {"state": "quarantined", "id": qid, "name": os.path.basename(target)}, None
+        except (OSError, ValueError) as exc:
+            return None, str(exc)[:300]
+    finally:
+        QUARANTINE_LOCK.release()
+
+
+def restore_quarantined_file(qid):
+    if not re.fullmatch(r"[0-9a-f]{32}", qid):
+        return None, "geçersiz karantina kimliği"
+    base = os.path.join(ROOT, ".local", "share", "babelos", "quarantine")
+    manifest = os.path.join(base, qid + ".json")
+    payload = os.path.join(base, qid + ".qtn")
+    try:
+        with open(manifest, "r", encoding="utf-8") as f:
+            record = json.load(f)
+        rel = record.get("originalPath") if isinstance(record, dict) else None
+        if not isinstance(rel, str) or not rel or os.path.isabs(rel) or ".." in rel.split(os.sep):
+            return None, "karantina kaydı geçersiz"
+        target = os.path.realpath(os.path.join(ROOT, rel))
+        parent = os.path.realpath(os.path.dirname(target))
+        if os.path.commonpath([ROOT, target]) != ROOT or os.path.commonpath([ROOT, parent]) != ROOT:
+            return None, "özgün yol kullanıcı kökünün dışında"
+        pst = os.lstat(payload)
+        if not os.path.isfile(payload) or os.path.islink(payload) or pst.st_size != int(record.get("size", -1)):
+            return None, "karantina içeriği güvenli değil"
+        digest = hashlib.sha256()
+        with open(payload, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != record.get("sha256"):
+            return None, "karantina içeriği özeti uyuşmuyor; geri yükleme reddedildi"
+        if os.path.lexists(target):
+            return None, "özgün konumda dosya var; üzerine yazılmadı"
+        if os.stat(parent).st_dev != pst.st_dev:
+            return None, "geri yükleme hedefi farklı dosya sisteminde"
+        # link() is an atomic no-overwrite install on the same filesystem.
+        os.link(payload, target, follow_symlinks=False)
+        os.unlink(payload)
+        os.chmod(target, int(record.get("mode", 0o600)) & 0o777)
+        try: os.utime(target, ns=(int(record.get("mtimeNs", 0)), int(record.get("mtimeNs", 0))))
+        except (OSError, ValueError): pass
+        os.unlink(manifest)
+        return {"state": "restored", "name": os.path.basename(target), "warning": True}, None
+    except (OSError, ValueError, TypeError) as exc:
+        return None, str(exc)[:300]
 
 
 # ------------------------------------------------------------------ HTTP
@@ -1839,6 +1983,8 @@ class Handler(BaseHTTPRequestHandler):
                 if result:
                     result["log"] = list(result["log"])
             self._send(200 if result else 404, result or {"error": "görev bulunamadı"})
+        elif path in ("/api/runtime/clamav/quarantine", "/babelapi/runtime/clamav/quarantine"):
+            self._send(200, {"items": list_quarantined()})
         elif path in ("/api/runtime/clamav", "/babelapi/runtime/clamav"):
             # Read-only ClamAV health: fixed executable names, bounded subprocesses.
             engine = shutil.which("clamscan")
@@ -1851,8 +1997,8 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             dbfiles = []
             try:
-                dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
-                           if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+                dbfiles = [os.path.join(CLAM_DB_DIR, n) for n in os.listdir(CLAM_DB_DIR)
+                           if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join(CLAM_DB_DIR, n))]
             except OSError:
                 pass
             newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
@@ -1953,6 +2099,92 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path in ("/api/runtime/clamav/quarantine", "/babelapi/runtime/clamav/quarantine"):
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 4096:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik istek gövdesi"})
+                    return
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz istek boyutu"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or set(payload) != {"path", "confirm"} or payload.get("confirm") is not True or not isinstance(payload.get("path"), str):
+                self._send(400, {"error": "path ve açık confirm=true gerekli"})
+                return
+            supplied = payload["path"].strip()
+            candidate = supplied if os.path.isabs(supplied) else os.path.join(ROOT, supplied)
+            if os.path.islink(candidate):
+                self._send(400, {"error": "sembolik bağlantılar karantinaya alınamaz"})
+                return
+            target = os.path.realpath(candidate)
+            try:
+                if os.path.commonpath([ROOT, target]) != ROOT:
+                    self._send(403, {"error": "tarama yolu kullanıcı kökünün dışında"})
+                    return
+            except ValueError:
+                self._send(403, {"error": "geçersiz tarama yolu"})
+                return
+            if target == ROOT or not os.path.isfile(target):
+                self._send(400, {"error": "karantina için kullanıcı dizinindeki normal dosyayı seçin"})
+                return
+            result, error = quarantine_detected_file(target)
+            if error:
+                code = 503 if error.startswith(("ClamAV kurulu değil", "İmza veritabanı yok")) else 409
+                self._send(code, {"error": error})
+                return
+            self._send(200, result)
+            return
+
+        if path.startswith("/api/runtime/clamav/quarantine/") or path.startswith("/babelapi/runtime/clamav/quarantine/"):
+            parts = path.rstrip("/").split("/")
+            qid = parts[-2] if len(parts) >= 2 and parts[-1] == "restore" else ""
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 1024:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik istek gövdesi"})
+                    return
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            if not qid or payload != {"confirm": True}:
+                self._send(400, {"error": "restore kimliği ve confirm=true gerekli"})
+                return
+            result, error = restore_quarantined_file(qid)
+            self._send(409 if error else 200, {"error": error} if error else result)
+            return
+
         if path in ("/api/runtime/clamav/scan", "/babelapi/runtime/clamav/scan"):
             # Explicit, non-destructive scans only; no caller command, no root path,
             # jail to babeld's configured user root, bounded argv and runtime.

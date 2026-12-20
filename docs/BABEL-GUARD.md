@@ -10,7 +10,7 @@ Babel Guard, BabelOS'un deneysel archiso/diske kurulum akışına ClamAV'ı ekle
 - `babel-guard scan <dosya-veya-dizin>` seçilen yolu özyinelemeli tarar. `babel-guard self-test`, zararsız EICAR test dizgesini geçici dosyada oluşturup algılanmasını doğrular ve dosyayı temizler.
 - Güvenlik → Babel Guard paneli yerel daemon üzerinden motor/imza/timer durumunu gösterir ve elle girilen kullanıcı dizini içindeki dosya/klasör yollarını tarar. API sabit `clamscan` argv'si kullanır, yolu daemon'ın kullanıcı köküne hapseder, tarama boyutu/derinliği/dosya sayısı/süresi sınırları uygular ve sonucu gösterir.
 - Evrensel çalıştırıcıda seçilen dosya (20 MiB'a kadar) yalnızca yerel BabelOS daemon'una geçici, 0600 izinli dosya olarak aktarılır ve tarama sonunda silinir. ClamAV bulgusu veya hazır olmayan imza veritabanı `.bapp` kurulumunu durdurur; daemon yoksa web sürümü ana makineyi tarayamayacağını gösterir ve `.bapp` imza/güven kontrolleri yine uygulanır. Dosya BabelOS dışına gönderilmez.
-- Silme/karantina yoktur; tarama hedefi kullanıcı tarafından açıkça seçilir.
+- Otomatik silme yoktur. Elle taranan normal dosyada bulgu çıkarsa kullanıcı ayrıca onaylayarak yeniden tarama ve karantinaya taşıma başlatabilir. Karantina kullanıcı kökü içindeki erişimi kapalı (0700) dizindedir; taşıma atomiktir, tek-bağlantılı dosya şartı aranır ve SHA-256/orijinal yol/izin/zaman kaydı tutulur. Geri yükleme de ayrı onay ister, hiçbir dosyanın üzerine yazmaz ve dosyanın hâlâ zararlı olabileceği uyarısını verir. Yükleme taramasındaki geçici örnekler kalıcı karantinaya alınmaz.
 - Çıkış kodları ClamAV semantiğidir: 0 temiz, 1 tespit, 2 tarama hatası. Güncelleme başarısını `systemctl status babel-guard-update.timer` ve `journalctl -u babel-guard-update.service` ile denetleyin.
 
 ## Bilinçli sınırlar / yapılmayanlar
@@ -21,8 +21,8 @@ Yeni/henüz imzası olmayan zararlıları otomatik öğrenip doğrulanmış imza
 
 ## Güvenli kullanım
 
-Güncelleme ve tarama durumunu kurulumdan sonra doğrulayın; önemli verilerin çevrimdışı yedeğini tutun; yazılımı yalnızca imzalı depolardan kurun. Bir bulgu çıkarsa dosyayı çalıştırmayın, yolunu ve tarama günlüğünü inceleyin; otomatik silme olmadığı için yanlış pozitiflerde veri kaybı riski azaltılır. Güvenlik olayı yanıtı ve karantina sistemi ayrıca tasarlanıp tehdit modeli/testleri yapılmadan eklenmemiştir.
+Güncelleme ve tarama durumunu kurulumdan sonra doğrulayın; önemli verilerin çevrimdışı yedeğini tutun; yazılımı yalnızca imzalı depolardan kurun. Bir bulgu çıkarsa dosyayı çalıştırmayın, yolunu ve tarama günlüğünü inceleyin. Karantina yalnızca elle taranan normal dosyalarda kullanıcı onayıyla sunulur; geri yükleme de onay ister ve üzerine yazmaz.
 
 ## Kapsam / sonraki olgunlaşma adımları
 
-CI'da ClamAV imzaları, EICAR self-test, ISO build/boot smoke ve BabelOS kurulum smoke'u doğrulanmıştır; fakat tam ClamAV'lı BabelOS kurulumunu gerçek VM'de ilk imza çekimiyle henüz uçtan uca test etmedik. Sonraki olgunlaşma işleri: (1) kullanıcı onaylı, geri alınabilir karantina, (2) indirme/kurulum akışına tarama köprüsü ve tarama hatasında açık blok/uyarı davranışı, (3) imzalı ve lisans/mahremiyet incelemesinden geçmiş ek feed değerlendirmesi, (4) gerçek zamanlı koruma için Linux fanotify/ClamAV on-access performans ve kapsam testleri. Bunlar henüz uygulanmış özellikler değildir.
+CI'da ClamAV imzaları, EICAR self-test, ISO build/boot smoke ve BabelOS kurulum smoke'u doğrulanmıştır; fakat tam ClamAV'lı BabelOS kurulumunu gerçek VM'de ilk imza çekimiyle henüz uçtan uca test etmedik. Sonraki olgunlaşma işleri: (1) tam ClamAV paketli kurulumun temiz VM'de ilk imza indirmesiyle uçtan uca testi, (2) daha geniş indirme/kurulum kaynakları için tarama köprüsü ve açık blok/uyarı davranışı, (3) imzalı ve lisans/mahremiyet incelemesinden geçmiş ek feed değerlendirmesi, (4) gerçek zamanlı koruma için Linux fanotify/ClamAV on-access performans ve kapsam testleri. Bunlar henüz uygulanmış özellikler değildir.

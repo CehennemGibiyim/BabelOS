@@ -55,7 +55,8 @@ function btApi(): boolean {
 type WineRuntime = { state: "checking" | "ready" | "missing" | "unavailable"; packages?: string[]; available?: boolean };
 type WineTask = { id: string; state: "authorizing" | "installing" | "succeeded" | "cancelled" | "failed"; log: string[] };
 type GuardRuntime = { runtime: "clamav"; installed: boolean; version: string; database: boolean; databaseAgeSeconds: number | null; fresh: boolean; timerEnabled: boolean; ready: boolean };
-type GuardScan = { state: "clean" | "detected" | "error"; output?: string; error?: string; exitCode?: number };
+type GuardScan = { state: "clean" | "detected" | "error" | "quarantined" | "restored"; output?: string; error?: string; exitCode?: number; id?: string; name?: string; warning?: boolean };
+type GuardQuarantineItem = { id: string; name: string; storedAt: string; size: number };
 function runtimeApiBase(): string {
   return window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
 }
@@ -73,6 +74,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [guardScan, setGuardScan] = useState<GuardScan | null>(null);
   const [guardScanning, setGuardScanning] = useState(false);
   const [guardError, setGuardError] = useState("");
+  const [guardQuarantine, setGuardQuarantine] = useState<GuardQuarantineItem[]>([]);
   useEffect(() => {
     if (tab !== "compat") return;
     const controller = new AbortController();
@@ -92,13 +94,19 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   useEffect(() => {
     if (tab !== "sec") return;
     const controller = new AbortController();
-    fetch(`${runtimeApiBase()}/runtime/clamav`, { signal: controller.signal })
-      .then(async (res) => {
+    Promise.all([
+      fetch(`${runtimeApiBase()}/runtime/clamav`, { signal: controller.signal }).then(async (res) => {
         if (!res.ok) throw new Error("runtime status unavailable");
         return res.json() as Promise<GuardRuntime>;
-      })
-      .then(setGuardRuntime)
-      .catch(() => { if (!controller.signal.aborted) setGuardRuntime(null); });
+      }),
+      fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, { signal: controller.signal }).then(async (res) => {
+        if (!res.ok) return { items: [] as GuardQuarantineItem[] };
+        return res.json() as Promise<{ items: GuardQuarantineItem[] }>;
+      }),
+    ]).then(([runtime, quarantine]) => {
+      setGuardRuntime(runtime);
+      setGuardQuarantine(quarantine.items);
+    }).catch(() => { if (!controller.signal.aborted) setGuardRuntime(null); });
     return () => controller.abort();
   }, [tab]);
   useEffect(() => {
@@ -302,6 +310,52 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     } catch (error) {
       setGuardError(error instanceof Error ? error.message : t("cp.guard.unavailable"));
     } finally { setGuardScanning(false); }
+  };
+
+  const refreshGuardQuarantine = async () => {
+    try {
+      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`);
+      if (!res.ok) return;
+      const data = await res.json() as { items?: GuardQuarantineItem[] };
+      setGuardQuarantine(Array.isArray(data.items) ? data.items : []);
+    } catch { /* keep current list on transient errors */ }
+  };
+
+  const quarantineGuardFile = async () => {
+    const path = guardPath.trim();
+    if (!path || guardScan?.state !== "detected" || !window.confirm(t("cp.guard.quarantine.confirm"))) return;
+    setGuardScanning(true);
+    setGuardError("");
+    try {
+      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path, confirm: true }),
+      });
+      const data = await res.json() as GuardScan & { error?: string };
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setGuardScan(data);
+      if (data.state === "quarantined") await refreshGuardQuarantine();
+      else setGuardError(data.state === "clean" ? t("cp.guard.quarantine.noLongerDetected") : data.error || t("cp.guard.scanError"));
+    } catch (error) {
+      setGuardError(error instanceof Error ? error.message : t("cp.guard.scanError"));
+    } finally { setGuardScanning(false); }
+  };
+
+  const restoreGuardFile = async (item: GuardQuarantineItem) => {
+    if (!window.confirm(t("cp.guard.restore.confirm", { name: item.name }))) return;
+    setGuardError("");
+    try {
+      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine/${item.id}/restore`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }),
+      });
+      const data = await res.json() as GuardScan & { error?: string };
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setGuardScan(data);
+      await refreshGuardQuarantine();
+      if (data.warning) setGuardError(t("cp.guard.restore.warning"));
+    } catch (error) {
+      setGuardError(error instanceof Error ? error.message : t("cp.guard.scanError"));
+    }
   };
 
   return (
@@ -722,6 +776,21 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                   <b>{t(`cp.guard.result.${guardScan.state}`)}</b>
                   {guardScan.output && <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono">{guardScan.output}</pre>}
                 </div>}
+                {guardScan?.state === "detected" && (
+                  <button type="button" onClick={() => void quarantineGuardFile()} disabled={guardScanning}
+                    className="mt-2 rounded-lg border border-red-300/20 bg-red-500/15 px-3 py-1.5 text-[11px] text-red-100 hover:bg-red-500/25 disabled:opacity-40">
+                    {t("cp.guard.quarantine.button")}
+                  </button>
+                )}
+                <div className="mt-3 border-t border-white/10 pt-2">
+                  <div className="mb-1 text-[10.5px] font-semibold text-white/70">{t("cp.guard.quarantine.title")} ({guardQuarantine.length})</div>
+                  {!guardQuarantine.length && <div className="text-[10px] text-white/40">{t("cp.guard.quarantine.empty")}</div>}
+                  {guardQuarantine.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-md bg-black/20 px-2 py-1.5 text-[10px]">
+                    <span className="min-w-0 flex-1 truncate text-white/75">{item.name}</span>
+                    <span className="text-white/40">{fmtBytes(item.size)}</span>
+                    <button type="button" onClick={() => void restoreGuardFile(item)} className="rounded bg-amber-500/15 px-2 py-1 text-amber-100 hover:bg-amber-500/25">{t("cp.guard.restore.button")}</button>
+                  </div>)}
+                </div>
               </section>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.sec.note")}
