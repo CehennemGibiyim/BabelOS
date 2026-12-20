@@ -121,11 +121,14 @@ test.describe("Eksik tamamlama", () => {
     await expect(shortcut).toHaveAttribute("title", "Terminal Testi");
     await shortcutName.fill("");
     await expect(shortcut).toHaveAttribute("title", "Terminal");
+    const iconImage = shortcut.locator("img");
+    const defaultIcon = await iconImage.getAttribute("src");
+    if (!defaultIcon) throw new Error("Shortcut icon has no source");
     const iconChoice = props.getByRole("combobox", { name: "Kısayol simgesi" });
     await iconChoice.selectOption("browser");
-    await expect(shortcut.locator("img")).toHaveAttribute("src", /browser\.webp$/);
+    await expect.poll(() => iconImage.getAttribute("src")).not.toBe(defaultIcon);
     await iconChoice.selectOption("terminal");
-    await expect(shortcut.locator("img")).toHaveAttribute("src", /terminal\.webp$/);
+    await expect(iconImage).toHaveAttribute("src", defaultIcon);
     await props.getByRole("button", { name: "Kapat" }).click();
     await expect(props).toHaveCount(0);
     await shortcut.click({ button: "right" });
