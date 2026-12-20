@@ -300,6 +300,11 @@ export function Settings({ win }: { win: WindowState }) {
                   {settings.accent === value && <span aria-hidden="true" className="text-sm font-bold text-white">✓</span>}
                 </button>)}
               </div>
+              <label className="mt-4 flex items-center justify-between gap-3 text-xs text-white/75">
+                {t("set.accent.custom")}
+                <input type="color" aria-label={t("set.accent.custom")} value={/^#[\da-f]{6}$/i.test(settings.accent) ? settings.accent : "#7c5cff"}
+                  onChange={e => patchSettings({ accent: e.target.value })} className="size-9 cursor-pointer rounded-md border border-white/20 bg-transparent p-0.5" />
+              </label>
               <p className="mt-3 text-[11px] leading-relaxed text-white/55">{t("set.accent.hint")}</p>
             </Panel>
             <Panel title={t("set.taskbar.title")}>
