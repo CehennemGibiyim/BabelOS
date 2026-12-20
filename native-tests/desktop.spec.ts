@@ -4,8 +4,61 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdirSync, writeFileSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
+import { buildKit } from '../src/os/buildkit';
+
+async function reservePort(): Promise<number> {
+  const socket = net.createServer();
+  socket.listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  const port = (socket.address() as AddressInfo).port;
+  await new Promise<void>((resolve, reject) => socket.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function startGuardDaemon(root: string) {
+  const port = await reservePort();
+  const daemonDir = join(root, 'daemon');
+  const binDir = join(root, 'bin');
+  const dbDir = join(root, 'clamav-db');
+  mkdirSync(daemonDir, { recursive: true });
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(dbDir, { recursive: true });
+  writeFileSync(join(dbDir, 'main.cvd'), 'test-only fake signature database');
+  const daemonScript = buildKit().find(file => file.path === 'babeld/babeld.py')?.content;
+  if (!daemonScript) throw new Error('Generated babeld.py is missing');
+  const daemonPath = join(daemonDir, 'babeld.py');
+  writeFileSync(daemonPath, daemonScript);
+  const scanLog = join(root, 'clamscan-targets.log');
+  writeFileSync(scanLog, '');
+  const fakeClamscan = join(binDir, 'clamscan');
+  writeFileSync(fakeClamscan, '#!/bin/sh\n[ "$1" = --version ] && { echo "ClamAV test stub"; exit 0; }\ntarget=\nfor arg do [ -f "$arg" ] && target="$arg"; done\nprintf "%s\n" "$target" >> "$BABEL_TEST_CLAMSCAN_LOG"\nif [ -n "$target" ] && grep -q EICAR "$target"; then echo "Eicar-Test-Signature FOUND"; exit 1; fi\necho "fake clean scan"\nexit 0\n');
+  chmodSync(fakeClamscan, 0o755);
+  const child = spawn('python3', [daemonPath, '--http', `127.0.0.1:${port}`, '--root', root], {
+    env: { ...process.env, CLAMAV_DB_DIR: dbDir, BABEL_TEST_CLAMSCAN_LOG: scanLog, PATH: `${binDir}:${process.env.PATH ?? ''}` },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let daemonLogs = '';
+  child.stdout?.on('data', chunk => { daemonLogs += String(chunk); });
+  child.stderr?.on('data', chunk => { daemonLogs += String(chunk); });
+  const api = `http://127.0.0.1:${port}/api`;
+  const healthUrl = `http://127.0.0.1:${port}/health`;
+  let ready = false;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (child.exitCode !== null) throw new Error(`babeld exited before startup (${child.exitCode})`);
+    try {
+      const response = await fetch(healthUrl, { signal: AbortSignal.timeout(4_000) });
+      if (response.ok) { ready = true; break; }
+    } catch { /* daemon is still starting */ }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  if (!ready) { child.kill('SIGTERM'); throw new Error(`babeld did not become ready: ${daemonLogs}`); }
+  return { child, api, scanLog };
+}
 
 test('desktop browser loads a frame-blocked website inside an isolated native guest', async () => {
   const server = createServer((req, res) => {
@@ -19,27 +72,24 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const scanned: Buffer[] = [];
-  const scanner = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
-    req.on('end', () => {
-      if (req.url?.endsWith('/scan-upload')) scanned.push(Buffer.concat(chunks));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ state: 'clean' }));
-    });
-  });
-  scanner.listen(0, '127.0.0.1');
-  await once(scanner, 'listening');
-  const scanApi = `http://127.0.0.1:${(scanner.address() as AddressInfo).port}/api`;
   const dir = await mkdtemp(join(tmpdir(), 'babel-download-'));
+  mkdirSync(join(dir, 'Downloads'), { recursive: true });
+  const { child: guardDaemon, api: scanApi, scanLog } = await startGuardDaemon(dir);
   const dest = join(dir, 'sample.txt');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
-  const env = { ...process.env, NODE_ENV: 'test', BABELOS_CLAMAV_API: scanApi, BABELOS_TEST_DOWNLOAD_SAVE_PATH: dest };
-  const app = await electron.launch(packagedExecutable
-    ? { executablePath: packagedExecutable, args: ['--no-sandbox'], env }
-    : { args: ['--no-sandbox', 'native/main.cjs'], env });
+  const env = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), NODE_ENV: 'test', BABELOS_CLAMAV_API: scanApi, BABELOS_TEST_DOWNLOAD_SAVE_PATH: dest };
+  let app: ElectronApplication;
+  try {
+    app = await electron.launch(packagedExecutable
+      ? { executablePath: packagedExecutable, args: ['--no-sandbox'], env }
+      : { args: ['--no-sandbox', 'native/main.cjs'], env });
+  } catch (error) {
+    guardDaemon.kill('SIGTERM');
+    server.close();
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   try {
     const page = await app.firstWindow();
     await page.locator('.dock-button[data-app="browser"]').click();
@@ -106,18 +156,38 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     await expect(page.getByRole('button', { name: 'İleri →' })).toBeEnabled();
     await page.getByRole('button', { name: 'İleri →' }).click();
     await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
+    const scansBeforeDownload = (await readFile(scanLog, 'utf8')).trim().split('\n').filter(Boolean).length;
     await app.evaluate(async ({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
       await guest.executeJavaScript('document.querySelector("#download").click()');
     }, `${url}second`);
     await expect.poll(async () => { try { return await readFile(dest, 'utf8'); } catch { return ''; } }).toBe('download test');
-    expect(scanned).toHaveLength(1);
-    expect(scanned[0].toString()).toBe('download test');
+    const scanTargets = (await readFile(scanLog, 'utf8')).trim().split('\n').filter(Boolean);
+    expect(scanTargets.length).toBeGreaterThan(scansBeforeDownload);
+    expect(scanTargets.slice(scansBeforeDownload).some(target => target.startsWith('/tmp/babel-guard-'))).toBe(true);
+    const contractProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('contract probe'),
+    });
+    expect(contractProbe.status).toBe(200);
+    expect(await contractProbe.json()).toMatchObject({ state: 'clean' });
+    const detectedProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('EICAR harmless test fixture'),
+    });
+    expect(detectedProbe.status).toBe(200);
+    expect(await detectedProbe.json()).toMatchObject({ state: 'detected' });
+    writeFileSync(join(dir, 'infected.txt'), 'EICAR harmless test fixture');
+    const quarantineProbe = await fetch(`${scanApi}/runtime/clamav/quarantine`, {
+      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: join(dir, 'infected.txt'), confirm: true }),
+    });
+    expect(quarantineProbe.status).toBe(200);
+    expect(await quarantineProbe.json()).toMatchObject({ state: 'quarantined' });
+    expect(existsSync(join(dir, 'infected.txt'))).toBe(false);
   } finally {
     await app.close();
     await rm(dir, { recursive: true, force: true });
     server.close();
-    scanner.close();
+    guardDaemon.kill('SIGTERM');
   }
 });
 
