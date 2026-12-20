@@ -8,6 +8,7 @@ import { withAppCSP } from "../os/sandbox";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn, Panel } from "../ui/kit";
+import { AppIcon } from "../ui/AppIcon";
 
 const IDEA_KEYS = ["forge.idea.1", "forge.idea.2", "forge.idea.3", "forge.idea.4", "forge.idea.5", "forge.idea.6", "forge.idea.7", "forge.idea.8"] as const;
 
@@ -55,7 +56,7 @@ export function Forge({ win }: { win: WindowState }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-white/[0.07] px-4 py-3">
-        <h2 className="text-[15px] font-semibold text-white/90">⚗ {t("app.forge")}</h2>
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-white/90"><AppIcon id="forge" className="size-6" />{t("app.forge")}</h2>
         <p className="mt-0.5 text-[12px] text-white/45">{t("forge.intro")}</p>
       </div>
 

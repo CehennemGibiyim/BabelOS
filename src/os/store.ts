@@ -140,6 +140,7 @@ function loadSettings(): Settings {
     showClock: true,
     quietNotifications: false,
     startMenuPosition: "left",
+    dockAlignment: "center",
     clock24: true,
     uiScale: 1,
     iconSize: "medium",

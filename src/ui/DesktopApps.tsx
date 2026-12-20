@@ -19,7 +19,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
   const installed = custom.filter(app => app.shortcut !== false);
-  const apps = shortcuts.map(id => ({ id, name: t(`app.${id}`) })).concat(
+  const apps = shortcuts.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })).concat(
     installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
   );
   const hidden = installed.length - Math.min(installed.length, 6);
@@ -51,6 +51,7 @@ export function Dock({ active }: { active?: string }) {
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
   const startMenu = useOS(s => s.startMenu);
+  const dockAlignment = useOS(s => s.settings.dockAlignment ?? "center");
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const running = [...new Set(windows.map(w => w.appId))];
@@ -97,7 +98,7 @@ export function Dock({ active }: { active?: string }) {
   }
 
   return (
-    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} aria-label="Dock">
+    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} aria-label={t("set.taskbar.title")}>
       <button className="dock-button start-button" data-start-button aria-label={t("start.title")}
         aria-expanded={startMenu}
         onClick={() => useOS.setState({ startMenu: !startMenu, launcher: false, spotlight: false })}>

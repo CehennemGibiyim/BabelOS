@@ -30,6 +30,15 @@ import {
 
 type Tab = "home" | "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "update" | "hakkinda";
 type SettingsCategory = { id: string; titleKey: string; descKey: string; Icon: LucideIcon; tab?: Tab; control?: string; app?: string };
+const ACCENT_COLORS = [
+  { value: "#0078d4", labelKey: "set.accent.blue" },
+  { value: "#7c5cff", labelKey: "set.accent.violet" },
+  { value: "#00a884", labelKey: "set.accent.green" },
+  { value: "#e7a500", labelKey: "set.accent.amber" },
+  { value: "#d83b75", labelKey: "set.accent.rose" },
+  { value: "#00a6c7", labelKey: "set.accent.cyan" },
+] as const;
+
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: "system", titleKey: "win.settings.system", descKey: "win.settings.system.d", Icon: Monitor, tab: "hakkinda" },
   { id: "devices", titleKey: "win.settings.devices", descKey: "win.settings.devices.d", Icon: Bluetooth, control: "bt" },
@@ -280,6 +289,28 @@ export function Settings({ win }: { win: WindowState }) {
                 ]}
               />
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.theme.note")}</p>
+            </Panel>
+            <Panel title={t("set.accent.title")}>
+              <div role="group" aria-label={t("set.accent.title")} className="flex flex-wrap gap-2">
+                {ACCENT_COLORS.map(({ value, labelKey }) => <button key={value} type="button" title={t(labelKey)} aria-label={t(labelKey)} aria-pressed={settings.accent === value}
+                  onClick={() => patchSettings({ accent: value })}
+                  className="grid size-9 place-items-center rounded-full border-2 border-white/25 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  style={{ backgroundColor: value, outline: settings.accent === value ? `2px solid ${value}` : undefined, outlineOffset: 3 }}>
+                  {settings.accent === value && <span aria-hidden="true" className="text-sm font-bold text-white">✓</span>}
+                </button>)}
+              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-white/55">{t("set.accent.hint")}</p>
+            </Panel>
+            <Panel title={t("set.taskbar.title")}>
+              <Segmented
+                value={settings.dockAlignment ?? "center"}
+                onChange={(v) => patchSettings({ dockAlignment: v as "left" | "center" })}
+                options={[
+                  { value: "left", label: t("set.taskbar.left") },
+                  { value: "center", label: t("set.taskbar.center") },
+                ]}
+              />
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.taskbar.hint")}</p>
             </Panel>
             <Panel title={t("set.ws.panel")}>
               <Segmented

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
+import { getDriveInventory, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -36,6 +38,14 @@ export function Files({ win }: { win: WindowState }) {
   };
   /** fs görünümü mü, çöp kutusu mu. */
   const [view, setView] = useState<"fs" | "trash">("fs");
+  const [driveInventory, setDriveInventory] = useState<DriveInventory | null>(null);
+  useEffect(() => {
+    if (cwd !== "/" || view !== "fs") return;
+    let cancelled = false;
+    setDriveInventory(null);
+    void getDriveInventory().then(result => { if (!cancelled) setDriveInventory(result); });
+    return () => { cancelled = true; };
+  }, [cwd, view]);
   const listHeading = useRef<HTMLDivElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
   const [addressEditing, setAddressEditing] = useState(false);
@@ -204,6 +214,7 @@ export function Files({ win }: { win: WindowState }) {
       <div className="hidden w-52 shrink-0 flex-col gap-1 border-r border-white/[0.07] bg-black/25 p-3 sm:flex">
         <div className="mb-2 text-[10px] uppercase tracking-widest text-white/30">babel-vfs</div>
         {[
+          { label: t("files.nav.computer"), path: "/" },
           { label: t("files.nav.home"), path: "/home/babel" },
           { label: t("files.nav.docs"), path: "/home/babel/Belgeler" },
           { label: t("files.nav.projects"), path: "/home/babel/Projeler" },
@@ -337,6 +348,34 @@ export function Files({ win }: { win: WindowState }) {
             if (srcPath && parentOf(srcPath) !== normalize(cwd)) movePath(srcPath, cwd);
           }}
         >
+          {cwd === "/" && view === "fs" && <section aria-label={t("files.nav.computer")} className="mx-2 mb-4 rounded-xl border border-white/10 bg-white/[0.035] p-4">
+            <div className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-white/90"><HardDrive size={18} />{t("files.nav.computer")}</div>
+            <div className="mb-3 text-[11px] text-white/45">{t("files.drives.hint")}</div>
+            {driveInventory === null ? <div className="flex items-center gap-2 py-3 text-[12px] text-white/50"><LoaderCircle size={15} className="animate-spin" />{t("files.drives.loading")}</div> : <>
+              {driveInventory.source === "demo" && <div role="status" className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-[11px] text-amber-100/80"><AlertTriangle size={14} />{t("files.drives.demo")}</div>}
+              {driveInventory.source === "unavailable" && <div role="status" className="mb-3 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-[11px] text-amber-100/80">{t("files.drives.unavailable", { error: driveInventory.error || "" })}</div>}
+              {driveInventory.source !== "unavailable" && !driveInventory.devices.length && <div className="py-3 text-[12px] text-white/50">{t("files.drives.empty")}</div>}
+              {driveInventory.devices.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{driveInventory.devices.map((drive, index) => {
+                const capacity = drive.size && drive.size > 0 ? drive.size : null;
+                const measured = drive.used !== null && drive.available !== null ? drive.used + drive.available : 0;
+                const percent = measured > 0 ? Math.min(100, Math.round(drive.used! / measured * 100)) : 0;
+                return <article key={`${drive.path}-${index}`} className="min-w-0 rounded-lg border border-white/10 bg-black/15 p-3" data-drive-type={drive.type}>
+                  <div className="flex items-start gap-2">
+                    {drive.removable ? <Usb size={20} className="mt-0.5 shrink-0 text-sky-300" /> : <HardDrive size={20} className="mt-0.5 shrink-0 text-sky-300" />}
+                    <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-semibold text-white/85">{drive.path} · {drive.label || drive.name}</div>
+                      <div className="mt-1 break-all text-[10.5px] text-white/45">{drive.model || drive.name} · {drive.filesystem || t("files.drives.unknownFs")}</div>
+                      <div className="mt-1 break-all text-[10px] text-white/35">{drive.mountpoints.length ? drive.mountpoints.join(", ") : t("files.drives.notMounted")}</div>
+                    </div>
+                  </div>
+                  {capacity !== null && <>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-sky-400" style={{ width: `${percent}%` }} /></div>
+                    <div className="mt-1 flex justify-between gap-2 text-[10px] text-white/45"><span>{measured > 0 ? `${formatBytes(drive.available!)} ${t("files.drives.free")}` : t("files.drives.capacity")}</span><span>{formatBytes(capacity)}</span></div>
+                  </>}
+                  <div className="mt-2 text-[10px] text-white/35">{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</div>
+                </article>;
+              })}</div>}
+            </>}
+          </section>}
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
             {view === "trash" ? t("files.trash.hint") : t("files.hint")}
           </div>

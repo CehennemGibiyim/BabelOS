@@ -29,6 +29,9 @@ writeFileSync(join(rootDir, "infected.txt"), "harmless test fixture");
 const fakeClam = join(fakeBin, "clamscan");
 writeFileSync(fakeClam, "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'ClamAV test stub'; exit 0; }\ncase \"$*\" in *infected.txt*) echo 'Eicar-Test-Signature FOUND'; exit 1;; esac\necho 'fake clean scan'\nexit 0\n");
 chmodSync(fakeClam, 0o755);
+const fakeLsblk = join(fakeBin, "lsblk");
+writeFileSync(fakeLsblk, "#!/bin/sh\nprintf '%s' '{\"blockdevices\":[{\"name\":\"sda\",\"path\":\"/dev/sda\",\"type\":\"disk\",\"size\":1000000,\"model\":\"Test disk\",\"rm\":false,\"ro\":false,\"children\":[{\"name\":\"sda1\",\"path\":\"/dev/sda1\",\"type\":\"part\",\"size\":900000,\"fstype\":\"ext4\",\"label\":\"Root\",\"mountpoints\":[\"/\"],\"rm\":false,\"ro\":false}]}]}';\n");
+chmodSync(fakeLsblk, 0o755);
 const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
 
@@ -296,6 +299,15 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(guardStatus.runtime, "clamav");
     assert.equal(guardStatus.installed, true);
     assert.equal(guardStatus.ready, false, "stub has no signature DB/system timer");
+    const storageUrl = `http://127.0.0.1:${port}/api/runtime/storage/devices`;
+    const storageNoOrigin = await fetch(storageUrl);
+    assert.equal(storageNoOrigin.status, 403, "host block-device inventory is only exposed to the local BabelOS session");
+    const storageRes = await fetch(storageUrl, { headers: { origin: "null" } });
+    const storage = await storageRes.json() as { source: string; devices: Array<{ name: string; type: string; mountpoints: string[] }> };
+    assert.equal(storageRes.status, 200);
+    assert.equal(storage.source, "host");
+    assert.deepEqual(storage.devices.map(device => [device.name, device.type]), [["sda", "disk"], ["sda1", "part"]]);
+    assert.deepEqual(storage.devices[1].mountpoints, ["/"]);
     const scanUrl = `http://127.0.0.1:${port}/api/runtime/clamav/scan`;
     const noOrigin = await fetch(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
     assert.equal(noOrigin.status, 403);

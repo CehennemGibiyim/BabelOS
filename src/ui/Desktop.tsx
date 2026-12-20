@@ -1,5 +1,5 @@
 import { LIVE_SCENES, appMeta } from "../os/appmeta";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronRight, Eye, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
@@ -339,6 +339,7 @@ export function Desktop() {
 
   return (
     <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
+      style={{ "--accent": settings.accent } as CSSProperties}
       onContextMenu={e => {
         if (immersive || launcher || spotlight || startMenu || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
         e.preventDefault();

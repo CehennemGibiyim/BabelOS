@@ -1936,6 +1936,63 @@ def restore_quarantined_file(qid):
         return None, str(exc)[:300]
 
 
+def list_block_devices():
+    """Read-only inventory of disks and partitions; never mounts or modifies them."""
+    executable = shutil.which("lsblk")
+    if not executable:
+        return None, "lsblk kullanılamıyor"
+    try:
+        proc = subprocess.run(
+            [executable, "--json", "--bytes", "--paths", "--output",
+             "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,RM,RO"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        if proc.returncode != 0:
+            return None, "blok aygıt envanteri alınamadı"
+        payload = json.loads(proc.stdout)
+        devices = []
+        def flatten(rows):
+            if not isinstance(rows, list):
+                return
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                kind = row.get("type")
+                if kind in ("disk", "part"):
+                    raw_mounts = row.get("mountpoints") or row.get("mountpoint") or []
+                    if isinstance(raw_mounts, str):
+                        raw_mounts = [raw_mounts]
+                    mounts = [m for m in raw_mounts if isinstance(m, str) and m][:8] if isinstance(raw_mounts, list) else []
+                    size = row.get("size") if isinstance(row.get("size"), int) and row.get("size") >= 0 else None
+                    used = available = None
+                    if mounts:
+                        try:
+                            stat = os.statvfs(mounts[0])
+                            available = stat.f_bavail * stat.f_frsize
+                            used = max(0, stat.f_blocks * stat.f_frsize - stat.f_bfree * stat.f_frsize)
+                        except OSError:
+                            pass
+                    devices.append({
+                        "name": str(row.get("name") or "")[:128],
+                        "path": str(row.get("path") or row.get("name") or "")[:256],
+                        "type": kind,
+                        "size": size,
+                        "filesystem": str(row.get("fstype") or "")[:64],
+                        "label": str(row.get("label") or "")[:128],
+                        "model": str(row.get("model") or "")[:160],
+                        "mountpoints": mounts,
+                        "removable": str(row.get("rm") or "0") == "1",
+                        "readOnly": str(row.get("ro") or "0") == "1",
+                        "used": used,
+                        "available": available,
+                    })
+                flatten(row.get("children"))
+        flatten(payload.get("blockdevices") if isinstance(payload, dict) else None)
+        return {"source": "host", "devices": devices}, None
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        return None, "blok aygıt envanteri okunamadı"
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -1967,7 +2024,16 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     log("ws hata: " + str(e))
             return
-        if path == "/health":
+        if path in ("/api/runtime/storage/devices", "/babelapi/runtime/storage/devices"):
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            result, error = list_block_devices()
+            if error:
+                self._send(503, {"error": error, "source": "unavailable", "devices": []})
+            else:
+                self._send(200, result)
+        elif path == "/health":
             ok = False
             try:
                 http_json(OLLAMA_HOST + "/api/tags", timeout=2)
