@@ -76,7 +76,8 @@ Her iş akışı CI/VM'de doğrulanmadan “tamamlandı” olarak işaretlenmez.
 - [x] Yerel Babel daemon üzerinden gerçek disk/bölüm envanteri (salt okunur); web demosunda örnek sürücüler açıkça etiketleniyor. Bu hâlâ bağlama/çıkarma veya host dosyalarında gezinme sağlamaz.
 - [x] Koyu/açık/sistem teması, duvar kâğıdı, animasyon denetimi, vurgu rengi, Başlat hizası, çalışma alanı ve Dock sol/orta hizası.
 - [x] Ayarlardan uygulama başına, yalnızca BabelOS ile paketlenmiş ikonlar arasından kalıcı görsel eşleme; Fabrika için ayrı ikon.
-- [ ] Windows kabuğunun tamamı (snap, pencere/desktop sağ tık özellikleri, tray/quick settings/donanım).
+- [~] Pencere snap: sürükleyip ekran kenarına yaslama ve Meta+ok kısayoluyla sol/sağ yarım veya yukarı büyütme; gelişmiş snap düzenleri, sağ tık özellikleri, tray/quick settings/donanım hâlâ eksik.
+- [ ] Windows kabuğunun tamamı (pencere/desktop sağ tık özellikleri, tray/quick settings/donanım ve gelişmiş snap düzenleri).
 - [ ] Host depolama gezinmesi, güvenli bağlama/çıkarma/çöp kutusu ve ayrıcalıklı disk iş akışları.
 - [ ] Gerçek cihaz yönetimi ve desteklenebilir yetenek bazlı sistem ayarları; Dynamic Lighting/RGB henüz yok.
 - [ ] Gerçek Linux PTY ve PowerShell 7 profilleri; mevcut Babel terminali bu çalışma zamanı değildir.

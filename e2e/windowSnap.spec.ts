@@ -23,3 +23,19 @@ test("dragging a window to the screen edge snaps it to half the desktop", async 
   expect(after.y).toBeLessThan(before.y);
   expect(after.y).toBeCloseTo(56, 0);
 });
+
+test("Meta+Arrow snaps the active window left and Meta+ArrowUp maximizes it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="files"]').click();
+  const win = page.locator(".os-window").last();
+  await expect(win).toBeVisible();
+  await page.keyboard.press("Meta+ArrowLeft");
+  await expect.poll(async () => (await win.boundingBox())?.width ?? 0).toBeGreaterThan(650);
+  const snapped = await win.boundingBox();
+  if (!snapped) throw new Error("Snapped window has no layout box");
+  expect(snapped.x).toBeLessThan(20);
+  expect(snapped.width).toBeLessThan(730);
+  await page.keyboard.press("Meta+ArrowUp");
+  await expect.poll(async () => (await win.boundingBox())?.width ?? 0).toBeGreaterThan(1300);
+});

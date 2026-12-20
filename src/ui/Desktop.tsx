@@ -235,6 +235,29 @@ export function Desktop() {
         return;
       }
       if (immersive) return;
+      const target = e.target as HTMLElement | null;
+      const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !typing && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        const win = os.windows.filter(w => (w.workspace ?? 1) === os.activeWorkspace && !w.minimized).sort((a, b) => b.z - a.z)[0];
+        if (win) {
+          e.preventDefault();
+          const desktop = document.querySelector<HTMLElement>(".desktop");
+          const dock = desktop?.querySelector<HTMLElement>(".dock");
+          const width = desktop?.clientWidth ?? window.innerWidth;
+          const top = Number.parseFloat(desktop ? getComputedStyle(desktop).getPropertyValue("--bar-h") : "48") || 48;
+          const dockTop = dock && desktop ? dock.getBoundingClientRect().top - desktop.getBoundingClientRect().top : window.innerHeight - 70;
+          const height = Math.max(260, Math.floor(dockTop - top - 18));
+          const half = Math.floor((width - 20) / 2);
+          if (e.key === "ArrowUp") {
+            if (!win.maximized) useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: true } : w) }));
+          } else if (e.key === "ArrowDown") {
+            if (win.maximized) useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: false } : w) }));
+          } else {
+            useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: false, x: e.key === "ArrowLeft" ? 6 : half + 14, y: top + 8, w: half, h: height } : w) }));
+          }
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setMenu(null);
