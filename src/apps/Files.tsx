@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, HardDrive, LoaderCircle, Usb } from "lucide-react";
+import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
 import { getDriveInventory, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
@@ -39,6 +39,18 @@ export function Files({ win }: { win: WindowState }) {
   /** fs görünümü mü, çöp kutusu mu. */
   const [view, setView] = useState<"fs" | "trash">("fs");
   const [driveInventory, setDriveInventory] = useState<DriveInventory | null>(null);
+  const [hostGrant, setHostGrant] = useState<{ token: string; name: string; relative: string } | null>(null);
+  const [hostEntries, setHostEntries] = useState<{ name: string; type: string }[] | null>(null);
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }> } } }).babelNative?.hostFiles;
+  const openHostFolder = async () => {
+    if (!hostBridge) return;
+    const picked = await hostBridge.choose();
+    if (!picked.ok || !picked.token) return;
+    const result = await hostBridge.list(picked.token, "");
+    if (result.ok) { setHostGrant({ token: picked.token, name: picked.name || "Selected folder", relative: "" }); setHostEntries(result.entries || []); }
+    else notify("Could not open folder", result.error || "Access failed", "⚠", "warn");
+  };
+
   useEffect(() => {
     if (cwd !== "/" || view !== "fs") return;
     let cancelled = false;
@@ -288,6 +300,7 @@ export function Files({ win }: { win: WindowState }) {
           <button type="button" aria-label={t(viewMode === "list" ? "files.view.grid" : "files.view.list")} title={t(viewMode === "list" ? "files.view.grid" : "files.view.list")}
             onClick={() => setViewMode(mode => mode === "list" ? "grid" : "list")}
             className="rounded-md bg-white/[0.07] px-2 py-1 text-[12px] text-white/65 hover:bg-white/15">{viewMode === "list" ? "▦" : "☷"}</button>
+          {hostBridge && <Btn size="sm" onClick={() => void openHostFolder()}><FolderOpen size={13} /> Open local folder</Btn>}
           <Btn size="sm" variant={view === "trash" ? "primary" : undefined} aria-pressed={view === "trash"}
             onClick={() => setView((v) => (v === "fs" ? "trash" : "fs"))}>
             {t("files.trash")}
@@ -299,6 +312,18 @@ export function Files({ win }: { win: WindowState }) {
             {t("files.newFile")}
           </Btn>
         </div>
+
+        {hostGrant && <section className="mx-3 mb-2 rounded-lg border border-sky-300/20 bg-sky-400/[0.04] p-2" aria-label="Local host folder" data-host-folder>
+          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><button onClick={() => { setHostGrant(null); setHostEntries(null); }} className="text-white/60">Close</button></div>
+          <p className="my-1 text-[10px] text-white/45">Read-only view of the folder you selected. Links are not followed.</p>
+          <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <button key={entry.name} className="block w-full truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {
+            if (entry.type !== "dir" || !hostBridge || !hostGrant) return;
+            const relative = [hostGrant.relative, entry.name].filter(Boolean).join("/");
+            const result = await hostBridge.list(hostGrant.token, relative);
+            if (result.ok) { setHostGrant({ ...hostGrant, relative }); setHostEntries(result.entries || []); }
+            else notify("Could not open folder", result.error || "Access failed", "⚠", "warn");
+          }}>{entry.type === "dir" ? "📁" : "📄"} {entry.name}</button>)}</div>
+        </section>}
 
         {creating && (
           <div className="flex gap-2 border-b border-white/[0.07] px-3 py-2">

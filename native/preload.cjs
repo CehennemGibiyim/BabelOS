@@ -14,6 +14,10 @@ function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld('babelNative', Object.freeze({
   webview: true,
+  hostFiles: Object.freeze({
+    choose: () => ipcRenderer.invoke('babelos-host-files:choose'),
+    list: (token, relative = '') => ipcRenderer.invoke('babelos-host-files:list', token, relative),
+  }),
   extensions: Object.freeze({
     load: (manifest) => call('load', manifest),
     remove: (id) => call('remove', id),
