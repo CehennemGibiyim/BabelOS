@@ -96,6 +96,8 @@ export interface Settings {
   dockAutoHide?: boolean;
   /** Per-app visual overrides, using only bundled BabelOS icon assets. */
   appIconOverrides?: Record<string, string>;
+  /** Per-desktop-shortcut display names; empty entries fall back to localized defaults. */
+  desktopShortcutNames?: Record<string, string>;
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

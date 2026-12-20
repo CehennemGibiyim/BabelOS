@@ -22,7 +22,8 @@ Bir menü veya düğme tek başına bir özelliğin tamamlandığı anlamına ge
 
 - Windows 11 benzeri görev çubuğu, Başlat, arama, hızlı ayarlar/eylem merkezi, bildirim alanı, pencere önizlemeleri ve çoklu masaüstü.
 - Pencere taşıma, boyutlandırma, küçültme, tam ekran, kenara yaslama/snap ve klavye kısayolları.
-- Masaüstü kısayollarında dosya/uygulama sağ tık menüsü, yeniden adlandırma, silme, özellikler ve ikon değiştirme.
+- [x] Masaüstü uygulama kısayollarında sağ tık → Özellikler; kısayol adını değiştirme ve paketlenmiş ikon seçimi.
+- [ ] Kısayol silme/yeniden oluşturma ve gerçek dosya hedefi için özellikler.
 - Tutarlı Fluent-esintili BabelOS tasarım sistemi; erişilebilir kontrast, klavye erişimi, RTL ve reduced-motion desteği.
 
 ### B. Dosya Gezgini ve depolama

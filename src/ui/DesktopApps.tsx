@@ -15,6 +15,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
+  const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? {});
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
@@ -26,13 +27,14 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const orderedApps = sortBy === "name" ? [...apps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : apps;
   return (
     <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
-      {orderedApps.map(app => (
-        <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
+      {orderedApps.map(app => {
+        const label = shortcutNames[app.id]?.trim() || app.name;
+        return <button key={app.id} className="desktop-shortcut" title={label} data-app={app.id}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
           <AppIcon id={app.id} />
-          <span className="shortcut-text">{app.name}</span>
-        </button>
-      ))}
+          <span className="shortcut-text">{label}</span>
+        </button>;
+      })}
       {hidden > 0 && (
         <button className="desktop-shortcut" title={t("desk.more", { count: hidden })}
           onClick={() => useOS.setState({ launcher: true })}>

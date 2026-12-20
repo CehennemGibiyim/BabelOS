@@ -116,6 +116,11 @@ test.describe("Eksik tamamlama", () => {
     await expect(props).toBeVisible();
     await expect(props).toContainText("terminal");
     await expect(props).toContainText("Terminal");
+    const shortcutName = props.getByRole("textbox", { name: "Kısayol adını değiştir" });
+    await shortcutName.fill("Terminal Testi");
+    await expect(shortcut).toHaveAttribute("title", "Terminal Testi");
+    await shortcutName.fill("");
+    await expect(shortcut).toHaveAttribute("title", "Terminal");
     const iconChoice = props.getByRole("combobox", { name: "Kısayol simgesi" });
     await iconChoice.selectOption("browser");
     await expect(shortcut.locator("img")).toHaveAttribute("src", /browser\.webp$/);

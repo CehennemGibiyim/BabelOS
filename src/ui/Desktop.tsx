@@ -405,6 +405,7 @@ export function Desktop() {
           refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);
+          const defaultShortcutName = appProps.id === "computer" ? t("files.nav.computer") : appProps.id.startsWith("custom:") ? appProps.name : t(`app.${appProps.id}`);
           return (
             <div className="menu-dismiss" onClick={() => setAppProps(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setAppProps(null); }}>
               <div className="tray-popup context-popup" style={{ left: "50%", top: "45%", transform: "translate(-50%, -50%)" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("m.props")} data-app-props>
@@ -415,6 +416,17 @@ export function Desktop() {
                     <div className="text-[11px] text-white/50">{meta.category}</div>
                   </div>
                 </div>
+                <label className="mx-3 mb-3 block text-[11px] text-white/55">
+                  <span className="mb-1 block">{t("m.renameShortcut")}</span>
+                  <input aria-label={t("m.renameShortcut")} value={settings.desktopShortcutNames?.[appProps.id] ?? ""} placeholder={defaultShortcutName}
+                    maxLength={40} onChange={e => {
+                      const value = e.target.value;
+                      const names = { ...(settings.desktopShortcutNames ?? {}) };
+                      if (!value.trim()) delete names[appProps.id]; else names[appProps.id] = value;
+                      useOS.getState().patchSettings({ desktopShortcutNames: names });
+                      setAppProps({ ...appProps, name: value.trim() || defaultShortcutName });
+                    }} className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs text-white" />
+                </label>
                 <dl className="space-y-1 px-3 pb-2 text-[11.5px]">
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsId")}</dt><dd className="font-mono text-white/85">{appProps.id}</dd></div>
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsDesc")}</dt><dd className="text-white/85">{meta.desc}</dd></div>
