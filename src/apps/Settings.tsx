@@ -13,6 +13,7 @@ import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
+import { APP_ICON_IDS } from "../ui/AppIcon";
 import { useCustom } from "../os/custom";
 import { hardware, memoryGB } from "./ControlPanel";
 import { installReadyApp, READY_APPS } from "../os/forge";
@@ -321,6 +322,26 @@ export function Settings({ win }: { win: WindowState }) {
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.ws.note")}</p>
             </Panel>
             <Appearance />
+            <Panel title={t("set.icons.title")}>
+              <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.icons.hint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {APPS.map(app => {
+                  const selected = settings.appIconOverrides?.[app.id] ?? app.id;
+                  return <label key={app.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-2">
+                    <span className="min-w-0 flex-1 truncate text-xs">{t(`app.${app.id}`)}</span>
+                    <select aria-label={t("set.icons.for", { name: t(`app.${app.id}`) })} value={selected}
+                      onChange={e => {
+                        const next = { ...(settings.appIconOverrides ?? {}) };
+                        if (e.target.value === app.id) delete next[app.id]; else next[app.id] = e.target.value;
+                        patchSettings({ appIconOverrides: next });
+                      }} className="max-w-[55%] rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white">
+                      <option value={app.id}>{t("set.icons.default")}</option>
+                      {APP_ICON_IDS.filter(iconId => iconId !== app.id).map(iconId => <option key={iconId} value={iconId}>{iconId}</option>)}
+                    </select>
+                  </label>;
+                })}
+              </div>
+            </Panel>
             <label className="block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>
               <select

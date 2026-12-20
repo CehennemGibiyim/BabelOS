@@ -71,6 +71,20 @@ Bir menü veya düğme tek başına bir özelliğin tamamlandığı anlamına ge
 
 Her iş akışı CI/VM'de doğrulanmadan “tamamlandı” olarak işaretlenmez. Bu plan, mevcut tüm parçaların zaten uygulandığını iddia etmez; yeni kapsamın tek ve kalıcı ürün tanımıdır.
 
+## İlerleme kaydı
+
+- [x] Yerel Babel daemon üzerinden gerçek disk/bölüm envanteri (salt okunur); web demosunda örnek sürücüler açıkça etiketleniyor. Bu hâlâ bağlama/çıkarma veya host dosyalarında gezinme sağlamaz.
+- [x] Koyu/açık/sistem teması, duvar kâğıdı, animasyon denetimi, vurgu rengi, Başlat hizası, çalışma alanı ve Dock sol/orta hizası.
+- [x] Ayarlardan uygulama başına, yalnızca BabelOS ile paketlenmiş ikonlar arasından kalıcı görsel eşleme; Fabrika için ayrı ikon.
+- [ ] Windows kabuğunun tamamı (snap, pencere/desktop sağ tık özellikleri, tray/quick settings/donanım).
+- [ ] Host depolama gezinmesi, güvenli bağlama/çıkarma/çöp kutusu ve ayrıcalıklı disk iş akışları.
+- [ ] Gerçek cihaz yönetimi ve desteklenebilir yetenek bazlı sistem ayarları; Dynamic Lighting/RGB henüz yok.
+- [ ] Gerçek Linux PTY ve PowerShell 7 profilleri; mevcut Babel terminali bu çalışma zamanı değildir.
+- [ ] Lisans ve güvenlik incelemeli dış tema/ikon paketleri ile kısayol özelliklerinden ikon yükleme.
+- [ ] Temiz VM'de bütün ürün akışlarının uçtan uca doğrulanması.
+
+Bir kutu yalnızca belirtilen dar kapsam ve doğrulama kanıtı için işaretlidir; tüm Windows benzeri ürün hedefinin tamamlandığı anlamına gelmez.
+
 ## Bu turda bilinen başlangıç durumu
 
 Repo'da pencere masaüstü, Başlat, sanal dosya alanı, temel Ayarlar/Denetim Masası, sanal terminal ve mağaza/uygulama/runtime bileşenleri var. Bunlar tek başlarına Windows 11 düzeyinde gerçek sistem entegrasyonu veya uygulama uyumluluğu kanıtı değildir. Özellikle dosya alanı mevcut haliyle Linux bölüm/aygıt yöneticisinin yerine geçmez; sanal terminal sistem Bash/PowerShell oturumu değildir; Android/Windows mağaza uygulamalarının tamamı için çalışma garantisi yoktur. İlk repo envanteri [burada](BABELOS-FEATURE-AUDIT.md) tutulur ve ilerleme geldikçe güncellenir.

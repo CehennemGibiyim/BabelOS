@@ -93,6 +93,8 @@ export interface Settings {
   startMenuPosition?: "left" | "center" | "right";
   /** Windows-style taskbar icon alignment. */
   dockAlignment?: "left" | "center";
+  /** Per-app visual overrides, using only bundled BabelOS icon assets. */
+  appIconOverrides?: Record<string, string>;
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */
