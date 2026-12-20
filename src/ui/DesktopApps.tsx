@@ -8,6 +8,8 @@ import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
+const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
+const NO_HIDDEN_SHORTCUTS: string[] = [];
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
@@ -15,8 +17,8 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
-  const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? {});
-  const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? []);
+  const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? EMPTY_SHORTCUT_NAMES);
+  const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? NO_HIDDEN_SHORTCUTS);
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
