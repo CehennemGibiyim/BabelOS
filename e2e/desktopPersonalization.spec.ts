@@ -9,6 +9,9 @@ test("desktop icon sort and auto-arrange preferences survive reload", async ({ p
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-auto-arrange", "off");
   await menu.getByRole("button", { name: "Ada göre" }).click();
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-sort", "name");
+  // The context-menu dismiss layer remains above the desktop until explicitly closed.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
   const computer = page.locator('.desktop-shortcut[data-app="computer"]');
   const files = page.locator('.desktop-shortcut[data-app="files"]');
   await computer.dragTo(files);
