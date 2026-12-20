@@ -9,8 +9,13 @@ test("desktop icon sort and auto-arrange preferences survive reload", async ({ p
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-auto-arrange", "off");
   await menu.getByRole("button", { name: "Ada göre" }).click();
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-sort", "name");
+  const computer = page.locator('.desktop-shortcut[data-app="computer"]');
+  const files = page.locator('.desktop-shortcut[data-app="files"]');
+  await computer.dragTo(files);
+  await expect.poll(() => page.locator(".desktop-shortcut").evaluateAll(nodes => nodes.slice(0, 2).map(node => node.getAttribute("data-app")))).toEqual(["files", "computer"]);
 
   await page.reload();
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-auto-arrange", "off");
   await expect(page.locator(".desktop-icons")).toHaveAttribute("data-sort", "name");
+  await expect.poll(() => page.locator(".desktop-shortcut").evaluateAll(nodes => nodes.slice(0, 2).map(node => node.getAttribute("data-app")))).toEqual(["files", "computer"]);
 });
