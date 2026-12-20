@@ -136,8 +136,7 @@ test("Babel Guard is included, updates official signatures on a timer and scans 
   assert.match(scanner, /--alert-exceeds-max/);
   assert.doesNotMatch(scanner, /--remove|--move/);
   // On-access/fanotify is intentionally not installed or enabled without a separate tested threat model.
-  assert.doesNotMatch(install, /clamonacc|fanotify/i);
-  assert.ok(!files.some(file => /clamonacc|fanotify/i.test(file.path) && file.path.includes("babel-guard")));
+  assert.equal(files.some(file => /clamonacc|fanotify/i.test(`${file.path}\n${file.content}`)), false, "on-access scanning must not be installed or enabled without a separate validated design");
   const extracted = buildKit().find(file => file.path.endsWith("/babel-guard"))?.content ?? "";
   assert.match(extracted, /X5O!P%@AP\[4\\PZX54/);
 });
