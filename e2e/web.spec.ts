@@ -1349,6 +1349,22 @@ test("universal .bapp upload blocks installation when the local scanner reports 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("guard-denied");
 });
 
+test("universal .bapp upload blocks installation when the local scanner errors", async ({ page }) => {
+  await page.route("**/babelapi/runtime/clamav/scan-upload", (route) => route.fulfill({
+    status: 503, contentType: "application/json", body: JSON.stringify({ state: "error", error: "signature database unavailable" }),
+  }));
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  const pkg = { format: "babelos.app", version: 1, id: "guard-scan-error", name: "Guard scan error", icon: "🧪", desc: "test", shortcut: false, provider: "test", html: "<h1>must not install</h1>" };
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({ name: "scan-error.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(page.getByText("ClamAV taraması nedeniyle kurulum engellendi")).toBeVisible();
+  await expect(page.getByText("Guard scan error kuruldu")).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("guard-scan-error");
+});
+
 test("ready-made apps and extensions install from the ready panels with one click", async ({ page }) => {
   await page.goto("./");
 
