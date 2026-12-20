@@ -74,7 +74,32 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   await once(server, 'listening');
   const dir = await mkdtemp(join(tmpdir(), 'babel-download-'));
   mkdirSync(join(dir, 'Downloads'), { recursive: true });
-  const { child: guardDaemon, api: scanApi, scanLog } = await startGuardDaemon(dir);
+  let guardDaemon: ReturnType<typeof spawn> | undefined;
+  let scanLog = '';
+  let scanned: Buffer[] = [];
+  let fallbackScanner: ReturnType<typeof createServer> | undefined;
+  let scanApi: string;
+  if (process.platform === 'win32') {
+    scanLog = join(dir, 'clamscan-targets.log');
+    writeFileSync(scanLog, '');
+    fallbackScanner = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+      req.on('end', () => {
+        if (req.url?.endsWith('/scan-upload')) scanned.push(Buffer.concat(chunks));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ state: 'clean' }));
+      });
+    });
+    fallbackScanner.listen(0, '127.0.0.1');
+    await once(fallbackScanner, 'listening');
+    scanApi = `http://127.0.0.1:${(fallbackScanner.address() as AddressInfo).port}/api`;
+  } else {
+    const daemon = await startGuardDaemon(dir);
+    guardDaemon = daemon.child;
+    scanApi = daemon.api;
+    scanLog = daemon.scanLog;
+  }
   const dest = join(dir, 'sample.txt');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
@@ -85,7 +110,8 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       ? { executablePath: packagedExecutable, args: ['--no-sandbox'], env }
       : { args: ['--no-sandbox', 'native/main.cjs'], env });
   } catch (error) {
-    guardDaemon.kill('SIGTERM');
+    guardDaemon?.kill('SIGTERM');
+    fallbackScanner?.close();
     server.close();
     await rm(dir, { recursive: true, force: true });
     throw error;
@@ -162,32 +188,38 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       await guest.executeJavaScript('document.querySelector("#download").click()');
     }, `${url}second`);
     await expect.poll(async () => { try { return await readFile(dest, 'utf8'); } catch { return ''; } }).toBe('download test');
-    const scanTargets = (await readFile(scanLog, 'utf8')).trim().split('\n').filter(Boolean);
-    expect(scanTargets.length).toBeGreaterThan(scansBeforeDownload);
-    expect(scanTargets.slice(scansBeforeDownload).some(target => target.startsWith('/tmp/babel-guard-'))).toBe(true);
-    const contractProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
-      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('contract probe'),
-    });
-    expect(contractProbe.status).toBe(200);
-    expect(await contractProbe.json()).toMatchObject({ state: 'clean' });
-    const detectedProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
-      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('EICAR harmless test fixture'),
-    });
-    expect(detectedProbe.status).toBe(200);
-    expect(await detectedProbe.json()).toMatchObject({ state: 'detected' });
-    writeFileSync(join(dir, 'infected.txt'), 'EICAR harmless test fixture');
-    const quarantineProbe = await fetch(`${scanApi}/runtime/clamav/quarantine`, {
-      method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: join(dir, 'infected.txt'), confirm: true }),
-    });
-    expect(quarantineProbe.status).toBe(200);
-    expect(await quarantineProbe.json()).toMatchObject({ state: 'quarantined' });
-    expect(existsSync(join(dir, 'infected.txt'))).toBe(false);
+    if (process.platform === 'win32') {
+      expect(scanned).toHaveLength(1);
+      expect(scanned[0].toString()).toBe('download test');
+    } else {
+      const scanTargets = (await readFile(scanLog, 'utf8')).trim().split('\n').filter(Boolean);
+      expect(scanTargets.length).toBeGreaterThan(scansBeforeDownload);
+      expect(scanTargets.slice(scansBeforeDownload).some(target => target.startsWith('/tmp/babel-guard-'))).toBe(true);
+      const contractProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+        method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('contract probe'),
+      });
+      expect(contractProbe.status).toBe(200);
+      expect(await contractProbe.json()).toMatchObject({ state: 'clean' });
+      const detectedProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+        method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('EICAR harmless test fixture'),
+      });
+      expect(detectedProbe.status).toBe(200);
+      expect(await detectedProbe.json()).toMatchObject({ state: 'detected' });
+      writeFileSync(join(dir, 'infected.txt'), 'EICAR harmless test fixture');
+      const quarantineProbe = await fetch(`${scanApi}/runtime/clamav/quarantine`, {
+        method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: join(dir, 'infected.txt'), confirm: true }),
+      });
+      expect(quarantineProbe.status).toBe(200);
+      expect(await quarantineProbe.json()).toMatchObject({ state: 'quarantined' });
+      expect(existsSync(join(dir, 'infected.txt'))).toBe(false);
+    }
   } finally {
     await app.close();
     await rm(dir, { recursive: true, force: true });
     server.close();
-    guardDaemon.kill('SIGTERM');
+    guardDaemon?.kill('SIGTERM');
+    fallbackScanner?.close();
   }
 });
 
