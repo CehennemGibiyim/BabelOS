@@ -1112,15 +1112,19 @@ mkdir -p /mnt/boot/efi && mount "\$ESP" /mnt/boot/efi
 echo "[3/8] temel sistem kuruluyor..."
 if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
-  pacstrap --noconfirm /mnt base linux
+  PKGS="base linux"
+  # Guard install smoke uses the production ClamAV/network packages and setup
+  # path while keeping unrelated desktop packages out of the disposable VM.
+  if [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then PKGS="\$PKGS clamav networkmanager"; fi
+  pacstrap --noconfirm /mnt \$PKGS
 else
   PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama clamav hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
   [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
   pacstrap --noconfirm /mnt \$PKGS
 fi
 
-# Babel Guard ships in the full profile; CI's minimal smoke image omits ClamAV.
-if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
+# Babel Guard ships in the full profile; the dedicated CI flag mirrors its setup path.
+if [ "\${BABELOS_MINIMAL:-}" != "1" ] || [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then
   install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard
   install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service
   install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer

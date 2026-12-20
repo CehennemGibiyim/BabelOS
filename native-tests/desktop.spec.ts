@@ -19,11 +19,27 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  const scanned: Buffer[] = [];
+  const scanner = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      if (req.url?.endsWith('/scan-upload')) scanned.push(Buffer.concat(chunks));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ state: 'clean' }));
+    });
+  });
+  scanner.listen(0, '127.0.0.1');
+  await once(scanner, 'listening');
+  const scanApi = `http://127.0.0.1:${(scanner.address() as AddressInfo).port}/api`;
+  const dir = await mkdtemp(join(tmpdir(), 'babel-download-'));
+  const dest = join(dir, 'sample.txt');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
+  const env = { ...process.env, NODE_ENV: 'test', BABELOS_CLAMAV_API: scanApi, BABELOS_TEST_DOWNLOAD_SAVE_PATH: dest };
   const app = await electron.launch(packagedExecutable
-    ? { executablePath: packagedExecutable, args: ['--no-sandbox'] }
-    : { args: ['--no-sandbox', 'native/main.cjs'] });
+    ? { executablePath: packagedExecutable, args: ['--no-sandbox'], env }
+    : { args: ['--no-sandbox', 'native/main.cjs'], env });
   try {
     const page = await app.firstWindow();
     await page.locator('.dock-button[data-app="browser"]').click();
@@ -90,20 +106,18 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     await expect(page.getByRole('button', { name: 'İleri →' })).toBeEnabled();
     await page.getByRole('button', { name: 'İleri →' }).click();
     await expect(page.getByRole('textbox', { name: 'Web adresi' })).toHaveValue(`${url}second`);
-    const dir = await mkdtemp(join(tmpdir(), 'babel-download-'));
-    const dest = join(dir, 'sample.txt');
-    try {
-      // Only in the test: bypass the OS save dialog so CI can inspect the download.
-      await app.evaluate(({ session }, filepath) => { session.defaultSession.once('will-download', (_event, item) => item.setSavePath(filepath)); }, dest);
-      await app.evaluate(async ({ webContents }, expected) => {
-        const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
-        await guest.executeJavaScript('document.querySelector("#download").click()');
-      }, `${url}second`);
-      await expect.poll(async () => { try { return await readFile(dest, 'utf8'); } catch { return ''; } }).toBe('download test');
-    } finally { await rm(dir, { recursive: true, force: true }); }
+    await app.evaluate(async ({ webContents }, expected) => {
+      const guest = webContents.getAllWebContents().find(w => w.getType() === 'webview' && w.getURL() === expected)!;
+      await guest.executeJavaScript('document.querySelector("#download").click()');
+    }, `${url}second`);
+    await expect.poll(async () => { try { return await readFile(dest, 'utf8'); } catch { return ''; } }).toBe('download test');
+    expect(scanned).toHaveLength(1);
+    expect(scanned[0].toString()).toBe('download test');
   } finally {
     await app.close();
+    await rm(dir, { recursive: true, force: true });
     server.close();
+    scanner.close();
   }
 });
 

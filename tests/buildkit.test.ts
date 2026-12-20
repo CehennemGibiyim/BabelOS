@@ -124,6 +124,7 @@ test("Babel Guard is included, updates official signatures on a timer and scans 
   const timer = files.find(file => file.path.endsWith("/babel-guard-update.timer"))?.content ?? "";
   assert.match(packages, /^clamav$/m);
   assert.match(install, /clamav/);
+  assert.match(install, /BABELOS_GUARD_SMOKE/);
   assert.match(install, /systemctl --root=\/mnt enable babel-guard-update.timer/);
   assert.match(service, /freshclam/);
   assert.match(timer, /OnUnitActiveSec=24h/);
@@ -134,6 +135,9 @@ test("Babel Guard is included, updates official signatures on a timer and scans 
   assert.match(scanner, /EICAR-STANDARD-ANTIVIRUS-TEST-FILE/);
   assert.match(scanner, /--alert-exceeds-max/);
   assert.doesNotMatch(scanner, /--remove|--move/);
+  // On-access/fanotify is intentionally not installed or enabled without a separate tested threat model.
+  assert.doesNotMatch(install, /clamonacc|fanotify/i);
+  assert.ok(!files.some(file => /clamonacc|fanotify/i.test(file.path) && file.path.includes("babel-guard")));
   const extracted = buildKit().find(file => file.path.endsWith("/babel-guard"))?.content ?? "";
   assert.match(extracted, /X5O!P%@AP\[4\\PZX54/);
 });

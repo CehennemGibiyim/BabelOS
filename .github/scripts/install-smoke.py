@@ -157,7 +157,7 @@ def main() -> None:
 
     vm.send(
         b"BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda "
-        b"BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 babel-install /dev/vda\n"
+        b"BABELOS_MINIMAL=1 BABELOS_GUARD_SMOKE=1 BABELOS_INSTALL_DELAY=0 babel-install /dev/vda\n"
     )
     vm.expect(rb"\[8/8\] tamam", INSTALL_TIMEOUT, "kurulum [8/8] tamam")
 
@@ -169,10 +169,9 @@ def main() -> None:
         b"systemctl start NetworkManager 2>/dev/null || true; "
         b"nmcli device connect enp0s3 >/dev/null 2>&1 || true; "
         b"mount /dev/vda2 /mnt && "
-        b"pacstrap --noconfirm /mnt clamav networkmanager && "
-        b"install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard && "
-        b"install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service && "
-        b"install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer && "
+        b"test -x /mnt/usr/local/bin/babel-guard && "
+        b"test -f /mnt/etc/systemd/system/babel-guard-update.service && "
+        b"test -f /mnt/etc/systemd/system/babel-guard-update.timer && "
         b"mkdir -p /mnt/etc/systemd/system/babel-guard-update.timer.d && "
         b"printf '[Timer]\\nOnBootSec=30s\\nRandomizedDelaySec=0\\n' > /mnt/etc/systemd/system/babel-guard-update.timer.d/install-smoke.conf && "
         b"cat > /mnt/etc/systemd/system/babel-guard-install-smoke.service <<'UNIT'\n"

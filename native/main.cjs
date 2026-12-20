@@ -1,8 +1,9 @@
-const { app, BrowserWindow, session, ipcMain } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const extensions = require('./extensions.cjs');
+const { createDownloadGuard } = require('./download-guard.cjs');
 
 const shellFile = path.join(__dirname, '..', 'dist', 'index.html');
 const shellURL = pathToFileURL(shellFile).href;
@@ -69,6 +70,7 @@ app.whenReady().then(() => {
   // downloaded files are never executed automatically.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  createDownloadGuard({ session, app, BrowserWindow, dialog, shell });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
