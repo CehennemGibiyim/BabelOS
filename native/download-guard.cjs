@@ -30,6 +30,7 @@ async function scanFile(file, fetchImpl, base) {
       method: 'POST',
       headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' },
       body: content,
+      signal: AbortSignal.timeout(30_000),
     });
     if (response.status === 404) return { state: 'unavailable', reason: 'Yerel ClamAV tarama servisi bulunamadı.' };
     const data = await response.json().catch(() => ({}));
@@ -103,6 +104,7 @@ function createDownloadGuard({ session, app, BrowserWindow, dialog, shell, fetch
                     method: 'POST',
                     headers: { Origin: 'null', 'Content-Type': 'application/json' },
                     body: JSON.stringify({ path: stage, confirm: true }),
+                    signal: AbortSignal.timeout(30_000),
                   });
                   const data = await response.json().catch(() => ({}));
                   if (!response.ok || data.state !== 'quarantined') throw new Error(data.error || `HTTP ${response.status}`);
