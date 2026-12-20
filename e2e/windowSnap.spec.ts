@@ -45,7 +45,7 @@ test("dragging to a corner snaps the window into a quadrant", async ({ page }) =
   expect(snapped.height).toBeLessThan(450);
 });
 
-test("Meta+Arrow snaps the active window left and Meta+ArrowUp maximizes it", async ({ page }) =>
+test("Meta+Arrow snaps the active window left and Meta+ArrowUp maximizes it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("./");
   await page.locator('.dock-button[data-app="files"]').click();
