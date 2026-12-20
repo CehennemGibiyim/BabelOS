@@ -179,6 +179,11 @@ def main() -> None:
         b"[Unit]\nDescription=CI check for first Babel Guard signature update\nAfter=network-online.target babel-guard-update.service\nWants=network-online.target\nRequires=babel-guard-update.service\n\n"
         b"[Service]\nType=oneshot\nExecStart=/usr/local/bin/babel-guard status\nExecStart=/usr/local/bin/babel-guard self-test\nExecStartPost=/usr/bin/bash -c 'echo BABEL-GUARD-INSTALL-SMOKE-OK > /dev/ttyS0'\n\n"
         b"[Install]\nWantedBy=multi-user.target\nUNIT\n"
+        b"mkdir -p /mnt/etc/NetworkManager/system-connections && "
+        b"cat > /mnt/etc/NetworkManager/system-connections/ci-wired.nmconnection <<'NET'\n"
+        b"[connection]\nid=ci-wired\ntype=ethernet\ninterface-name=enp0s3\nautoconnect=true\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\nNET\n"
+        b"chmod 600 /mnt/etc/NetworkManager/system-connections/ci-wired.nmconnection && "
+        b"sed -i '/^options / s/$/ console=tty0 console=ttyS0,115200/' /mnt/boot/efi/loader/entries/babel.conf && "
         b"systemctl --root=/mnt enable NetworkManager NetworkManager-wait-online babel-guard-update.timer babel-guard-install-smoke.service && "
         b"umount /mnt && echo GUARD-TARGET-READY || echo GUARD-TARGET-SETUP-FAILED\n"
     )
