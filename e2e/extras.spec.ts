@@ -116,6 +116,11 @@ test.describe("Eksik tamamlama", () => {
     await expect(props).toBeVisible();
     await expect(props).toContainText("terminal");
     await expect(props).toContainText("Terminal");
+    const iconChoice = props.getByRole("combobox", { name: "Kısayol simgesi" });
+    await iconChoice.selectOption("browser");
+    await expect(shortcut.locator("img")).toHaveAttribute("src", /browser\.webp$/);
+    await iconChoice.selectOption("terminal");
+    await expect(shortcut.locator("img")).toHaveAttribute("src", /terminal\.webp$/);
     await props.getByRole("button", { name: "Kapat" }).click();
     await expect(props).toHaveCount(0);
   });

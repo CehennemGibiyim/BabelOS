@@ -7,7 +7,7 @@ import { useOS } from "../os/store";
 import { checkUpdate } from "../os/update";
 import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
-import { AppIcon } from "./AppIcon";
+import { APP_ICON_IDS, AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
@@ -419,6 +419,18 @@ export function Desktop() {
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsId")}</dt><dd className="font-mono text-white/85">{appProps.id}</dd></div>
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsDesc")}</dt><dd className="text-white/85">{meta.desc}</dd></div>
                 </dl>
+                <label className="mx-3 mb-3 block text-[11px] text-white/55">
+                  <span className="mb-1 block">{t("m.icon")}</span>
+                  <select aria-label={t("m.icon")} value={settings.appIconOverrides?.[appProps.id] ?? appProps.id}
+                    onChange={e => {
+                      const overrides = { ...(settings.appIconOverrides ?? {}) };
+                      if (e.target.value === appProps.id) delete overrides[appProps.id]; else overrides[appProps.id] = e.target.value;
+                      useOS.getState().patchSettings({ appIconOverrides: overrides });
+                    }} className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs text-white">
+                    <option value={appProps.id}>{t("m.iconDefault")}</option>
+                    {APP_ICON_IDS.filter(iconId => iconId !== appProps.id).map(iconId => <option key={iconId} value={iconId}>{iconId}</option>)}
+                  </select>
+                </label>
                 <div className="flex justify-end px-3 pb-1">
                   <button className="menu-option" onClick={() => setAppProps(null)}>{t("m.propsClose")}</button>
                 </div>
