@@ -10,6 +10,7 @@ import { AppIcon } from "./AppIcon";
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
 const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
 const NO_HIDDEN_SHORTCUTS: string[] = [];
+const NO_ICON_ORDER: string[] = [];
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
@@ -19,6 +20,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
   const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? EMPTY_SHORTCUT_NAMES);
   const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? NO_HIDDEN_SHORTCUTS);
+  const iconOrder = useOS(s => s.settings.desktopIconOrder ?? NO_ICON_ORDER);
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
@@ -29,12 +31,29 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   ];
   const hidden = installed.length - Math.min(installed.length, 6);
   const visibleApps = apps.filter(app => !hiddenShortcuts.includes(app.id));
-  const orderedApps = sortBy === "name" ? [...visibleApps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : visibleApps;
+  const orderedApps = autoArrange
+    ? sortBy === "name" ? [...visibleApps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : visibleApps
+    : [...visibleApps].sort((a, b) => {
+      const ai = iconOrder.indexOf(a.id), bi = iconOrder.indexOf(b.id);
+      return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+    });
+  const reorderShortcut = (source: string, target: string) => {
+    if (!source || source === target || !visibleApps.some(app => app.id === source)) return;
+    const allIds = [...apps.map(app => app.id)];
+    const current = [...iconOrder.filter(id => allIds.includes(id)), ...allIds.filter(id => !iconOrder.includes(id))];
+    const from = current.indexOf(source), to = current.indexOf(target);
+    if (from < 0 || to < 0) return;
+    current.splice(to, 0, current.splice(from, 1)[0]);
+    useOS.getState().patchSettings({ desktopIconOrder: current });
+  };
   return (
     <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
       {orderedApps.map(app => {
         const label = shortcutNames[app.id]?.trim() || app.name;
-        return <button key={app.id} className="desktop-shortcut" title={label} data-app={app.id}
+        return <button key={app.id} className="desktop-shortcut" title={label} data-app={app.id} draggable={!autoArrange}
+          onDragStart={e => { if (!autoArrange) { e.dataTransfer.setData("application/x-babelos-shortcut", app.id); e.dataTransfer.effectAllowed = "move"; } }}
+          onDragOver={e => { if (e.dataTransfer.types.includes("application/x-babelos-shortcut")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
+          onDrop={e => { const source = e.dataTransfer.getData("application/x-babelos-shortcut"); if (source) { e.preventDefault(); e.stopPropagation(); reorderShortcut(source, app.id); } }}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
           <AppIcon id={app.id} />
           <span className="shortcut-text">{label}</span>

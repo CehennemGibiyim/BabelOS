@@ -188,8 +188,8 @@ export function Desktop() {
   const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [desktopSort, setDesktopSort] = useState<"default" | "name">("default");
-  const [autoArrange, setAutoArrange] = useState(true);
+  const [desktopSort, setDesktopSort] = useState<"default" | "name">(() => settings.desktopSort ?? "default");
+  const [autoArrange, setAutoArrange] = useState(() => settings.autoArrangeIcons ?? true);
   const [desktopRefresh, setDesktopRefresh] = useState(0);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
   const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
@@ -401,7 +401,9 @@ export function Desktop() {
           ))}
         </div>
         <Dock active={active?.id} />
-        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort} setSortBy={setDesktopSort} autoArrange={autoArrange} setAutoArrange={setAutoArrange}
+        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort}
+          setSortBy={value => { setDesktopSort(value); useOS.getState().patchSettings({ desktopSort: value }); }}
+          autoArrange={autoArrange} setAutoArrange={value => { setAutoArrange(value); useOS.getState().patchSettings({ autoArrangeIcons: value }); }}
           refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);

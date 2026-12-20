@@ -77,6 +77,7 @@ Her iş akışı CI/VM'de doğrulanmadan “tamamlandı” olarak işaretlenmez.
 
 - [x] Yerel Babel daemon üzerinden gerçek disk/bölüm envanteri (salt okunur); web demosunda örnek sürücüler açıkça etiketleniyor. Bu hâlâ bağlama/çıkarma veya host dosyalarında gezinme sağlamaz.
 - [x] Koyu/açık/sistem teması, duvar kâğıdı, animasyon denetimi, vurgu rengi, Başlat hizası, çalışma alanı ve Dock sol/orta hizası; görev çubuğu otomatik gizleme ve klavye/işaretçiyle erişim.
+- [x] Masaüstü simgesi otomatik düzenleme/a'dan z'ye sıralama tercihi kalıcı; otomatik düzenleme kapalıyken sürükle-bırak ile elle sıralama.
 - [x] Ayarlardan ve masaüstü kısayolu → Özellikler akışından uygulama başına, yalnızca BabelOS ile paketlenmiş ikonlar arasından kalıcı görsel eşleme; Fabrika için ayrı ikon.
 - [~] Pencere snap: sürükleyerek kenarlara yarım ekran/üst-alt köşelere çeyrek ekran, Meta+ok ile sol/sağ yarım ve yukarı büyütme; gelişmiş snap düzenleri, sağ tık özellikleri, tray/quick settings/donanım hâlâ eksik.
 - [ ] Windows kabuğunun tamamı (pencere/desktop sağ tık özellikleri, tray/quick settings/donanım ve gelişmiş snap düzenleri).

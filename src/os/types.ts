@@ -90,6 +90,7 @@ export interface Settings {
   /** Otomatik ikon yerleşimi kapalıysa elle sıralanan masaüstü kısayolları. */
   autoArrangeIcons?: boolean;
   desktopIconOrder?: string[];
+  desktopSort?: "default" | "name";
   startMenuPosition?: "left" | "center" | "right";
   /** Windows-style taskbar icon alignment. */
   dockAlignment?: "left" | "center";
