@@ -49,6 +49,7 @@ class Vm:
         cmd = [
             "qemu-system-x86_64", *kvc, "-m", "2048",
             "-display", "none", "-serial", "stdio", "-no-reboot",
+            "-nic", "user,model=e1000",
             *args,
         ]
         print("+", " ".join(cmd), flush=True)
@@ -159,6 +160,32 @@ def main() -> None:
         b"BABELOS_MINIMAL=1 BABELOS_INSTALL_DELAY=0 babel-install /dev/vda\n"
     )
     vm.expect(rb"\[8/8\] tamam", INSTALL_TIMEOUT, "kurulum [8/8] tamam")
+
+    # Turn the minimal installer result into a disposable ClamAV-enabled target.
+    # This exercises the installed OS's first-boot network + freshclam path,
+    # without adding ClamAV to the production ISO's default install smoke.
+    print("[2b/3] kurulu hedefe ClamAV ve ilk-açılış imza testi ekleniyor", flush=True)
+    vm.send(
+        b"systemctl start NetworkManager 2>/dev/null || true; "
+        b"nmcli device connect enp0s3 >/dev/null 2>&1 || true; "
+        b"mount /dev/vda2 /mnt && "
+        b"pacstrap --noconfirm /mnt clamav networkmanager && "
+        b"install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard && "
+        b"install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service && "
+        b"install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer && "
+        b"mkdir -p /mnt/etc/systemd/system/babel-guard-update.timer.d && "
+        b"printf '[Timer]\\nOnBootSec=30s\\nRandomizedDelaySec=0\\n' > /mnt/etc/systemd/system/babel-guard-update.timer.d/install-smoke.conf && "
+        b"cat > /mnt/etc/systemd/system/babel-guard-install-smoke.service <<'UNIT'\n"
+        b"[Unit]\nDescription=CI check for first Babel Guard signature update\nAfter=network-online.target babel-guard-update.service\nWants=network-online.target\nRequires=babel-guard-update.service\n\n"
+        b"[Service]\nType=oneshot\nExecStart=/usr/local/bin/babel-guard status\nExecStart=/usr/local/bin/babel-guard self-test\nExecStartPost=/usr/bin/bash -c 'echo BABEL-GUARD-INSTALL-SMOKE-OK > /dev/ttyS0'\n\n"
+        b"[Install]\nWantedBy=multi-user.target\nUNIT\n"
+        b"systemctl --root=/mnt enable NetworkManager NetworkManager-wait-online babel-guard-update.timer babel-guard-install-smoke.service && "
+        b"umount /mnt && echo GUARD-TARGET-READY || echo GUARD-TARGET-SETUP-FAILED\n"
+    )
+    vm.expect(rb"GUARD-TARGET-(?:READY|SETUP-FAILED)", INSTALL_TIMEOUT, "kurulu hedef ClamAV smoke hazırlığı")
+    if b"GUARD-TARGET-READY" not in vm.buf:
+        vm.dump("ClamAV hedef kurulumu başarısız")
+        raise SystemExit(1)
     vm.send(b"poweroff\n")
     vm.wait_exit(POWEROFF_TIMEOUT)
     vm.kill()
@@ -170,7 +197,8 @@ def main() -> None:
         "-drive", f"file={disk},format=qcow2,if=virtio",
     ])
     try:
-        vm2.expect(rb"login:", EFI_LOGIN_TIMEOUT, "kurulu sistem login prompt")
+        vm2.expect(rb"BABEL-GUARD-INSTALL-SMOKE-OK", EFI_LOGIN_TIMEOUT, "kurulu sistemde ilk imza güncellemesi + EICAR self-test")
+        vm2.expect(rb"login:", 60, "kurulu sistem login prompt")
     finally:
         vm2.kill()
     print("[OK] install smoke: UEFI canlı + kurulum + EFI disk boot", flush=True)
