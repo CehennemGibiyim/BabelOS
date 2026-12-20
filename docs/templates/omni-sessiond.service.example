@@ -1,0 +1,23 @@
+# TEMPLATE ONLY — omni-sessiond is not implemented or installed by BabelOS.
+# Do not enable until daemon protocol, policies and security review are complete.
+[Unit]
+Description=BabelOS user-session integration broker (template)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/omni-sessiond --socket=%t/babelos/session.sock --policy=/etc/babelos/session-policy.json
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/babelos %t/babelos
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

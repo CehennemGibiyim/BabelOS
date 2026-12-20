@@ -12,4 +12,9 @@ test("capture README desktop screenshot", async ({ page, browserName }) => {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(900);
   await page.screenshot({ path: "test-results/babelos-desktop.png", animations: "disabled" });
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" }).first();
+  await expect(settings.getByRole("heading", { name: "Windows Ayarları" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: /Sistem/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/babelos-settings.png", animations: "disabled" });
 });

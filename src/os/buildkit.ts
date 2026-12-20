@@ -39,7 +39,7 @@ sudo ./build.sh                   # out/babelos-0.11.0-x86_64.iso
 # 3) Sanal makinede dene
 make qemu
 
-# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda
+# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda
 # (CI install-smoke bu yolu OVMF/EFI ile doğrular; gerçek diskte çalıştırmayın.)
 \`\`\`
 
@@ -157,9 +157,11 @@ file_permissions=(
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
+  ["/usr/local/bin/babel-runtime-android"]="root:root:755"
   ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/bin/babel-flatpak"]="root:root:755"
+  ["/usr/local/bin/babel-guard"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
 `;
@@ -205,6 +207,82 @@ initrd   /babel/boot/x86_64/initramfs-linux.img
 options  archisobasedir=babel archisolabel=BABEL_OS console=tty0 console=ttyS0,115200
 `;
 
+const BABEL_GUARD_UPDATE_SERVICE = `[Unit]
+Description=BabelOS malware signature update (ClamAV official database)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/freshclam --verbose
+Nice=10
+IOSchedulingClass=idle
+`;
+
+const BABEL_GUARD_UPDATE_TIMER = `[Unit]
+Description=Daily BabelOS malware signature update
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=24h
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`;
+
+const BABEL_GUARD = `#!/usr/bin/env bash
+# ClamAV wrapper: transparent status, explicit scans, harmless EICAR self-test.
+# Never auto-delete, quarantine, fetch arbitrary feeds, or execute samples.
+set -euo pipefail
+usage() { echo "Usage: babel-guard status | scan <existing-file-or-directory> | self-test"; }
+action="\${1:-status}"
+case "$action" in
+  status)
+    /usr/bin/clamscan --version || exit 2
+    if compgen -G '/var/lib/clamav/*.cvd' >/dev/null || compgen -G '/var/lib/clamav/*.cld' >/dev/null; then
+      echo "Signature database files found."
+      find /var/lib/clamav -maxdepth 1 -type f \\( -name '*.cvd' -o -name '*.cld' \\) -printf '%TY-%Tm-%Td %TH:%TM %f\\n' | sort
+      newest="$(find /var/lib/clamav -maxdepth 1 -type f \\( -name '*.cvd' -o -name '*.cld' \\) -printf '%T@\\n' | sort -nr | head -n1)"
+      age=$(( $(date +%s) - \${newest%.*} ))
+      if (( age > 604800 )); then echo "Warning: signatures are older than 7 days." >&2; exit 1; fi
+    else
+      echo "Signatures not yet installed; connect to the internet and wait for the update timer." >&2
+      exit 1
+    fi
+    if systemctl is-enabled --quiet babel-guard-update.timer; then
+      echo "Daily signature update timer: enabled"
+    else
+      echo "Daily signature update timer: not enabled" >&2
+      exit 1
+    fi
+    ;;
+  scan)
+    [[ $# -eq 2 && -e "$2" ]] || { usage >&2; exit 2; }
+    target="$(realpath -- "$2")"
+    [[ "$target" != / ]] || { echo "Refusing a full-root scan; select a directory." >&2; exit 2; }
+    exec /usr/bin/clamscan --recursive --infected --no-summary -- "$target"
+    ;;
+  self-test)
+    tmp="$(mktemp -d)"
+    trap 'rm -rf -- "$tmp"' EXIT
+    chmod 700 "$tmp"
+    # EICAR is a harmless industry-standard antivirus test string, not malware.
+    printf '%s' 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > "$tmp/eicar.com"
+    set +e
+    /usr/bin/clamscan --infected --no-summary --max-filesize=20M --max-scansize=100M \
+      --max-files=5000 --max-recursion=10 --alert-exceeds-max -- "$tmp/eicar.com"
+    rc=$?
+    set -e
+    if [[ "$rc" -eq 1 ]]; then echo "Babel Guard self-test passed (test file detected)."; exit 0; fi
+    echo "Self-test failed: clamscan exit=$rc (database may be missing/outdated)." >&2
+    exit 2
+    ;;
+  *) usage >&2; exit 2 ;;
+esac
+`;
+
 const PACKAGES = `# BabelOS temel paket listesi (x86_64)
 base
 base-devel
@@ -218,6 +296,7 @@ nftables
 openssh
 samba
 smartmontools
+clamav
 sudo
 polkit
 polkit-gnome
@@ -256,6 +335,11 @@ libinput
 bluez
 bluez-utils
 sof-firmware
+pipewire
+pipewire-alsa
+pipewire-pulse
+wireplumber
+alsa-utils
 
 # Araçlar
 git
@@ -372,6 +456,8 @@ case "$1" in
     ;;
   update)
     [[ $EUID -eq 0 ]] || { echo "Run with sudo: babelos-update update" >&2; exit 1; }
+    exec 9>/run/lock/babelos-update.lock
+    flock -n 9 || { echo "Another BabelOS update is already running; refusing concurrent update." >&2; exit 1; }
     "$0" check
     id="$(date -u +%Y%m%dT%H%M%SZ)"
     dir="$STATE/$id"
@@ -387,7 +473,11 @@ case "$1" in
     if pacman -Syu; then
       pacman -Qqe > "$dir/packages.explicit.after"
       if [[ -s "$dir/snapshot.pre" ]]; then
-        snapper -c root create --type post --pre-number "$(cat "$dir/snapshot.pre")" --description "BabelOS update $id"
+        if ! snapper -c root create --type post --pre-number "$(cat "$dir/snapshot.pre")" --description "BabelOS update $id"; then
+          echo "Warning: packages updated, but post-update snapshot creation failed." >&2
+          echo "Pre-update snapshot $(cat "$dir/snapshot.pre") is retained; inspect the system before rebooting. Record: $dir" >&2
+          exit 1
+        fi
       fi
       echo "Update completed. Record: $dir"
     else
@@ -628,6 +718,131 @@ case "$command_name" in
 esac
 `;
 
+const ANDROID_RUNTIME_STATUS = `#!/usr/bin/env bash
+# Read-only Waydroid prerequisite report. No package/module changes are made.
+set -euo pipefail
+
+usage() {
+  echo "Usage: babel-runtime-android status | install"
+}
+action="\${1:-help}"
+[[ $# -eq 1 ]] || { usage >&2; exit 2; }
+case "$action" in status|install) ;; *) usage >&2; exit 2 ;; esac
+
+if [[ "$action" == "install" ]]; then
+  [[ "$EUID" -eq 0 ]] || { echo "Run with sudo: babel-runtime-android install" >&2; exit 2; }
+  [[ "$(uname -m)" == "x86_64" ]] || { echo "Waydroid runtime package flow currently targets x86_64 only." >&2; exit 2; }
+  command -v pacman >/dev/null 2>&1 || { echo "pacman not found; install is supported only on Arch-based BabelOS." >&2; exit 2; }
+  repos="$(pacman-conf --repo-list 2>/dev/null || true)"
+  if grep -Eiq 'kali' <<< "$repos" || grep -Eiq '^\\s*\\[[^]]*kali[^]]*\\]' /etc/pacman.conf; then
+    echo "Refusing install: Kali repositories are configured. BabelOS uses Arch repositories only." >&2; exit 1
+  fi
+  siglevel="$(pacman-conf SigLevel 2>/dev/null || true)"
+  grep -Eq '(^|[[:space:]])(Required|PackageRequired)([[:space:]]|$)' <<< "$siglevel" || {
+    echo "Refusing install: pacman package signature verification is not required." >&2; exit 1;
+  }
+  echo "This installs Waydroid and LXC from configured signed Arch repositories using a full system upgrade."
+  echo "It does not initialize/download Android images, start a container, or install Google Play."
+  read -r -p "Continue? [y/N] " answer
+  [[ "$answer" == "y" || "$answer" == "Y" ]] || { echo "Cancelled."; exit 0; }
+  state=/var/lib/babelos/android-runtime
+  install -d -m 700 "$state"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  pacman -Qqe > "$state/packages.$stamp.before"
+  snapshot_pre=""
+  if command -v snapper >/dev/null 2>&1 && snapper list-configs | grep -q '^root '; then
+    snapshot_pre="$(snapper -c root create --type pre --print-number --description "BabelOS Android runtime $stamp")"
+    echo "Pre-update Snapper snapshot: $snapshot_pre"
+  else
+    echo "Notice: no configured root Snapper snapshot; package inventory is not a rollback backup." >&2
+  fi
+  if pacman -Syu --needed waydroid lxc; then
+    pacman -Qqe > "$state/packages.$stamp.after"
+    if [[ -n "$snapshot_pre" ]]; then
+      if snapper -c root create --type post --pre-number "$snapshot_pre" --description "BabelOS Android runtime $stamp"; then
+        echo "Rollback snapshot: sudo babelos-update rollback $snapshot_pre"
+      else
+        echo "Warning: post snapshot creation failed; pre snapshot $snapshot_pre is retained." >&2
+      fi
+    fi
+    echo "Waydroid and LXC packages installed; Android images were not initialized or downloaded."
+  else
+    echo "Package operation failed/interrupted. Inspect pacman state before rebooting." >&2
+    if [[ -n "$snapshot_pre" ]]; then echo "Pre-update rollback snapshot: sudo babelos-update rollback $snapshot_pre" >&2; fi
+    exit 1
+  fi
+  exit 0
+fi
+
+failed=0
+report() {
+  local label="$1" ok="$2" detail="$3"
+  if [[ "$ok" == "yes" ]]; then
+    printf '[OK]   %s: %s\\n' "$label" "$detail"
+  else
+    printf '[MISS] %s: %s\\n' "$label" "$detail"
+    failed=1
+  fi
+}
+
+[[ "$(uname -m)" == "x86_64" ]] && report architecture yes "$(uname -m)" || report architecture no "Waydroid module target is x86_64 only"
+wayland_socket=""
+if [[ -n "\${WAYLAND_DISPLAY:-}" ]]; then
+  if [[ "$WAYLAND_DISPLAY" == /* ]]; then
+    wayland_socket="$WAYLAND_DISPLAY"
+  elif [[ -n "\${XDG_RUNTIME_DIR:-}" && "$WAYLAND_DISPLAY" != *".."* && "$WAYLAND_DISPLAY" != *"/"* ]]; then
+    wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+  fi
+fi
+[[ -n "$wayland_socket" && -S "$wayland_socket" ]] \\
+  && report wayland yes "session socket detected" || report wayland no "an active Wayland session and socket are required"
+
+kernel_config="/boot/config-$(uname -r)"
+if [[ -r /proc/config.gz ]] && command -v zgrep >/dev/null 2>&1; then
+  kernel_config="/proc/config.gz"
+  config_grep=(zgrep -E)
+elif [[ -r "$kernel_config" ]]; then
+  config_grep=(grep -E)
+else
+  kernel_config=""
+fi
+if [[ -n "$kernel_config" ]]; then
+  if "\${config_grep[@]}" '^(CONFIG_ANDROID_BINDER_IPC|CONFIG_ANDROID_BINDERFS)=y$' "$kernel_config" | grep -q '^CONFIG_ANDROID_BINDER_IPC=y$'; then
+    report binder-ipc yes "kernel config enables CONFIG_ANDROID_BINDER_IPC"
+  else
+    report binder-ipc no "kernel config does not confirm CONFIG_ANDROID_BINDER_IPC=y"
+  fi
+  if "\${config_grep[@]}" '^(CONFIG_ANDROID_BINDER_IPC|CONFIG_ANDROID_BINDERFS)=y$' "$kernel_config" | grep -q '^CONFIG_ANDROID_BINDERFS=y$'; then
+    report binderfs yes "kernel config enables CONFIG_ANDROID_BINDERFS"
+  else
+    report binderfs no "kernel config does not confirm CONFIG_ANDROID_BINDERFS=y"
+  fi
+else
+  report kernel-config no "kernel configuration is not readable"
+fi
+if [[ -e /dev/binder || -e /dev/binderfs/binder || -e /dev/binderfs ]]; then
+  report binder-device yes "binder device or binderfs detected"
+else
+  report binder-device no "no /dev/binder or /dev/binderfs; kernel binder support is not confirmed"
+fi
+if [[ -d /sys/module/binder_linux || -d /sys/module/binder ]]; then
+  report binder-module yes "binder kernel module is loaded"
+else
+  report binder-module no "binder kernel module is not loaded"
+fi
+if command -v waydroid >/dev/null 2>&1; then
+  report waydroid yes "$(command -v waydroid)"
+else
+  report waydroid no "Waydroid runtime is not installed"
+fi
+if [[ "$failed" -eq 0 ]]; then
+  echo "Prerequisite probe passed; this does not certify container security or provide an APK install/launch bridge."
+else
+  echo "Not ready: this command is read-only and does not install packages, load modules, or initialize Android images."
+fi
+exit "$failed"
+`;
+
 const BABEL_FLATPAK = `#!/usr/bin/env bash
 # Curated Flathub app manager. User-scoped installs only; no arbitrary IDs/URLs.
 set -euo pipefail
@@ -749,10 +964,20 @@ const HWREPORT = `#!/usr/bin/env bash
 # babel-hwreport — BabelOS canlı ortam donanım/sürücü raporu
 # Kullanım: babel-hwreport [çıktı-dosyası]   (varsayılan: ~/donanim-raporu.txt)
 set -uo pipefail
+umask 077
 OUT="\${1:-/home/babel/donanim-raporu.txt}"
 {
   echo "=== BabelOS Donanım Raporu ==="
-  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)"
+  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)  mimari: \$(uname -m)"
+  echo "komut satırı: \$(cat /proc/cmdline 2>/dev/null || echo unavailable)"
+  echo
+  echo "--- Firmware ve güvenli önyükleme ---"
+  if [[ -d /sys/firmware/efi ]]; then
+    echo "firmware: UEFI"
+    if command -v bootctl >/dev/null 2>&1; then bootctl status 2>&1 | grep -Ei 'secure boot|firmware|boot loader' || true; fi
+  else
+    echo "firmware: BIOS/Legacy veya EFI değişkenleri görünmüyor"
+  fi
   echo
   echo "--- CPU ---"
   grep -m1 "model name" /proc/cpuinfo || grep -m1 "Model" /proc/cpuinfo || true
@@ -768,7 +993,7 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   if command -v smartctl >/dev/null 2>&1; then
     smartctl --scan 2>/dev/null | awk '{print $1}' | while read -r d; do
       echo "[$d]"
-      smartctl -H -A "$d" 2>/dev/null | grep -E "Model Family|Device Model|Serial Number|SMART overall|Power_On_Hours|Reallocated_Sector|Pending" || true
+      smartctl -H -A "$d" 2>/dev/null | grep -E "Model Family|Device Model|SMART overall|Power_On_Hours|Reallocated_Sector|Pending" || true
     done
   else
     echo "smartmontools yok"
@@ -783,18 +1008,50 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   echo "--- Giriş aygıtları (dokunmatik dahil) ---"
   libinput list-devices 2>/dev/null | grep -E "^(Device|Capabilities|Kernel)" || echo "libinput yok"
   echo
-  echo "--- Ağ ---"
-  ip -br link 2>/dev/null || true
+  echo "--- Ağ ve Wi-Fi ---"
+  ip -br link 2>/dev/null || echo "ip aracı yok"
   ip -br addr 2>/dev/null || true
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>&1 || true
+    nmcli radio wifi 2>&1 || true
+  else
+    echo "NetworkManager CLI yok; bağlantı durumu doğrulanamadı"
+  fi
+  echo
+  echo "--- Bluetooth ---"
+  if command -v bluetoothctl >/dev/null 2>&1; then
+    bluetoothctl show 2>&1 || echo "Bluetooth denetleyicisi yok veya servis çalışmıyor"
+  else
+    echo "bluetoothctl yok"
+  fi
+  echo
+  echo "--- Ses aygıtları ---"
+  if command -v wpctl >/dev/null 2>&1; then
+    wpctl status 2>&1 || echo "PipeWire durumu alınamadı"
+  elif command -v pactl >/dev/null 2>&1; then
+    pactl info 2>&1 || echo "PulseAudio uyumluluk durumu alınamadı"
+  else
+    echo "Ses denetim aracı yok; donanım/ses yolu doğrulanamadı"
+  fi
+  echo
+  echo "--- Güç ve pil ---"
+  if compgen -G "/sys/class/power_supply/*" >/dev/null; then
+    for f in /sys/class/power_supply/*/type /sys/class/power_supply/*/status /sys/class/power_supply/*/capacity; do
+      [[ -r "$f" ]] && printf '%s: %s\\n' "$f" "$(cat "$f")"
+    done
+  else
+    echo "Pil/ACPI güç aygıtı raporlanmadı"
+  fi
+  if [[ -r /sys/power/mem_sleep ]]; then echo "uyku modları: $(cat /sys/power/mem_sleep)"; fi
   echo
   echo "--- Ekranlar ---"
   (hyprctl monitors 2>/dev/null || wlr-randr 2>/dev/null || echo "ekran bilgisi yok")
   echo
   echo "--- Sürücü özeti ---"
   hwinfo --short 2>/dev/null || echo "hwinfo yok"
-} | tee "\$OUT"
+} | tee "\$OUT" || { echo "HATA: Donanım raporu dosyaya yazılamadı: \$OUT" >&2; exit 1; }
 echo
-echo "Rapor kaydedildi: \$OUT"
+echo "Rapor kaydedildi (yalnız kullanıcı okuyabilir): \$OUT"
 `;
 
 const INSTALL_SH = `#!/usr/bin/env bash
@@ -803,7 +1060,7 @@ const INSTALL_SH = `#!/usr/bin/env bash
 set -euo pipefail
 if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
   echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
-  echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 babel-install /dev/vda" >&2
+  echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda" >&2
   exit 1
 fi
 
@@ -820,6 +1077,20 @@ for arg in "\$@"; do
 done
 DISK="\${1:-}"
 [ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX [--nvidia]"; exit 1; }
+[[ "\$EUID" -eq 0 ]] || { echo "HATA: Kurulum root olarak çalıştırılmalı." >&2; exit 1; }
+[[ "\$DISK" == /dev/* && -b "\$DISK" ]] || { echo "HATA: Hedef, /dev altında mevcut bir blok aygıtı olmalı: \$DISK" >&2; exit 1; }
+command -v lsblk >/dev/null || { echo "HATA: lsblk bulunamadı; hedef güvenle doğrulanamıyor." >&2; exit 1; }
+DEVICE_TYPE="\$(lsblk --noheadings --nodeps --output TYPE -- "\$DISK" | tr -d '[:space:]')"
+[[ "\$DEVICE_TYPE" == "disk" ]] || { echo "HATA: Bölüm değil, tam disk aygıtı belirtin: \$DISK" >&2; exit 1; }
+MOUNTPOINTS="\$(lsblk --noheadings --raw --output MOUNTPOINT -- "\$DISK")"
+if grep -q '[^[:space:]]' <<< "\$MOUNTPOINTS"; then
+  echo "HATA: Hedef diskin bağlı (mount edilmiş) bölümü var; önce ayırın: \$DISK" >&2
+  exit 1
+fi
+[[ "\${BABELOS_CONFIRM_DISK:-}" == "\$DISK" ]] || {
+  echo "HATA: Silme işlemini onaylamak için hedefi aynen yazın: BABELOS_CONFIRM_DISK=\$DISK" >&2
+  exit 1
+}
 
 echo "⚠  \$DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
 sleep "\${BABELOS_INSTALL_DELAY:-10}"
@@ -843,9 +1114,17 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   # CI smoke: boot + login için gereken asgari küme (~200 MB; TCG'de hızlı).
   pacstrap --noconfirm /mnt base linux
 else
-  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware openssh samba nftables"
+  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama clamav hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
   [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
   pacstrap --noconfirm /mnt \$PKGS
+fi
+
+# Babel Guard ships in the full profile; CI's minimal smoke image omits ClamAV.
+if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
+  install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard
+  install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service
+  install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer
+  systemctl --root=/mnt enable babel-guard-update.timer
 fi
 
 genfstab -U /mnt >> /mnt/etc/fstab
@@ -938,7 +1217,7 @@ v1 özellikleri:
 
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re
+import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -950,6 +1229,7 @@ ROOT = os.path.realpath(os.path.expanduser(os.environ.get("HOME", "/")))
 LOG = []
 WINE_TASKS = {}
 WINE_TASK_LOCK = threading.Lock()
+CLAM_SCAN_LOCK = threading.Lock()
 WINE_LAST_START = 0.0
 VERSION = "1.0.0"
 MAX_FILE_BYTES = 32000
@@ -1475,6 +1755,39 @@ def start_wine_install():
     return task_id, None
 
 
+def scan_with_clamav(target):
+    """Run only the fixed scanner command; fail closed for absent/stale signatures."""
+    executable = shutil.which("clamscan")
+    if not executable:
+        return None, "ClamAV kurulu değil"
+    try:
+        dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
+                   if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+        newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
+    except OSError:
+        newest = 0
+    if not newest or time.time() - newest > 7 * 86400:
+        return None, "İmza veritabanı yok veya 7 günden eski; önce güncelleyin"
+    if not CLAM_SCAN_LOCK.acquire(blocking=False):
+        return {"state": "error", "error": "başka bir tarama sürüyor"}, None
+    try:
+        try:
+            result = subprocess.run([executable, "--recursive", "--infected", "--no-summary",
+                                     "--max-filesize=20M", "--max-scansize=100M", "--max-files=5000",
+                                     "--max-recursion=10", "--alert-exceeds-max", "--", target],
+                                    capture_output=True, text=True, timeout=180, check=False)
+        except subprocess.TimeoutExpired:
+            return {"state": "error", "error": "tarama 180 saniye sınırını aştı"}, None
+        except OSError:
+            return {"state": "error", "error": "ClamAV başlatılamadı"}, None
+        output = (result.stdout + result.stderr)[-8000:]
+        incomplete = "WARNING:" in output or "ERROR:" in output
+        state = "error" if incomplete or result.returncode not in (0, 1) else "clean" if result.returncode == 0 else "detected"
+        return {"state": state, "exitCode": result.returncode, "output": output}, None
+    finally:
+        CLAM_SCAN_LOCK.release()
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -1526,6 +1839,33 @@ class Handler(BaseHTTPRequestHandler):
                 if result:
                     result["log"] = list(result["log"])
             self._send(200 if result else 404, result or {"error": "görev bulunamadı"})
+        elif path in ("/api/runtime/clamav", "/babelapi/runtime/clamav"):
+            # Read-only ClamAV health: fixed executable names, bounded subprocesses.
+            engine = shutil.which("clamscan")
+            version = ""
+            if engine:
+                try:
+                    probe = subprocess.run([engine, "--version"], capture_output=True, text=True, timeout=3, check=False)
+                    version = probe.stdout.strip()[:160] if probe.returncode == 0 else ""
+                except (subprocess.TimeoutExpired, OSError):
+                    pass
+            dbfiles = []
+            try:
+                dbfiles = [os.path.join("/var/lib/clamav", n) for n in os.listdir("/var/lib/clamav")
+                           if n.endswith((".cvd", ".cld")) and os.path.isfile(os.path.join("/var/lib/clamav", n))]
+            except OSError:
+                pass
+            newest = max((os.path.getmtime(p) for p in dbfiles), default=0)
+            age = max(0, int(time.time() - newest)) if newest else None
+            try:
+                timer = subprocess.run(["systemctl", "is-enabled", "--quiet", "babel-guard-update.timer"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, check=False).returncode == 0
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                timer = False
+            fresh = age is not None and age <= 7 * 86400
+            self._send(200, {"runtime": "clamav", "installed": bool(engine), "version": version,
+                             "database": bool(dbfiles), "databaseAgeSeconds": age, "fresh": fresh,
+                             "timerEnabled": timer, "ready": bool(engine and fresh and timer)})
         elif path in ("/api/runtime/wine", "/babelapi/runtime/wine"):
             # Salt-okunur yerel yetenek kontrolü. İstek hiçbir komut çalıştırmaz;
             # subprocess argüman listesi kullanılır, shell yok.
@@ -1613,6 +1953,105 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path in ("/api/runtime/clamav/scan", "/babelapi/runtime/clamav/scan"):
+            # Explicit, non-destructive scans only; no caller command, no root path,
+            # jail to babeld's configured user root, bounded argv and runtime.
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 4096:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik istek gövdesi"})
+                    return
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz istek boyutu"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or set(payload) != {"path"} or not isinstance(payload["path"], str):
+                self._send(400, {"error": "yalnız path parametresi kabul edilir"})
+                return
+            supplied = payload["path"].strip()
+            if not supplied or len(supplied) > 2048:
+                self._send(400, {"error": "geçersiz tarama yolu"})
+                return
+            candidate = supplied if os.path.isabs(supplied) else os.path.join(ROOT, supplied)
+            target = os.path.realpath(candidate)
+            try:
+                if os.path.commonpath([ROOT, target]) != ROOT:
+                    self._send(403, {"error": "tarama yolu kullanıcı kökünün dışında"})
+                    return
+            except ValueError:
+                self._send(403, {"error": "geçersiz tarama yolu"})
+                return
+            if target == ROOT or not os.path.exists(target) or not (os.path.isfile(target) or os.path.isdir(target)):
+                self._send(400, {"error": "kök dizin taranamaz; var olan dosya veya alt dizin seçin"})
+                return
+            result, error = scan_with_clamav(target)
+            if error:
+                self._send(503, {"error": error})
+                return
+            self._send(200, result)
+            return
+
+        if path in ("/api/runtime/clamav/scan-upload", "/babelapi/runtime/clamav/scan-upload"):
+            # Browser-selected file bytes: bounded, local-only, temporary non-executable file.
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > 20 * 1024 * 1024:
+                    self.close_connection = True
+                    self._send(413, {"error": "dosya 20 MiB sınırını aşıyor veya boş"})
+                    return
+                raw = self.rfile.read(n)
+                if len(raw) != n:
+                    self.close_connection = True
+                    self._send(400, {"error": "eksik dosya verisi"})
+                    return
+            except Exception:
+                self.close_connection = True
+                self._send(400, {"error": "geçersiz dosya boyutu"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/octet-stream":
+                self._send(415, {"error": "application/octet-stream gerekli"})
+                return
+            temp_path = None
+            try:
+                fd, temp_path = tempfile.mkstemp(prefix="babel-guard-", suffix=".upload", dir="/tmp")
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as temp_file:
+                    temp_file.write(raw)
+                result, error = scan_with_clamav(temp_path)
+                if error:
+                    self._send(503, {"error": error})
+                    return
+                self._send(200, result)
+            except OSError:
+                self._send(500, {"state": "error", "error": "geçici tarama dosyası oluşturulamadı"})
+            finally:
+                if temp_path:
+                    try:
+                        os.unlink(temp_path)
+                    except OSError:
+                        pass
+            return
+
         if path in ("/api/runtime/wine/install", "/babelapi/runtime/wine/install"):
             # Installation is a fixed pkexec helper, never a caller-supplied command.
             # Require the local file-origin app; pkexec provides native admin auth.
@@ -1712,7 +2151,8 @@ input:touchdevice {
 exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 exec-once = ollama serve
 exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
-exec-once = sudo systemctl start nftables smbd sshd
+exec-once = sudo systemctl start NetworkManager nftables smbd sshd bluetooth
+exec-once = systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
 exec-once = waybar
 # Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
 exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
@@ -1924,12 +2364,16 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
     { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.service", content: BABEL_GUARD_UPDATE_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.timer", content: BABEL_GUARD_UPDATE_TIMER },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-guard", content: BABEL_GUARD },
     { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
     { path: "babelos-profile/airootfs/etc/nftables.conf", content: NFT_CONF },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-android", content: ANDROID_RUNTIME_STATUS },
     { path: "babelos-profile/airootfs/usr/local/bin/babelos-update", content: BABELOS_UPDATE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-flatpak", content: BABEL_FLATPAK },

@@ -34,6 +34,36 @@ test("Başlat menüsü: arama → uygulama açılır, güç menüsü görünür"
   await expect(page.locator("[data-start-menu]")).toHaveCount(0);
 });
 
+test("Başlat menüsü sabitlenenler ile alfabetik tüm uygulamalar arasında geçiş yapar", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  const grid = menu.locator(".start-grid");
+  await expect(grid).toHaveAttribute("data-view", "pinned");
+  await menu.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  await expect(grid).toHaveAttribute("data-view", "all");
+  await expect(grid.getByRole("button", { name: "Ayarlar" })).toBeVisible();
+  await menu.getByRole("button", { name: "Sabitlenenlere dön" }).click();
+  await expect(grid).toHaveAttribute("data-view", "pinned");
+  await expect(grid.getByRole("button", { name: "Dosyalar" })).toBeVisible();
+});
+
+test("Başlat menüsü konumu sol, orta ve sağ arasında değişir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await expect(menu).toHaveAttribute("data-position", "left");
+  for (const position of ["center", "right", "left"] as const) {
+    const label = position === "center" ? "Orta" : position === "right" ? "Sağ" : "Sol";
+    await menu.getByRole("button", { name: label }).click();
+    await expect(menu).toHaveAttribute("data-position", position);
+    const layout = await menu.evaluate(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width }));
+    if (position === "center") expect(Math.abs((layout.left + layout.right) / 2 - 640)).toBeLessThan(3);
+    if (position === "left") expect(layout.left).toBeLessThan(30);
+    if (position === "right") expect(layout.right).toBeGreaterThan(1250);
+  }
+});
+
 test("Başlat menüsü: dışarı tıklama kapatır, tüm uygulamalar Launcher'ı açar", async ({ page }) => {
   await page.goto("./");
   await page.locator("[data-start-button]").click();

@@ -1,4 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+async function openSettingsSection(page: Page, section: "AI" | "Depolama") {
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+  const labels = { AI: /yapay zeka/i, Depolama: /depolama/i };
+  await settings.getByRole("button", { name: labels[section] }).click();
+}
+
+async function openSettingsApps(page: Page) {
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await settings.getByRole("button", { name: /^Uygulamalar / }).click();
+}
 
 test("desktop, scene controls and persistence work in the repository subpath", async ({ page }) => {
   const errors: string[] = [];
@@ -23,6 +35,7 @@ test("local inference is routed to Ollama and streamed response is shown", async
   });
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
+  await openSettingsSection(page, "AI");
   await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.getByText("Yerel model test yanıtı")).toBeVisible();
@@ -33,6 +46,7 @@ test("local AI failure is visible instead of a false success", async ({ page }) 
   await page.route("http://localhost:11434/api/chat", route => route.fulfill({ status: 404, body: "model not found", headers: { "access-control-allow-origin": "*" } }));
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
+  await openSettingsSection(page, "AI");
   await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await page.getByRole("button", { name: /Bağlantıyı test et/ }).click();
   await expect(page.locator("pre").filter({ hasText: "Ollama HTTP 404" })).toBeVisible();
@@ -41,7 +55,7 @@ test("local AI failure is visible instead of a false success", async ({ page }) 
 test("disk backup can be restored and invalid backups do not replace it", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(page, "Depolama");
   const input = page.getByLabel("Yedeği geri yükle");
   const backup = { name: "/", type: "dir", modified: 1, children: { note: { name: "note", type: "file", content: "yedek içeriği", modified: 1 } } };
   page.once("dialog", dialog => dialog.accept());
@@ -56,7 +70,7 @@ test("disk backup can be restored and invalid backups do not replace it", async 
 test("quota failure on restore leaves the old disk intact", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(page, "Depolama");
   const before = await page.evaluate(() => localStorage.getItem("babelos.fs.v1"));
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -147,14 +161,14 @@ test("a stale tab cannot overwrite disk changes from another tab", async ({ page
   const other = await context.newPage();
   await other.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(page, "Depolama");
   const backup = { name: "/", type: "dir", modified: 1, children: { first: { name: "first", type: "file", content: "koru", modified: 1 } } };
   page.once("dialog", dialog => dialog.accept());
   await page.getByLabel("Yedeği geri yükle").setInputFiles({ name: "one.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
   await expect(page.getByText("Yedek geri yüklendi")).toBeVisible();
   await expect(other.getByRole("alert").filter({ hasText: "Disk başka bir sekmede değişti" })).toBeVisible();
   await other.locator('.dock-button[data-app="settings"]').click();
-  await other.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(other, "Depolama");
   other.once("dialog", dialog => dialog.accept());
   const otherBackup = { name: "/", type: "dir", modified: 1, children: {} };
   await other.getByLabel("Yedeği geri yükle").setInputFiles({ name: "two.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(otherBackup)) });
@@ -232,7 +246,7 @@ test("storage persistence is requested only after user action", async ({ page })
   });
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(page, "Depolama");
   await expect(page.getByRole("status").filter({ hasText: "tarayıcı depolamayı gerektiğinde silebilir" })).toBeVisible();
   await expect(page.getByText(/Tarayıcı tahmini:/)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { storageTestRequests: number }).storageTestRequests)).toBe(0);
@@ -254,7 +268,7 @@ test("unreadable disk is preserved, downloadable, and restored only by explicit 
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).toString()).toBe(damaged);
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("button", { name: "depolama" }).click();
+  await openSettingsSection(page, "Depolama");
   await expect(page.getByRole("button", { name: /Diski yedekle/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Sistemi sıfırla" })).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem("babelos.fs.v1"))).toBe(damaged);
@@ -346,6 +360,7 @@ test("image preview does not claim an unsaved image was written to disk", async 
 test("forge reports partial installation if app source cannot be saved", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
+  await openSettingsSection(page, "AI");
   await page.getByRole("button", { name: /Nucleus \(çevrimdışı\)/ }).click();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -505,6 +520,7 @@ test("Ollama models are listed only on request and can be selected", async ({ pa
   });
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
+  await openSettingsSection(page, "AI");
   await page.getByRole("button", { name: /Ollama \(sunucu\)/ }).click();
   await expect(page.getByText("Ollama: erişilebilir")).toBeVisible();
   const before = requests;
@@ -585,7 +601,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await page.goto("./");
   await expect(page.locator(".desktop")).toBeVisible();
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   const pkg = {
     format: "babelos.app", version: 1, id: "saha-araci", name: "Saha Aracı", icon: "🛠",
     desc: "E2E kurulum testi", shortcut: true, provider: "test",
@@ -597,11 +613,12 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await (await chooser).setFiles({ name: "saha-araci.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
   await expect(page.getByText("Saha Aracı kuruldu")).toBeVisible();
   await expect(page.getByText("/apps/saha-araci.html")).toBeVisible();
+  await page.locator('.os-window[aria-label="Ayarlar"] .window-buttons button').nth(2).click();
 
   // The shortcut appears on the desktop and launching it runs the packaged app.
   const shortcut = page.locator(".desktop-shortcut", { hasText: "Saha Aracı" });
   await expect(shortcut).toBeVisible();
-  await shortcut.dblclick();
+  await shortcut.click();
   const frame = page.frameLocator('iframe[title="Saha Aracı"]');
   await expect(frame.locator("#k")).toHaveText("Saha aracı çalışıyor");
 
@@ -609,7 +626,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
   await page.reload();
   await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toBeVisible();
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Kaldır" }).first().click();
   await expect(page.locator(".desktop-shortcut", { hasText: "Saha Aracı" })).toHaveCount(0);
@@ -618,7 +635,7 @@ test("a .bapp package installs, runs and leaves a desktop shortcut", async ({ pa
 test("an invalid package is rejected with a readable reason and installs nothing", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
-  await page.getByRole("dialog", { name: "Ayarlar" }).getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({
@@ -687,7 +704,7 @@ test("a signed package installs as trusted and a tampered copy is refused", asyn
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   const dialog = page.getByRole("dialog", { name: "Ayarlar" });
-  await dialog.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
 
   // Create a publisher key in this browser and read the public part back.
   await dialog.getByLabel("Yayıncı adı").fill("E2E Yayıncı");
@@ -747,7 +764,7 @@ test("revoking a publisher key blocks its previously signed package", async ({ p
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   const dialog = page.getByRole("dialog", { name: "Ayarlar" });
-  await dialog.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
 
   await dialog.getByLabel("Yayıncı adı").fill("İptal Yayıncısı");
   await dialog.getByRole("button", { name: /Anahtar oluştur/ }).click();
@@ -796,7 +813,7 @@ test("a signed extension installs as signed and tampering is refused", async ({ 
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   await settings.getByLabel("Yayıncı adı").fill("Eklenti Yayıncısı");
   await settings.getByRole("button", { name: /Anahtar oluştur/ }).click();
   const identity = await page.evaluate(() => {
@@ -968,7 +985,7 @@ test("revoking a publisher key stops the extension and app installed before the 
   const openSettings = async () => {
     await page.locator('.dock-button[data-app="settings"]').click();
     const settings = page.getByRole("dialog", { name: "Ayarlar", exact: true });
-    await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+    await openSettingsApps(page);
     return settings;
   };
   const openExtensions = async () => {
@@ -1160,7 +1177,7 @@ test("an installed app exports a shareable .bapp without a publisher identity", 
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
 
   // Kur: aynı dosya seçici akışı (yayıncı kimliği yok).
   const pkg = {
@@ -1192,7 +1209,7 @@ test("a launched custom app runs under the injected sandbox CSP", async ({ page 
   await page.goto("./");
   await page.locator('.dock-button[data-app="settings"]').click();
   const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   const pkg = {
     format: "babelos.app", version: 1, id: "csp-kilidi", name: "CSP Kilidi", icon: "🔒",
     desc: "E2E CSP testi", shortcut: true, provider: "test",
@@ -1202,9 +1219,10 @@ test("a launched custom app runs under the injected sandbox CSP", async ({ page 
   await page.getByRole("button", { name: /Paket dosyası seç ve kur/ }).click();
   await (await chooser).setFiles({ name: "csp-kilidi.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
   await expect(page.getByText("CSP Kilidi kuruldu")).toBeVisible();
+  await settings.locator(".window-buttons button").nth(2).click();
 
   const shortcut = page.locator(".desktop-shortcut", { hasText: "CSP Kilidi" });
-  await shortcut.dblclick();
+  await shortcut.click();
   const frame = page.frameLocator('iframe[title="CSP Kilidi"]');
   await expect(frame.locator("#k")).toHaveText("csp çalışıyor");
 
@@ -1315,13 +1333,29 @@ test("universal runner detects Windows files but blocks execution until sandbox 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).toContain("evrensel-arac");
 });
 
+test("universal .bapp upload blocks installation when the local scanner reports a threat", async ({ page }) => {
+  await page.route("**/babelapi/runtime/clamav/scan-upload", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ state: "detected", exitCode: 1, output: "test signature" }),
+  }));
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="store"]').click();
+  const dialog = page.getByRole("dialog", { name: "Mağaza" });
+  const pkg = { format: "babelos.app", version: 1, id: "guard-denied", name: "Guard denied", icon: "🧪", desc: "test", shortcut: false, provider: "test", html: "<h1>should never install</h1>" };
+  const chooser = page.waitForEvent("filechooser");
+  await dialog.getByRole("button", { name: "Yönlendir ve kur", exact: true }).click();
+  await (await chooser).setFiles({ name: "blocked.bapp", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pkg)) });
+  await expect(dialog.getByText("Zararlı içerik algılandı; imzalı paket kurulumu durduruldu")).toBeVisible();
+  await expect(page.getByText("Guard denied kuruldu")).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("babelos.customapps.v1") || "[]").map((a: { id: string }) => a.id))).not.toContain("guard-denied");
+});
+
 test("ready-made apps and extensions install from the ready panels with one click", async ({ page }) => {
   await page.goto("./");
 
   // Uygulamalar: Ayarlar → uygulamalar sekmesi → Hazır uygulamalar → Hesap Makinesi kur.
   await page.locator('.dock-button[data-app="settings"]').click();
   const settings = page.getByRole("dialog", { name: "Ayarlar" });
-  await settings.getByRole("button", { name: "uygulamalar", exact: true }).click();
+  await openSettingsApps(page);
   await expect(settings.getByText("Hazır uygulamalar")).toBeVisible();
   await settings.locator('[data-ready-app="hesap-makinesi"]').getByRole("button", { name: "Kur", exact: true }).click();
   await expect(page.getByText("Hesap Makinesi · dock'a eklendi")).toBeVisible();

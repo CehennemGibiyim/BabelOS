@@ -1,5 +1,7 @@
 # İşletim Sistemi Kıyaslama — BabelOS vs. Windows / macOS / Linux / Mobil
 
+> Bu belge tarihsel özellik kıyaslamasıdır; bazı tamamlandı/PR notları ve durumları eskimiş olabilir. Güncel, kanıta dayalı ürün katmanı ayrımı ve önceliklendirilmiş açıklar için [`OS-GAP-AUDIT.md`](./OS-GAP-AUDIT.md) ve [`ROADMAP.md`](./ROADMAP.md) kullanılmalıdır. Web demosu, Electron kabuğu ve ISO yerel sistemi eşdeğer sayılmaz.
+
 > Kaynaklar: [Windows vs Linux vs macOS (2026)](https://softwarestore.ph/windows-operating-system-vs-linux-and-macos/) · [Linux vs Windows özellikleri](https://www.howtogeek.com/linux-beats-windows-at-these-things/) · [macOS Golden Gate vs Windows 11](https://www.pcmag.com/comparisons/macos-golden-gate-vs-windows-11-the-best-desktop-os-will-shock-you) · [PWA'ları mağazalara yayınlama](https://progressivewebapps.com/installation/app-stores/) · [Microsoft Store](https://en.wikipedia.org/wiki/Microsoft_Store)
 
 ## Karşılaştırma tablosu
