@@ -30,6 +30,21 @@ test.describe("Tema ve dock önizleme", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
   });
 
+  test("taskbar auto-hide: ayarı açınca dock gizlenir, alt kenar odağıyla görünür", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    const autoHide = settings.getByRole("switch", { name: "Görev çubuğunu otomatik gizle" });
+    await autoHide.check();
+    const dock = page.locator(".dock");
+    await expect(dock).toHaveAttribute("data-autohide", "true");
+    await page.locator(".dock-reveal").hover();
+    await expect(dock).toBeInViewport();
+    await autoHide.uncheck();
+    await expect(dock).toHaveAttribute("data-autohide", "false");
+  });
+
   test("dock: açık pencere üzerine gelince önizleme kartı açılır", async ({ page }) => {
     await page.goto("./");
     // Dosyalar'ı aç → dock'ta running.

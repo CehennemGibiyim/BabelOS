@@ -52,6 +52,7 @@ export function Dock({ active }: { active?: string }) {
   const workspaces = useOS(s => s.settings.workspaces);
   const startMenu = useOS(s => s.startMenu);
   const dockAlignment = useOS(s => s.settings.dockAlignment ?? "center");
+  const dockAutoHide = useOS(s => s.settings.dockAutoHide ?? false);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const running = [...new Set(windows.map(w => w.appId))];
@@ -98,7 +99,9 @@ export function Dock({ active }: { active?: string }) {
   }
 
   return (
-    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} aria-label={t("set.taskbar.title")}>
+    <>
+    {dockAutoHide && <button type="button" className="dock-reveal" aria-label={t("set.taskbar.reveal")} title={t("set.taskbar.reveal")} onClick={() => useOS.getState().patchSettings({ dockAutoHide: false })} />}
+    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} data-autohide={dockAutoHide} aria-label={t("set.taskbar.title")}>
       <button className="dock-button start-button" data-start-button aria-label={t("start.title")}
         aria-expanded={startMenu}
         onClick={() => useOS.setState({ startMenu: !startMenu, launcher: false, spotlight: false })}>
@@ -128,6 +131,7 @@ export function Dock({ active }: { active?: string }) {
       <span className="dock-divider dock-utilities" />
       {utilities.map(icon)}
     </nav>
+    </>
   );
 }
 

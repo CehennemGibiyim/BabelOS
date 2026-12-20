@@ -311,6 +311,11 @@ export function Settings({ win }: { win: WindowState }) {
                   { value: "center", label: t("set.taskbar.center") },
                 ]}
               />
+              <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 text-sm">
+                {t("set.taskbar.autohide")}
+                <input type="checkbox" role="switch" className="desktop-switch" checked={settings.dockAutoHide ?? false}
+                  onChange={e => patchSettings({ dockAutoHide: e.target.checked })} />
+              </label>
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.taskbar.hint")}</p>
             </Panel>
             <Panel title={t("set.ws.panel")}>
