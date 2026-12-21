@@ -159,6 +159,13 @@ function createHostFiles(dialog) {
         return { ok: true };
       } catch (error) { return { ok: false, error: error.message }; }
     },
+    async properties(token, relative) {
+      try {
+        const target = await resolveSafe(token, relative);
+        const stat = await fs.stat(target);
+        return { ok: true, type: stat.isDirectory() ? 'folder' : stat.isFile() ? 'file' : 'other', size: stat.size, modified: stat.mtime.toISOString(), mode: stat.mode & 0o777 };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
     async readImage(token, relative) {
       try {
         const target = await resolveSafe(token, relative);
