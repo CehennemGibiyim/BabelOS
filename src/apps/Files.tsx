@@ -45,10 +45,10 @@ export function Files({ win }: { win: WindowState }) {
   const [hostImage, setHostImage] = useState<{ name: string; url: string } | null>(null);
   const [hostProperties, setHostProperties] = useState<{ name: string; type: string; size: number; modified: string; mode: number } | null>(null);
   const [hostTrash, setHostTrash] = useState<{ id: string; name: string; relative: string }[] | null>(null);
-  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; readImage: (token: string, relative: string) => Promise<{ ok: boolean; mime?: string; data?: string; error?: string }>; properties: (token: string, relative: string) => Promise<{ ok: boolean; type?: string; size?: number; modified?: string; mode?: number; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; copyFile: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; move: (token: string, relative: string, destination: string) => Promise<{ ok: boolean; error?: string }>; trash: (token: string, relative: string) => Promise<{ ok: boolean; error?: string }>; listTrash: (token: string) => Promise<{ ok: boolean; entries?: { id: string; relative: string; name: string }[]; error?: string }>; emptyTrash: (token: string) => Promise<{ ok: boolean; error?: string }>; restore: (token: string, id: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
-  const openHostFolder = async () => {
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: (initialPath?: string) => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; readImage: (token: string, relative: string) => Promise<{ ok: boolean; mime?: string; data?: string; error?: string }>; properties: (token: string, relative: string) => Promise<{ ok: boolean; type?: string; size?: number; modified?: string; mode?: number; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; copyFile: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; move: (token: string, relative: string, destination: string) => Promise<{ ok: boolean; error?: string }>; trash: (token: string, relative: string) => Promise<{ ok: boolean; error?: string }>; listTrash: (token: string) => Promise<{ ok: boolean; entries?: { id: string; relative: string; name: string }[]; error?: string }>; emptyTrash: (token: string) => Promise<{ ok: boolean; error?: string }>; restore: (token: string, id: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
+  const openHostFolder = async (initialPath?: string) => {
     if (!hostBridge) return;
-    const picked = await hostBridge.choose();
+    const picked = await hostBridge.choose(initialPath);
     if (!picked.ok || !picked.token) return;
     if (hostGrant) await hostBridge.revoke(hostGrant.token);
     const result = await hostBridge.list(picked.token, "");
@@ -417,14 +417,14 @@ export function Files({ win }: { win: WindowState }) {
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-sky-400" style={{ width: `${percent}%` }} /></div>
                     <div className="mt-1 flex justify-between gap-2 text-[10px] text-white/45"><span>{measured > 0 ? `${formatBytes(drive.available!)} ${t("files.drives.free")}` : t("files.drives.capacity")}</span><span>{formatBytes(capacity)}</span></div>
                   </>}
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-white/35"><span>{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</span>{drive.type === "part" && <Btn size="sm" onClick={async () => {
-                    const mounted = drive.mountpoints.some(point => point !== "/");
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-white/35"><span>{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</span>{drive.type === "part" && !drive.mountpoints.includes("/") && <Btn size="sm" onClick={async () => {
+                    const mounted = drive.mountpoints.length > 0;
                     const action = mounted ? "unmount" : "mount";
                     if (!confirm(t(mounted ? "files.drives.unmountConfirm" : "files.drives.mountConfirm", { device: drive.path }))) return;
                     const result = await operateDrive(action, drive.path);
                     if (!result.ok) notify(t("files.drives.operationFailed"), result.error || "", "⚠", "warn");
-                    else { notify(t(mounted ? "files.drives.unmounted" : "files.drives.mounted"), result.mountpoint || drive.path, "💽", "ok"); setDriveInventory(await getDriveInventory()); }
-                  }}>{drive.mountpoints.some(point => point !== "/") ? t("files.drives.unmount") : t("files.drives.mount")}</Btn>}</div>
+                    else { notify(t(mounted ? "files.drives.unmounted" : "files.drives.mounted"), result.mountpoint || drive.path, "💽", "ok"); setDriveInventory(await getDriveInventory()); if (action === "mount" && result.mountpoint) await openHostFolder(result.mountpoint); }
+                  }}>{drive.mountpoints.length > 0 ? t("files.drives.unmount") : t("files.drives.mount")}</Btn>}</div>
                 </article>;
               })}</div>}
             </>}

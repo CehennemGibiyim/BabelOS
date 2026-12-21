@@ -34,8 +34,12 @@ function createHostFiles(dialog) {
   }
   return {
     revoke(token) { trashRecords.delete(token); return { ok: roots.delete(token) }; },
-    async choose(owner) {
-      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+    async choose(owner, initialPath) {
+      const options = { properties: ['openDirectory'] };
+      if (typeof initialPath === 'string' && path.isAbsolute(initialPath)) {
+        try { if ((await fs.stat(initialPath)).isDirectory()) options.defaultPath = initialPath; } catch { /* Ignore unavailable mountpoints; user still chooses explicitly. */ }
+      }
+      const result = await dialog.showOpenDialog(owner, options);
       if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
       const token = randomUUID();
       roots.set(token, await fs.realpath(result.filePaths[0]));
