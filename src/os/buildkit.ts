@@ -1953,8 +1953,8 @@ def operate_block_device(device, action):
         return None, "bölüm zaten bağlı"
     if action == "unmount" and not mounts:
         return None, "bölüm bağlı değil"
-    if action == "unmount" and "/" in mounts:
-        return None, "sistem kök bölümü ayrılamaz"
+    if action == "unmount" and any(not (mount.startswith("/run/media/") or mount.startswith("/media/")) for mount in mounts):
+        return None, "yalnız çıkarılabilir medya bağlama noktaları BabelOS üzerinden ayrılabilir"
     executable = shutil.which("udisksctl")
     if not executable:
         return None, "udisksctl kullanılamıyor"

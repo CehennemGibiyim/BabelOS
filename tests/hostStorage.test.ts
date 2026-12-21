@@ -9,6 +9,7 @@ test("host mount API requires local origin, explicit confirmation and enumerated
   assert.match(daemon, /self\.headers\.get\("Origin"\) != "null"/);
   assert.match(daemon, /payload\.get\("confirm"\) is not True/);
   assert.match(daemon, /row\.get\("type"\) == "part"/);
+  assert.match(daemon, /mount\.startswith\("\/run\/media\/"\)/);
   assert.match(daemon, /\/dev\/\(\?:sd/);
   assert.match(daemon, /shutil\.which\("udisksctl"\)/);
   assert.match(daemon, /timeout=30, check=False/);
