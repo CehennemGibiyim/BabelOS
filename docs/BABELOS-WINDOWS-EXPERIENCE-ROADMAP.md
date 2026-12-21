@@ -81,7 +81,7 @@ Her iş akışı CI/VM'de doğrulanmadan “tamamlandı” olarak işaretlenmez.
 - [x] Ayarlardan ve masaüstü kısayolu → Özellikler akışından uygulama başına, yalnızca BabelOS ile paketlenmiş ikonlar arasından kalıcı görsel eşleme; Fabrika için ayrı ikon.
 - [~] Pencere snap: sürükleyerek kenarlara yarım ekran/üst-alt köşelere çeyrek ekran, Meta+ok ile sol/sağ yarım ve yukarı büyütme; gelişmiş snap düzenleri, sağ tık özellikleri, tray/quick settings/donanım hâlâ eksik.
 - [ ] Windows kabuğunun tamamı (pencere/desktop sağ tık özellikleri, tray/quick settings/donanım ve gelişmiş snap düzenleri).
-- [ ] Host depolama gezinmesi, güvenli bağlama/çıkarma/çöp kutusu ve ayrıcalıklı disk iş akışları.
+- [~] Electron'da kullanıcı seçimiyle verilen geçici izinle yerel klasör listeleme ve 1 MiB sınırına kadar salt okunur metin önizlemesi; token kapatmada iptal edilir, symlink/yol aşımı reddedilir. Web demosunda kapalı. Dosya işlemleri, gerçek bölüm gezinmesi, bağlama/çıkarma, çöp kutusu ve ayrıcalıklı disk akışları hâlâ eksik.
 - [ ] Gerçek cihaz yönetimi ve desteklenebilir yetenek bazlı sistem ayarları; Dynamic Lighting/RGB henüz yok.
 - [ ] Gerçek Linux PTY ve PowerShell 7 profilleri; mevcut Babel terminali bu çalışma zamanı değildir.
 - [ ] Lisans ve güvenlik incelemeli dış tema/ikon paketleri ile kısayol özelliklerinden ikon yükleme.
