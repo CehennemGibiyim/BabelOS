@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
-import { getDriveInventory, type DriveInventory } from "../os/hostStorage";
+import { getDriveInventory, operateDrive, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -417,7 +417,14 @@ export function Files({ win }: { win: WindowState }) {
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-sky-400" style={{ width: `${percent}%` }} /></div>
                     <div className="mt-1 flex justify-between gap-2 text-[10px] text-white/45"><span>{measured > 0 ? `${formatBytes(drive.available!)} ${t("files.drives.free")}` : t("files.drives.capacity")}</span><span>{formatBytes(capacity)}</span></div>
                   </>}
-                  <div className="mt-2 text-[10px] text-white/35">{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-white/35"><span>{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</span>{drive.type === "part" && <Btn size="sm" onClick={async () => {
+                    const mounted = drive.mountpoints.some(point => point !== "/");
+                    const action = mounted ? "unmount" : "mount";
+                    if (!confirm(t(mounted ? "files.drives.unmountConfirm" : "files.drives.mountConfirm", { device: drive.path }))) return;
+                    const result = await operateDrive(action, drive.path);
+                    if (!result.ok) notify(t("files.drives.operationFailed"), result.error || "", "⚠", "warn");
+                    else { notify(t(mounted ? "files.drives.unmounted" : "files.drives.mounted"), result.mountpoint || drive.path, "💽", "ok"); setDriveInventory(await getDriveInventory()); }
+                  }}>{drive.mountpoints.some(point => point !== "/") ? t("files.drives.unmount") : t("files.drives.mount")}</Btn>}</div>
                 </article>;
               })}</div>}
             </>}
