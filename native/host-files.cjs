@@ -60,6 +60,30 @@ function createHostFiles(dialog) {
         return { ok: true };
       } catch (error) { return { ok: false, error: error.message }; }
     },
+    async copyFile(token, relative, newName) {
+      try {
+        if (!validName(newName)) throw new Error('invalid copy name');
+        const source = await resolveSafe(token, relative);
+        if (!(await fs.stat(source)).isFile()) throw new Error('only regular files can be copied');
+        const parent = path.dirname(source);
+        await fs.copyFile(source, path.join(parent, newName), require('node:fs').constants.COPYFILE_EXCL);
+        return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async move(token, relative, destinationRelative) {
+      try {
+        const source = await resolveSafe(token, relative);
+        const destinationParent = await resolveSafe(token, destinationRelative);
+        if (source === roots.get(token)) throw new Error('selected root cannot be moved');
+        if (!(await fs.stat(destinationParent)).isDirectory()) throw new Error('destination is not a folder');
+        if ((await fs.stat(source)).isDirectory() && destinationParent.startsWith(source + path.sep)) throw new Error('cannot move a folder into itself');
+        const destination = path.join(destinationParent, path.basename(source));
+        try { await fs.lstat(destination); throw new Error('destination already exists'); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+        await fs.rename(source, destination);
+        return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
     async readText(token, relative) {
       try {
         const target = await resolveSafe(token, relative);
