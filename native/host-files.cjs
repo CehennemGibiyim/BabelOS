@@ -6,27 +6,47 @@ const { randomUUID } = require('node:crypto');
 // paths. Symlinks are omitted and mutation is limited to selected-tree operations.
 function createHostFiles(dialog) {
   const roots = new Map();
+  const trashRecords = new Map();
+  const TRASH_DIR = '.babelos-recycle';
   async function resolveSafe(token, relative) {
     const root = roots.get(token);
     if (!root || typeof relative !== 'string' || path.isAbsolute(relative) || relative.split(/[\\\\/]/).includes('..')) throw new Error('invalid grant or path');
     let target = root;
     for (const segment of relative.split(/[\\\\/]/).filter(Boolean)) {
+      if (segment === TRASH_DIR) throw new Error('reserved recycle folder');
       target = path.join(target, segment);
       if ((await fs.lstat(target)).isSymbolicLink()) throw new Error('symbolic links are not followed');
     }
     if (!target.startsWith(root + path.sep) && target !== root) throw new Error('path escapes selected folder');
     return target;
   }
+  async function persistTrash(token) {
+    const root = roots.get(token);
+    const records = trashRecords.get(token);
+    const dir = path.join(root, TRASH_DIR);
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    const tmp = path.join(dir, `index-${randomUUID()}.tmp`);
+    await fs.writeFile(tmp, JSON.stringify([...records]), { mode: 0o600, flag: 'wx' });
+    await fs.rename(tmp, path.join(dir, 'index.json'));
+  }
   function validName(name) {
     return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\\\/\\0]/.test(name);
   }
   return {
-    revoke(token) { return { ok: roots.delete(token) }; },
+    revoke(token) { trashRecords.delete(token); return { ok: roots.delete(token) }; },
     async choose(owner) {
       const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
       if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
       const token = randomUUID();
       roots.set(token, await fs.realpath(result.filePaths[0]));
+      const records = new Map();
+      try {
+        const raw = JSON.parse(await fs.readFile(path.join(roots.get(token), TRASH_DIR, 'index.json'), 'utf8'));
+        if (Array.isArray(raw)) for (const [id, item] of raw) {
+          if (/^[0-9a-f-]{36}$/i.test(id) && item && typeof item.relative === 'string' && typeof item.name === 'string' && !item.relative.split(/[\\\\/]/).includes('..')) records.set(id, item);
+        }
+      } catch { /* Missing or invalid index means no recoverable session records. */ }
+      trashRecords.set(token, records);
       return { ok: true, token, name: path.basename(result.filePaths[0]) || result.filePaths[0] };
     },
     async list(token, relative = '') {
@@ -34,7 +54,7 @@ function createHostFiles(dialog) {
         const target = await resolveSafe(token, relative);
         if (!(await fs.stat(target)).isDirectory()) return { ok: false, error: 'not a directory' };
         const entries = await fs.readdir(target, { withFileTypes: true });
-        return { ok: true, entries: entries.filter(e => !e.isSymbolicLink()).map(e => ({ name: e.name, type: e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other' })).sort((a,b) => Number(b.type === 'dir') - Number(a.type === 'dir') || a.name.localeCompare(b.name)) };
+        return { ok: true, entries: entries.filter(e => !e.isSymbolicLink() && e.name !== TRASH_DIR).map(e => ({ name: e.name, type: e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other' })).sort((a,b) => Number(b.type === 'dir') - Number(a.type === 'dir') || a.name.localeCompare(b.name)) };
       } catch (error) { return { ok: false, error: error.message }; }
     },
     async createDirectory(token, parentRelative, name) {
@@ -57,6 +77,46 @@ function createHostFiles(dialog) {
         try { await fs.lstat(destination); throw new Error('destination already exists'); }
         catch (error) { if (error.code !== 'ENOENT') throw error; }
         await fs.rename(source, destination);
+        return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async trash(token, relative) {
+      try {
+        const source = await resolveSafe(token, relative);
+        const root = roots.get(token);
+        if (source === root) throw new Error('selected root cannot be deleted');
+        const id = randomUUID();
+        const trashRoot = path.join(root, TRASH_DIR);
+        await fs.mkdir(trashRoot, { recursive: true, mode: 0o700 });
+        const target = path.join(trashRoot, id);
+        await fs.rename(source, target);
+        const records = trashRecords.get(token);
+        records.set(id, { relative, name: path.basename(source) });
+        try { await persistTrash(token); }
+        catch (error) { records.delete(id); await fs.rename(target, source); throw error; }
+        return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    listTrash(token) {
+      const records = trashRecords.get(token);
+      return records ? { ok: true, entries: [...records].map(([id, item]) => ({ id, ...item })) } : { ok: false, error: 'invalid grant' };
+    },
+    async restore(token, id) {
+      try {
+        const records = trashRecords.get(token);
+        const item = records?.get(id);
+        if (!item) throw new Error('item is not in this recycle session');
+        const root = roots.get(token);
+        const parentRelative = path.dirname(item.relative);
+        const parent = await resolveSafe(token, parentRelative === '.' ? '' : parentRelative);
+        const destination = path.join(parent, path.basename(item.relative));
+        try { await fs.lstat(destination); throw new Error('original path already exists'); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+        const trashedPath = path.join(root, TRASH_DIR, id);
+        await fs.rename(trashedPath, destination);
+        records.delete(id);
+        try { await persistTrash(token); }
+        catch (error) { records.set(id, item); await fs.rename(destination, trashedPath); throw error; }
         return { ok: true };
       } catch (error) { return { ok: false, error: error.message }; }
     },
