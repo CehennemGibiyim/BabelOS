@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('babelNative', Object.freeze({
     move: (token, relative, destination) => ipcRenderer.invoke('babelos-host-files:move', token, relative, destination),
     trash: (token, relative) => ipcRenderer.invoke('babelos-host-files:trash', token, relative),
     listTrash: (token) => ipcRenderer.invoke('babelos-host-files:listTrash', token),
+    emptyTrash: (token) => ipcRenderer.invoke('babelos-host-files:emptyTrash', token),
     restore: (token, id) => ipcRenderer.invoke('babelos-host-files:restore', token, id),
   }),
   extensions: Object.freeze({

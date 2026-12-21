@@ -101,6 +101,21 @@ function createHostFiles(dialog) {
       const records = trashRecords.get(token);
       return records ? { ok: true, entries: [...records].map(([id, item]) => ({ id, ...item })) } : { ok: false, error: 'invalid grant' };
     },
+    async emptyTrash(token) {
+      const records = trashRecords.get(token);
+      const root = roots.get(token);
+      if (!records || !root) return { ok: false, error: 'invalid grant' };
+      const errors = [];
+      for (const id of records.keys()) {
+        try {
+          await fs.rm(path.join(root, TRASH_DIR, id), { recursive: true, force: false });
+          records.delete(id);
+        } catch (error) { errors.push(error.message); }
+      }
+      try { await persistTrash(token); }
+      catch (error) { return { ok: false, error: error.message }; }
+      return errors.length ? { ok: false, error: errors[0] } : { ok: true };
+    },
     async restore(token, id) {
       try {
         const records = trashRecords.get(token);
