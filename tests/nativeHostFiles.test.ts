@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; revoke: (token:string) => {ok:boolean}; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}> } };
+const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown) => Promise<{ok:boolean;token?:string}>; revoke: (token:string) => {ok:boolean}; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}>; createDirectory: (token:string,parent:string,name:string) => Promise<{ok:boolean;error?:string}>; rename: (token:string,relative:string,name:string) => Promise<{ok:boolean;error?:string}> } };
 
 test("native host folder grants list only selected tree and reject traversal and symlinks", async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "babelos-host-files-"));
@@ -24,6 +24,10 @@ test("native host folder grants list only selected tree and reject traversal and
     assert.deepEqual(await bridge.readText(grant.token!, "note.txt"), { ok: true, text: "secret" });
     assert.equal((await bridge.readText(grant.token!, "binary.bin")).ok, false);
     assert.equal((await bridge.readText(grant.token!, "large.txt")).ok, false);
+    assert.equal((await bridge.createDirectory(grant.token!, "", "new folder")).ok, true);
+    assert.equal((await bridge.createDirectory(grant.token!, "", "../escape")).ok, false);
+    assert.equal((await bridge.rename(grant.token!, "note.txt", "renamed.txt")).ok, true);
+    assert.equal((await bridge.rename(grant.token!, "renamed.txt", "folder")).ok, false);
     assert.equal((await bridge.list(grant.token!, "../" )).ok, false);
     assert.equal((await bridge.list(grant.token!, "escape" )).ok, false);
     assert.equal((await bridge.list("unknown", "")).ok, false);

@@ -42,7 +42,7 @@ export function Files({ win }: { win: WindowState }) {
   const [hostGrant, setHostGrant] = useState<{ token: string; name: string; relative: string } | null>(null);
   const [hostEntries, setHostEntries] = useState<{ name: string; type: string }[] | null>(null);
   const [hostPreview, setHostPreview] = useState<{ name: string; text: string } | null>(null);
-  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }> } } }).babelNative?.hostFiles;
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
   const openHostFolder = async () => {
     if (!hostBridge) return;
     const picked = await hostBridge.choose();
@@ -316,10 +316,10 @@ export function Files({ win }: { win: WindowState }) {
         </div>
 
         {hostGrant && <section className="mx-3 mb-2 rounded-lg border border-sky-300/20 bg-sky-400/[0.04] p-2" aria-label="Local host folder" data-host-folder>
-          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><span className="flex gap-3">{hostGrant.relative && <button onClick={async () => { if (!hostBridge) return; const parent = hostGrant.relative.split("/").slice(0, -1).join("/"); const result = await hostBridge.list(hostGrant.token, parent); if (result.ok) { setHostGrant({ ...hostGrant, relative: parent }); setHostEntries(result.entries || []); setHostPreview(null); } }} className="text-sky-200">Up</button>}<button onClick={() => { if (hostGrant) void hostBridge?.revoke(hostGrant.token); setHostGrant(null); setHostEntries(null); setHostPreview(null); }} className="text-white/60">Close</button></span></div>
-          <p className="my-1 text-[10px] text-white/45">Read-only view of the folder you selected. Links are not followed.</p>
+          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><span className="flex gap-3"><button onClick={async () => { const name = prompt("New folder name"); if (!name || !hostBridge || !hostGrant) return; const result = await hostBridge.createDirectory(hostGrant.token, hostGrant.relative, name); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); } else notify("Could not create folder", result.error || "Operation failed", "⚠", "warn"); }} className="text-sky-200">New folder</button>{hostGrant.relative && <button onClick={async () => { if (!hostBridge) return; const parent = hostGrant.relative.split("/").slice(0, -1).join("/"); const result = await hostBridge.list(hostGrant.token, parent); if (result.ok) { setHostGrant({ ...hostGrant, relative: parent }); setHostEntries(result.entries || []); setHostPreview(null); } }} className="text-sky-200">Up</button>}<button onClick={() => { if (hostGrant) void hostBridge?.revoke(hostGrant.token); setHostGrant(null); setHostEntries(null); setHostPreview(null); }} className="text-white/60">Close</button></span></div>
+          <p className="my-1 text-[10px] text-white/45">Selected folder access only. No links are followed; text previews are limited to 1 MiB.</p>
           {hostPreview && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{hostPreview.name}</strong><button onClick={() => setHostPreview(null)}>×</button></div><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-white/75">{hostPreview.text}</pre></div>}
-          <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <button key={entry.name} className="block w-full truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {
+          <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <div key={entry.name} className="flex items-center"><button className="min-w-0 flex-1 truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {
             if (!hostBridge || !hostGrant) return;
             const relative = [hostGrant.relative, entry.name].filter(Boolean).join("/");
             if (entry.type === "dir") {
@@ -331,7 +331,7 @@ export function Files({ win }: { win: WindowState }) {
               if (result.ok) setHostPreview({ name: entry.name, text: result.text || "" });
               else notify("Preview unavailable", result.error || "Access failed", "⚠", "warn");
             }
-          }}>{entry.type === "dir" ? "📁" : "📄"} {entry.name}</button>)}</div>
+          }}>{entry.type === "dir" ? "📁" : "📄"} {entry.name}</button><button className="px-2 text-[10px] text-white/55 hover:text-white" onClick={async () => { const next = prompt("Rename to", entry.name); if (!next || !hostBridge || !hostGrant) return; const relative = [hostGrant.relative, entry.name].filter(Boolean).join("/"); const result = await hostBridge.rename(hostGrant.token, relative, next); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); setHostPreview(null); } else notify("Could not rename", result.error || "Operation failed", "⚠", "warn"); }}>Rename</button></div>)}</div>
         </section>}
 
         {creating && (

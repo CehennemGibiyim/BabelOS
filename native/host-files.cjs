@@ -2,8 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
-// User-selected, read-only directory grants. Tokens are process-local and never
-// expose host paths to the renderer. Symlinks are omitted to prevent escape.
+// User-selected directory grants. The renderer gets opaque tokens, never host
+// paths. Symlinks are omitted and mutation is limited to selected-tree operations.
 function createHostFiles(dialog) {
   const roots = new Map();
   async function resolveSafe(token, relative) {
@@ -16,6 +16,9 @@ function createHostFiles(dialog) {
     }
     if (!target.startsWith(root + path.sep) && target !== root) throw new Error('path escapes selected folder');
     return target;
+  }
+  function validName(name) {
+    return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\\\/\\0]/.test(name);
   }
   return {
     revoke(token) { return { ok: roots.delete(token) }; },
@@ -32,6 +35,29 @@ function createHostFiles(dialog) {
         if (!(await fs.stat(target)).isDirectory()) return { ok: false, error: 'not a directory' };
         const entries = await fs.readdir(target, { withFileTypes: true });
         return { ok: true, entries: entries.filter(e => !e.isSymbolicLink()).map(e => ({ name: e.name, type: e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other' })).sort((a,b) => Number(b.type === 'dir') - Number(a.type === 'dir') || a.name.localeCompare(b.name)) };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async createDirectory(token, parentRelative, name) {
+      try {
+        if (!validName(name)) throw new Error('invalid folder name');
+        const parent = await resolveSafe(token, parentRelative);
+        if (!(await fs.stat(parent)).isDirectory()) throw new Error('parent is not a directory');
+        await fs.mkdir(path.join(parent, name));
+        return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async rename(token, relative, newName) {
+      try {
+        if (!validName(newName)) throw new Error('invalid name');
+        const source = await resolveSafe(token, relative);
+        const root = roots.get(token);
+        if (source === root) throw new Error('selected root cannot be renamed');
+        const parent = path.dirname(source);
+        const destination = path.join(parent, newName);
+        try { await fs.lstat(destination); throw new Error('destination already exists'); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+        await fs.rename(source, destination);
+        return { ok: true };
       } catch (error) { return { ok: false, error: error.message }; }
     },
     async readText(token, relative) {
