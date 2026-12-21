@@ -90,7 +90,17 @@ export interface Settings {
   /** Otomatik ikon yerleşimi kapalıysa elle sıralanan masaüstü kısayolları. */
   autoArrangeIcons?: boolean;
   desktopIconOrder?: string[];
+  desktopSort?: "default" | "name";
   startMenuPosition?: "left" | "center" | "right";
+  /** Windows-style taskbar icon alignment. */
+  dockAlignment?: "left" | "center";
+  dockAutoHide?: boolean;
+  /** Per-app visual overrides, using only bundled BabelOS icon assets. */
+  appIconOverrides?: Record<string, string>;
+  /** Per-desktop-shortcut display names; empty entries fall back to localized defaults. */
+  desktopShortcutNames?: Record<string, string>;
+  /** Shortcuts hidden from the desktop without uninstalling their apps. */
+  hiddenDesktopShortcuts?: string[];
   /** Tema: koyu (varsayılan), aydınlık veya sistem tercihi. */
   theme: "dark" | "light" | "system";
   /** Ekran parlaklığı 0.4–1 (hızlı ayarlar). */

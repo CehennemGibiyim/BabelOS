@@ -1,8 +1,10 @@
-const { app, BrowserWindow, session, ipcMain } = require('electron');
+const { app, BrowserWindow, session, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const extensions = require('./extensions.cjs');
+const { createDownloadGuard } = require('./download-guard.cjs');
+const { createHostFiles } = require('./host-files.cjs');
 
 const shellFile = path.join(__dirname, '..', 'dist', 'index.html');
 const shellURL = pathToFileURL(shellFile).href;
@@ -16,6 +18,14 @@ for (const [channel, handler] of Object.entries(extensionHandlers)) {
     return handler(...args);
   });
 }
+const hostFiles = createHostFiles(dialog);
+for (const [method, fn] of Object.entries(hostFiles)) {
+  ipcMain.handle(`babelos-host-files:${method}`, (event, ...args) => {
+    if (event.senderFrame?.url !== shellURL) return { ok: false, error: 'unauthorized caller' };
+    return method === 'choose' ? fn(BrowserWindow.fromWebContents(event.sender)) : fn(...args);
+  });
+}
+
 function allowedWebURL(value) {
   try {
     const parsed = new URL(value);
@@ -69,6 +79,7 @@ app.whenReady().then(() => {
   // downloaded files are never executed automatically.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  createDownloadGuard({ session, app, BrowserWindow, dialog, shell });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

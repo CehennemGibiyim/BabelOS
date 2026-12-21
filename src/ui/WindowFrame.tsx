@@ -37,15 +37,29 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
         if (!desktop || !dock || desktop.clientWidth < 800) return;
         const rect = desktop.getBoundingClientRect();
         const localX = ev.clientX - rect.left;
+        const localY = ev.clientY - rect.top;
         const top = Number.parseFloat(getComputedStyle(desktop).getPropertyValue("--bar-h")) || 48;
-        const dockTop = dock.getBoundingClientRect().top - rect.top;
+        const rawDockTop = dock.getBoundingClientRect().top - rect.top;
+        const dockTop = Math.min(rect.height - 12, rawDockTop);
         const half = Math.floor((rect.width - 20) / 2);
         const height = Math.max(260, Math.floor(dockTop - top - 18));
-        if (localX <= 12) {
+        const halfHeight = Math.floor(height / 2);
+        const left = localX <= 12;
+        const right = localX >= rect.width - 12;
+        const topEdge = localY <= top + 12;
+        const bottomEdge = localY >= rect.height - 12;
+        if ((left || right) && (topEdge || bottomEdge)) {
+          setBounds(win.id, {
+            x: left ? 6 : half + 14,
+            y: topEdge ? top + 8 : top + 8 + halfHeight,
+            w: half,
+            h: topEdge ? halfHeight : height - halfHeight,
+          });
+        } else if (left) {
           setBounds(win.id, { x: 6, y: top + 8, w: half, h: height });
-        } else if (localX >= rect.width - 12) {
+        } else if (right) {
           setBounds(win.id, { x: half + 14, y: top + 8, w: half, h: height });
-        } else if (ev.clientY - rect.top <= top + 2 && !win.maximized) {
+        } else if (topEdge && !win.maximized) {
           toggleMaximize(win.id);
         }
       };

@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import net from "node:net";
@@ -19,13 +19,19 @@ const tmp = mkdtempSync(join(tmpdir(), "babeld-test-"));
 const scriptPath = join(tmp, "babeld.py");
 const rootDir = join(tmp, "root");
 const fakeBin = join(tmp, "bin");
+const fakeDb = join(tmp, "clamav-db");
 mkdirSync(rootDir);
 mkdirSync(fakeBin);
+mkdirSync(fakeDb);
+writeFileSync(join(fakeDb, "main.cvd"), "test signature database");
 writeFileSync(join(rootDir, "ad.txt"), "ada lokantası");
 writeFileSync(join(rootDir, "infected.txt"), "harmless test fixture");
 const fakeClam = join(fakeBin, "clamscan");
 writeFileSync(fakeClam, "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'ClamAV test stub'; exit 0; }\ncase \"$*\" in *infected.txt*) echo 'Eicar-Test-Signature FOUND'; exit 1;; esac\necho 'fake clean scan'\nexit 0\n");
 chmodSync(fakeClam, 0o755);
+const fakeLsblk = join(fakeBin, "lsblk");
+writeFileSync(fakeLsblk, "#!/bin/sh\nprintf '%s' '{\"blockdevices\":[{\"name\":\"sda\",\"path\":\"/dev/sda\",\"type\":\"disk\",\"size\":1000000,\"model\":\"Test disk\",\"rm\":false,\"ro\":false,\"children\":[{\"name\":\"sda1\",\"path\":\"/dev/sda1\",\"type\":\"part\",\"size\":900000,\"fstype\":\"ext4\",\"label\":\"Root\",\"mountpoints\":[\"/\"],\"rm\":false,\"ro\":false}]}]}';\n");
+chmodSync(fakeLsblk, 0o755);
 const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
 
@@ -259,7 +265,7 @@ function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: ne
 test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket akışı", { skip, timeout: 60000 }, async () => {
   const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
+    env: { ...process.env, CLAMAV_DB_DIR: fakeDb, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
   });
   try {
     const port = await waitForPort(child);
@@ -293,6 +299,15 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(guardStatus.runtime, "clamav");
     assert.equal(guardStatus.installed, true);
     assert.equal(guardStatus.ready, false, "stub has no signature DB/system timer");
+    const storageUrl = `http://127.0.0.1:${port}/api/runtime/storage/devices`;
+    const storageNoOrigin = await fetch(storageUrl);
+    assert.equal(storageNoOrigin.status, 403, "host block-device inventory is only exposed to the local BabelOS session");
+    const storageRes = await fetch(storageUrl, { headers: { origin: "null" } });
+    const storage = await storageRes.json() as { source: string; devices: Array<{ name: string; type: string; mountpoints: string[] }> };
+    assert.equal(storageRes.status, 200);
+    assert.equal(storage.source, "host");
+    assert.deepEqual(storage.devices.map(device => [device.name, device.type]), [["sda", "disk"], ["sda1", "part"]]);
+    assert.deepEqual(storage.devices[1].mountpoints, ["/"]);
     const scanUrl = `http://127.0.0.1:${port}/api/runtime/clamav/scan`;
     const noOrigin = await fetch(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
     assert.equal(noOrigin.status, 403);
@@ -300,18 +315,63 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(extraField.status, 400);
     const escapedScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "../outside" }) });
     assert.equal(escapedScan.status, 403);
-    const unavailableScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
-    const unavailableScanBody = await unavailableScan.json() as { error: string };
-    assert.equal(unavailableScan.status, 503, "must fail closed when signature DB is unavailable");
-    assert.match(unavailableScanBody.error, /İmza veritabanı yok/);
+    const safeScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    const safeScan = await safeScanRes.json() as { state: string; output: string };
+    assert.equal(safeScanRes.status, 200);
+    assert.equal(safeScan.state, "clean");
+    assert.match(safeScan.output, /fake clean scan/);
+    const infectedScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
+    const infectedScan = await infectedScanRes.json() as { state: string; output: string };
+    assert.equal(infectedScan.state, "detected");
+    assert.match(infectedScan.output, /Eicar-Test-Signature/);
+
     const uploadNoOrigin = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
       method: "POST", headers: { "content-type": "application/octet-stream" }, body: Buffer.from("test"),
     });
     assert.equal(uploadNoOrigin.status, 403);
-    const uploadStaleDb = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
-      method: "POST", headers: { origin: "null", "content-type": "application/octet-stream" }, body: Buffer.from("test"),
+    const uploadClean = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
+      method: "POST", headers: { origin: "null", "content-type": "application/octet-stream" }, body: Buffer.from("benign fixture"),
     });
-    assert.equal(uploadStaleDb.status, 503, "upload scan must fail closed without fresh signatures");
+    assert.equal((await uploadClean.json() as { state: string }).state, "clean");
+
+    const quarantineUrl = `http://127.0.0.1:${port}/api/runtime/clamav/quarantine`;
+    if (process.platform !== "win32") {
+      symlinkSync(join(rootDir, "infected.txt"), join(rootDir, "infected-link"));
+      const symlinkQuarantine = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected-link", confirm: true }) });
+      assert.equal(symlinkQuarantine.status, 400, "symlinks are never quarantined");
+      rmSync(join(rootDir, "infected-link"));
+      linkSync(join(rootDir, "infected.txt"), join(rootDir, "infected-hardlink"));
+      const hardlinkQuarantine = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
+      assert.equal(hardlinkQuarantine.status, 409, "hardlinked content is refused");
+      rmSync(join(rootDir, "infected-hardlink"));
+    }
+    const quarantineDenied = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
+    assert.equal(quarantineDenied.status, 400, "explicit confirmation must be required");
+    const quarantinedRes = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
+    const quarantined = await quarantinedRes.json() as { state: string; id: string };
+    assert.equal(quarantinedRes.status, 200);
+    assert.equal(quarantined.state, "quarantined");
+    assert.match(quarantined.id, /^[0-9a-f]{32}$/);
+    assert.equal(existsSync(join(rootDir, "infected.txt")), false, "quarantine moves the detected file");
+    const quarantineList = await (await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/quarantine`)).json() as { items: Array<{ id: string; name: string }> };
+    assert.ok(quarantineList.items.some(item => item.id === quarantined.id && item.name === "infected.txt"));
+    const quarantinePayload = join(rootDir, ".local", "share", "babelos", "quarantine", `${quarantined.id}.qtn`);
+    writeFileSync(quarantinePayload, "tampered");
+    const tamperedRestore = await fetch(`${quarantineUrl}/${quarantined.id}/restore`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    assert.equal(tamperedRestore.status, 409, "quarantine integrity mismatch must prevent restore");
+    writeFileSync(quarantinePayload, "harmless test fixture");
+    const restoreUrl = `${quarantineUrl}/${quarantined.id}/restore`;
+    writeFileSync(join(rootDir, "infected.txt"), "user replacement");
+    const noOverwrite = await fetch(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    assert.equal(noOverwrite.status, 409, "restore must never overwrite a newly-created file");
+    assert.equal(readFileSync(join(rootDir, "infected.txt"), "utf8"), "user replacement");
+    rmSync(join(rootDir, "infected.txt"));
+    const restoredRes = await fetch(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    const restored = await restoredRes.json() as { state: string; warning: boolean };
+    assert.equal(restoredRes.status, 200);
+    assert.equal(restored.state, "restored");
+    assert.equal(restored.warning, true);
+    assert.equal(readFileSync(join(rootDir, "infected.txt"), "utf8"), "harmless test fixture");
 
     // /health
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;

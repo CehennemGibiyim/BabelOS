@@ -116,8 +116,30 @@ test.describe("Eksik tamamlama", () => {
     await expect(props).toBeVisible();
     await expect(props).toContainText("terminal");
     await expect(props).toContainText("Terminal");
+    const shortcutName = props.getByRole("textbox", { name: "Kısayol adını değiştir" });
+    await shortcutName.fill("Terminal Testi");
+    await expect(shortcut).toHaveAttribute("title", "Terminal Testi");
+    await shortcutName.fill("");
+    await expect(shortcut).toHaveAttribute("title", "Terminal");
+    const iconImage = shortcut.locator("img");
+    const defaultIcon = await iconImage.getAttribute("src");
+    if (!defaultIcon) throw new Error("Shortcut icon has no source");
+    const iconChoice = props.getByRole("combobox", { name: "Kısayol simgesi" });
+    await iconChoice.selectOption("browser");
+    await expect.poll(() => iconImage.getAttribute("src")).not.toBe(defaultIcon);
+    await iconChoice.selectOption("terminal");
+    await expect(iconImage).toHaveAttribute("src", defaultIcon);
     await props.getByRole("button", { name: "Kapat" }).click();
     await expect(props).toHaveCount(0);
+    await shortcut.click({ button: "right" });
+    await page.locator("[data-menu-props]").click();
+    await page.locator("[data-app-props]").getByRole("button", { name: "Kısayolu masaüstünden kaldır" }).click();
+    await expect(shortcut).toHaveCount(0);
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("switch", { name: "Terminal masaüstünde göster" }).check();
+    await expect(shortcut).toBeVisible();
   });
 
   test("BabelOS logo rotates with a moving inner glint on hover", async ({ page }) => {

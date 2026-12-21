@@ -14,6 +14,19 @@ function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld('babelNative', Object.freeze({
   webview: true,
+  hostFiles: Object.freeze({
+    revoke: (token) => ipcRenderer.invoke('babelos-host-files:revoke', token),
+    choose: () => ipcRenderer.invoke('babelos-host-files:choose'),
+    list: (token, relative = '') => ipcRenderer.invoke('babelos-host-files:list', token, relative),
+    readText: (token, relative) => ipcRenderer.invoke('babelos-host-files:readText', token, relative),
+    createDirectory: (token, parent, name) => ipcRenderer.invoke('babelos-host-files:createDirectory', token, parent, name),
+    rename: (token, relative, name) => ipcRenderer.invoke('babelos-host-files:rename', token, relative, name),
+    copyFile: (token, relative, name) => ipcRenderer.invoke('babelos-host-files:copyFile', token, relative, name),
+    move: (token, relative, destination) => ipcRenderer.invoke('babelos-host-files:move', token, relative, destination),
+    trash: (token, relative) => ipcRenderer.invoke('babelos-host-files:trash', token, relative),
+    listTrash: (token) => ipcRenderer.invoke('babelos-host-files:listTrash', token),
+    restore: (token, id) => ipcRenderer.invoke('babelos-host-files:restore', token, id),
+  }),
   extensions: Object.freeze({
     load: (manifest) => call('load', manifest),
     remove: (id) => call('remove', id),

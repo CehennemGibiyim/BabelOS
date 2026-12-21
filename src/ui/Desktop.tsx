@@ -1,5 +1,5 @@
 import { LIVE_SCENES, appMeta } from "../os/appmeta";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronRight, Eye, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
@@ -7,7 +7,7 @@ import { useOS } from "../os/store";
 import { checkUpdate } from "../os/update";
 import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
-import { AppIcon } from "./AppIcon";
+import { APP_ICON_IDS, AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
@@ -188,8 +188,8 @@ export function Desktop() {
   const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [desktopSort, setDesktopSort] = useState<"default" | "name">("default");
-  const [autoArrange, setAutoArrange] = useState(true);
+  const [desktopSort, setDesktopSort] = useState<"default" | "name">(() => settings.desktopSort ?? "default");
+  const [autoArrange, setAutoArrange] = useState(() => settings.autoArrangeIcons ?? true);
   const [desktopRefresh, setDesktopRefresh] = useState(0);
   const [menuTargetApp, setMenuTargetApp] = useState<{ id: string; name: string } | null>(null);
   const [appProps, setAppProps] = useState<{ id: string; name: string } | null>(null);
@@ -235,6 +235,29 @@ export function Desktop() {
         return;
       }
       if (immersive) return;
+      const target = e.target as HTMLElement | null;
+      const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !typing && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        const win = os.windows.filter(w => (w.workspace ?? 1) === os.activeWorkspace && !w.minimized).sort((a, b) => b.z - a.z)[0];
+        if (win) {
+          e.preventDefault();
+          const desktop = document.querySelector<HTMLElement>(".desktop");
+          const dock = desktop?.querySelector<HTMLElement>(".dock");
+          const width = desktop?.clientWidth ?? window.innerWidth;
+          const top = Number.parseFloat(desktop ? getComputedStyle(desktop).getPropertyValue("--bar-h") : "48") || 48;
+          const dockTop = dock && desktop ? dock.getBoundingClientRect().top - desktop.getBoundingClientRect().top : window.innerHeight - 70;
+          const height = Math.max(260, Math.floor(dockTop - top - 18));
+          const half = Math.floor((width - 20) / 2);
+          if (e.key === "ArrowUp") {
+            if (!win.maximized) useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: true } : w) }));
+          } else if (e.key === "ArrowDown") {
+            if (win.maximized) useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: false } : w) }));
+          } else {
+            useOS.setState(state => ({ windows: state.windows.map(w => w.id === win.id ? { ...w, maximized: false, x: e.key === "ArrowLeft" ? 6 : half + 14, y: top + 8, w: half, h: height } : w) }));
+          }
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setMenu(null);
@@ -339,6 +362,7 @@ export function Desktop() {
 
   return (
     <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
+      style={{ "--accent": settings.accent } as CSSProperties}
       onContextMenu={e => {
         if (immersive || launcher || spotlight || startMenu || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
         e.preventDefault();
@@ -377,10 +401,13 @@ export function Desktop() {
           ))}
         </div>
         <Dock active={active?.id} />
-        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort} setSortBy={setDesktopSort} autoArrange={autoArrange} setAutoArrange={setAutoArrange}
+        {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort}
+          setSortBy={value => { setDesktopSort(value); useOS.getState().patchSettings({ desktopSort: value }); }}
+          autoArrange={autoArrange} setAutoArrange={value => { setAutoArrange(value); useOS.getState().patchSettings({ autoArrangeIcons: value }); }}
           refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);
+          const defaultShortcutName = appProps.id === "computer" ? t("files.nav.computer") : appProps.id.startsWith("custom:") ? appProps.name : t(`app.${appProps.id}`);
           return (
             <div className="menu-dismiss" onClick={() => setAppProps(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setAppProps(null); }}>
               <div className="tray-popup context-popup" style={{ left: "50%", top: "45%", transform: "translate(-50%, -50%)" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("m.props")} data-app-props>
@@ -391,11 +418,40 @@ export function Desktop() {
                     <div className="text-[11px] text-white/50">{meta.category}</div>
                   </div>
                 </div>
+                <label className="mx-3 mb-3 block text-[11px] text-white/55">
+                  <span className="mb-1 block">{t("m.renameShortcut")}</span>
+                  <input aria-label={t("m.renameShortcut")} value={settings.desktopShortcutNames?.[appProps.id] ?? ""} placeholder={defaultShortcutName}
+                    maxLength={40} onChange={e => {
+                      const value = e.target.value;
+                      const names = { ...(settings.desktopShortcutNames ?? {}) };
+                      if (!value.trim()) delete names[appProps.id]; else names[appProps.id] = value;
+                      useOS.getState().patchSettings({ desktopShortcutNames: names });
+                      setAppProps({ ...appProps, name: value.trim() || defaultShortcutName });
+                    }} className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs text-white" />
+                </label>
                 <dl className="space-y-1 px-3 pb-2 text-[11.5px]">
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsId")}</dt><dd className="font-mono text-white/85">{appProps.id}</dd></div>
                   <div className="flex gap-2"><dt className="w-20 shrink-0 text-white/45">{t("m.propsDesc")}</dt><dd className="text-white/85">{meta.desc}</dd></div>
                 </dl>
-                <div className="flex justify-end px-3 pb-1">
+                <label className="mx-3 mb-3 block text-[11px] text-white/55">
+                  <span className="mb-1 block">{t("m.icon")}</span>
+                  <select aria-label={t("m.icon")} value={settings.appIconOverrides?.[appProps.id] ?? appProps.id}
+                    onChange={e => {
+                      const overrides = { ...(settings.appIconOverrides ?? {}) };
+                      if (e.target.value === appProps.id) delete overrides[appProps.id]; else overrides[appProps.id] = e.target.value;
+                      useOS.getState().patchSettings({ appIconOverrides: overrides });
+                    }} className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs text-white">
+                    <option value={appProps.id}>{t("m.iconDefault")}</option>
+                    {APP_ICON_IDS.filter(iconId => iconId !== appProps.id).map(iconId => <option key={iconId} value={iconId}>{iconId}</option>)}
+                  </select>
+                </label>
+                <div className="flex justify-between gap-2 px-3 pb-1">
+                  <button className="menu-option text-rose-300 hover:text-rose-200" onClick={() => {
+                    const hidden = new Set(settings.hiddenDesktopShortcuts ?? []);
+                    hidden.add(appProps.id);
+                    useOS.getState().patchSettings({ hiddenDesktopShortcuts: [...hidden] });
+                    setAppProps(null);
+                  }}>{t("m.removeShortcut")}</button>
                   <button className="menu-option" onClick={() => setAppProps(null)}>{t("m.propsClose")}</button>
                 </div>
               </div>

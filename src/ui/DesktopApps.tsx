@@ -7,7 +7,10 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
-const shortcuts = ["computer", "files", "assistant", "terminal", "forge", "store", "control"];
+export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
+const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
+const NO_HIDDEN_SHORTCUTS: string[] = [];
+const NO_ICON_ORDER: string[] = [];
 const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
 const utilities = ["monitor", "settings"];
 
@@ -15,24 +18,47 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
+  const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? EMPTY_SHORTCUT_NAMES);
+  const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? NO_HIDDEN_SHORTCUTS);
+  const iconOrder = useOS(s => s.settings.desktopIconOrder ?? NO_ICON_ORDER);
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
   // Kurulu paketler kısayolu kapatmadıkça masaüstünde kalır (Windows masaüstü gibi).
   const installed = custom.filter(app => app.shortcut !== false);
-  const apps = shortcuts.map(id => ({ id, name: t(`app.${id}`) })).concat(
-    installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
-  );
+  const apps: { id: string; name: string }[] = [
+    ...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
+    ...installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
+  ];
   const hidden = installed.length - Math.min(installed.length, 6);
-  const orderedApps = sortBy === "name" ? [...apps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : apps;
+  const visibleApps = apps.filter(app => !hiddenShortcuts.includes(app.id));
+  const orderedApps = autoArrange
+    ? sortBy === "name" ? [...visibleApps].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) : visibleApps
+    : [...visibleApps].sort((a, b) => {
+      const ai = iconOrder.indexOf(a.id), bi = iconOrder.indexOf(b.id);
+      return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+    });
+  const reorderShortcut = (source: string, target: string) => {
+    if (!source || source === target || !visibleApps.some(app => app.id === source)) return;
+    const allIds = [...apps.map(app => app.id)];
+    const current = [...iconOrder.filter(id => allIds.includes(id)), ...allIds.filter(id => !iconOrder.includes(id))];
+    const from = current.indexOf(source), to = current.indexOf(target);
+    if (from < 0 || to < 0) return;
+    current.splice(to, 0, current.splice(from, 1)[0]);
+    useOS.getState().patchSettings({ desktopIconOrder: current });
+  };
   return (
     <nav className="desktop-icons" data-iconsize={iconSize} data-effects={effects ? "on" : "off"} data-sort={sortBy} data-auto-arrange={autoArrange ? "on" : "off"}>
-      {orderedApps.map(app => (
-        <button key={app.id} className="desktop-shortcut" title={app.name} data-app={app.id}
+      {orderedApps.map(app => {
+        const label = shortcutNames[app.id]?.trim() || app.name;
+        return <button key={app.id} className="desktop-shortcut" title={label} data-app={app.id} draggable={!autoArrange}
+          onDragStart={e => { if (!autoArrange) { e.dataTransfer.setData("application/x-babelos-shortcut", app.id); e.dataTransfer.effectAllowed = "move"; } }}
+          onDragOver={e => { if (e.dataTransfer.types.includes("application/x-babelos-shortcut")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
+          onDrop={e => { const source = e.dataTransfer.getData("application/x-babelos-shortcut"); if (source) { e.preventDefault(); e.stopPropagation(); reorderShortcut(source, app.id); } }}
           onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
           <AppIcon id={app.id} />
-          <span className="shortcut-text">{app.name}</span>
-        </button>
-      ))}
+          <span className="shortcut-text">{label}</span>
+        </button>;
+      })}
       {hidden > 0 && (
         <button className="desktop-shortcut" title={t("desk.more", { count: hidden })}
           onClick={() => useOS.setState({ launcher: true })}>
@@ -51,6 +77,8 @@ export function Dock({ active }: { active?: string }) {
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
   const startMenu = useOS(s => s.startMenu);
+  const dockAlignment = useOS(s => s.settings.dockAlignment ?? "center");
+  const dockAutoHide = useOS(s => s.settings.dockAutoHide ?? false);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const running = [...new Set(windows.map(w => w.appId))];
@@ -97,7 +125,9 @@ export function Dock({ active }: { active?: string }) {
   }
 
   return (
-    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} aria-label="Dock">
+    <>
+    {dockAutoHide && <button type="button" className="dock-reveal" aria-label={t("set.taskbar.reveal")} title={t("set.taskbar.reveal")} onClick={() => useOS.getState().patchSettings({ dockAutoHide: false })} />}
+    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} data-autohide={dockAutoHide} aria-label={t("set.taskbar.title")}>
       <button className="dock-button start-button" data-start-button aria-label={t("start.title")}
         aria-expanded={startMenu}
         onClick={() => useOS.setState({ startMenu: !startMenu, launcher: false, spotlight: false })}>
@@ -127,6 +157,7 @@ export function Dock({ active }: { active?: string }) {
       <span className="dock-divider dock-utilities" />
       {utilities.map(icon)}
     </nav>
+    </>
   );
 }
 

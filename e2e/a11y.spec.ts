@@ -15,6 +15,8 @@ test("kritik/serious erişilebilirlik ihlali yok (masaüstü + Ayarlar)", async 
       .filter((v) => v.impact === "critical" || v.impact === "serious")
       .map((v) => `${v.id} (${v.impact}, ${v.nodes.length} düğüm): ${v.help}`);
 
+  // Avoid sampling opacity halfway through the desktop/window entrance animations.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
   await expect(page.locator(".desktop")).toBeVisible();
 

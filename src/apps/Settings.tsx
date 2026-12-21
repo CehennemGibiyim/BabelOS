@@ -13,6 +13,8 @@ import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
 import { Btn, Field, Glyph, Panel, Segmented } from "../ui/kit";
+import { APP_ICON_IDS } from "../ui/AppIcon";
+import { DESKTOP_SHORTCUTS } from "../ui/DesktopApps";
 import { useCustom } from "../os/custom";
 import { hardware, memoryGB } from "./ControlPanel";
 import { installReadyApp, READY_APPS } from "../os/forge";
@@ -30,6 +32,15 @@ import {
 
 type Tab = "home" | "gorunum" | "ai" | "uygulamalar" | "kullanici" | "depo" | "update" | "hakkinda";
 type SettingsCategory = { id: string; titleKey: string; descKey: string; Icon: LucideIcon; tab?: Tab; control?: string; app?: string };
+const ACCENT_COLORS = [
+  { value: "#0078d4", labelKey: "set.accent.blue" },
+  { value: "#7c5cff", labelKey: "set.accent.violet" },
+  { value: "#00a884", labelKey: "set.accent.green" },
+  { value: "#e7a500", labelKey: "set.accent.amber" },
+  { value: "#d83b75", labelKey: "set.accent.rose" },
+  { value: "#00a6c7", labelKey: "set.accent.cyan" },
+] as const;
+
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: "system", titleKey: "win.settings.system", descKey: "win.settings.system.d", Icon: Monitor, tab: "hakkinda" },
   { id: "devices", titleKey: "win.settings.devices", descKey: "win.settings.devices.d", Icon: Bluetooth, control: "bt" },
@@ -281,6 +292,38 @@ export function Settings({ win }: { win: WindowState }) {
               />
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.theme.note")}</p>
             </Panel>
+            <Panel title={t("set.accent.title")}>
+              <div role="group" aria-label={t("set.accent.title")} className="flex flex-wrap gap-2">
+                {ACCENT_COLORS.map(({ value, labelKey }) => <button key={value} type="button" title={t(labelKey)} aria-label={t(labelKey)} aria-pressed={settings.accent === value}
+                  onClick={() => patchSettings({ accent: value })}
+                  className="grid size-9 place-items-center rounded-full border-2 border-white/25 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  style={{ backgroundColor: value, outline: settings.accent === value ? `2px solid ${value}` : undefined, outlineOffset: 3 }}>
+                  {settings.accent === value && <span aria-hidden="true" className="text-sm font-bold text-white">✓</span>}
+                </button>)}
+              </div>
+              <label className="mt-4 flex items-center justify-between gap-3 text-xs text-white/75">
+                {t("set.accent.custom")}
+                <input type="color" aria-label={t("set.accent.custom")} value={/^#[\da-f]{6}$/i.test(settings.accent) ? settings.accent : "#7c5cff"}
+                  onChange={e => patchSettings({ accent: e.target.value })} className="size-9 cursor-pointer rounded-md border border-white/20 bg-transparent p-0.5" />
+              </label>
+              <p className="mt-3 text-[11px] leading-relaxed text-white/55">{t("set.accent.hint")}</p>
+            </Panel>
+            <Panel title={t("set.taskbar.title")}>
+              <Segmented
+                value={settings.dockAlignment ?? "center"}
+                onChange={(v) => patchSettings({ dockAlignment: v as "left" | "center" })}
+                options={[
+                  { value: "left", label: t("set.taskbar.left") },
+                  { value: "center", label: t("set.taskbar.center") },
+                ]}
+              />
+              <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 text-sm">
+                {t("set.taskbar.autohide")}
+                <input type="checkbox" role="switch" className="desktop-switch" checked={settings.dockAutoHide ?? false}
+                  onChange={e => patchSettings({ dockAutoHide: e.target.checked })} />
+              </label>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.taskbar.hint")}</p>
+            </Panel>
             <Panel title={t("set.ws.panel")}>
               <Segmented
                 value={String(settings.workspaces ?? 1)}
@@ -290,6 +333,44 @@ export function Settings({ win }: { win: WindowState }) {
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.ws.note")}</p>
             </Panel>
             <Appearance />
+            <Panel title={t("set.shortcuts.title")}>
+              <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.shortcuts.hint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
+                  ...customApps.map(app => ({ id: `custom:${app.id}`, name: app.name }))].map(shortcut => {
+                  const hidden = (settings.hiddenDesktopShortcuts ?? []).includes(shortcut.id);
+                  return <label key={shortcut.id} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-2.5 text-xs">
+                    <span className="min-w-0 truncate">{shortcut.name}</span>
+                    <input type="checkbox" role="switch" aria-label={t("set.shortcuts.visible", { name: shortcut.name })} className="desktop-switch" checked={!hidden}
+                      onChange={e => {
+                        const next = new Set(settings.hiddenDesktopShortcuts ?? []);
+                        if (e.target.checked) next.delete(shortcut.id); else next.add(shortcut.id);
+                        patchSettings({ hiddenDesktopShortcuts: [...next] });
+                      }} />
+                  </label>;
+                })}
+              </div>
+            </Panel>
+            <Panel title={t("set.icons.title")}>
+              <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.icons.hint")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {APPS.map(app => {
+                  const selected = settings.appIconOverrides?.[app.id] ?? app.id;
+                  return <label key={app.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-2">
+                    <span className="min-w-0 flex-1 truncate text-xs">{t(`app.${app.id}`)}</span>
+                    <select aria-label={t("set.icons.for", { name: t(`app.${app.id}`) })} value={selected}
+                      onChange={e => {
+                        const next = { ...(settings.appIconOverrides ?? {}) };
+                        if (e.target.value === app.id) delete next[app.id]; else next[app.id] = e.target.value;
+                        patchSettings({ appIconOverrides: next });
+                      }} className="max-w-[55%] rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white">
+                      <option value={app.id}>{t("set.icons.default")}</option>
+                      {APP_ICON_IDS.filter(iconId => iconId !== app.id).map(iconId => <option key={iconId} value={iconId}>{iconId}</option>)}
+                    </select>
+                  </label>;
+                })}
+              </div>
+            </Panel>
             <label className="block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>
               <select

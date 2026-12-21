@@ -84,6 +84,41 @@ test.describe("Denetim Masası", () => {
     await expect(status).toContainText("Wine + Wine Mono + Winetricks kurulu");
   });
 
+  test("Babel Guard confirms quarantine and warns on explicit restore", async ({ page }) => {
+    let items: Array<{ id: string; name: string; storedAt: string; size: number }> = [];
+    const id = "a".repeat(32);
+    await page.route("**/babelapi/runtime/clamav**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/quarantine") && route.request().method() === "POST") {
+        items = [{ id, name: "suspicious.bin", storedAt: "2026-12-13T00:00:00Z", size: 1024 }];
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "quarantined", id, name: "suspicious.bin" }) });
+      }
+      if (url.pathname.endsWith(`/quarantine/${id}/restore`)) {
+        items = [];
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "restored", warning: true }) });
+      }
+      if (url.pathname.endsWith("/quarantine"))
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items }) });
+      if (url.pathname.endsWith("/scan"))
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: "detected", output: "test signature" }) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ runtime: "clamav", installed: true, version: "ClamAV test", database: true, databaseAgeSeconds: 3600, fresh: true, timerEnabled: true, ready: true }) });
+    });
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.goto("./");
+    await page.getByTitle("Denetim Masası").click();
+    await page.locator(".cp-nav-item", { hasText: "Güvenlik" }).click();
+    const guard = page.getByTestId("babel-guard-panel");
+    await guard.getByRole("textbox", { name: "Kullanıcı dizinindeki dosya veya klasör yolu" }).fill("Documents/suspicious.bin");
+    await guard.getByRole("button", { name: "Tara" }).click();
+    await expect(guard).toContainText("Tehdit algılandı");
+    await guard.getByRole("button", { name: "Tekrar tara ve karantinaya taşı" }).click();
+    await expect(guard).toContainText("Dosya karantinaya taşındı");
+    await expect(guard).toContainText("suspicious.bin");
+    await guard.getByRole("button", { name: "Geri yükle" }).click();
+    await expect(guard).toContainText("Dosya geri yüklendi");
+    await expect(guard).toContainText("hâlâ zararlı olabilir");
+  });
+
   test("Güvenlik, Bluetooth ve Donanım/Ses kategorileri açılır", async ({ page }) => {
     await page.goto("./");
     await page.getByTitle("Denetim Masası").click();

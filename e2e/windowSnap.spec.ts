@@ -23,3 +23,40 @@ test("dragging a window to the screen edge snaps it to half the desktop", async 
   expect(after.y).toBeLessThan(before.y);
   expect(after.y).toBeCloseTo(56, 0);
 });
+
+test("dragging to a corner snaps the window into a quadrant", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="files"]').click();
+  const win = page.locator(".os-window").last();
+  const title = win.locator(".window-titlebar");
+  const box = await title.boundingBox();
+  if (!box) throw new Error("Window titlebar has no layout box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(1, 1, { steps: 12 });
+  await page.mouse.up();
+  const snapped = await win.boundingBox();
+  if (!snapped) throw new Error("Snapped window has no layout box");
+  expect(snapped.x).toBeLessThan(20);
+  expect(snapped.y).toBeCloseTo(56, 0);
+  expect(snapped.width).toBeGreaterThan(650);
+  expect(snapped.height).toBeGreaterThan(300);
+  expect(snapped.height).toBeLessThan(450);
+});
+
+test("Meta+Arrow snaps the active window left and Meta+ArrowUp maximizes it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="files"]').click();
+  const win = page.locator(".os-window").last();
+  await expect(win).toBeVisible();
+  await page.keyboard.press("Meta+ArrowLeft");
+  await expect.poll(async () => (await win.boundingBox())?.width ?? 0).toBeGreaterThan(650);
+  const snapped = await win.boundingBox();
+  if (!snapped) throw new Error("Snapped window has no layout box");
+  expect(snapped.x).toBeLessThan(20);
+  expect(snapped.width).toBeLessThan(730);
+  await page.keyboard.press("Meta+ArrowUp");
+  await expect.poll(async () => (await win.boundingBox())?.width ?? 0).toBeGreaterThan(1300);
+});

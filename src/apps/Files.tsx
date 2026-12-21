@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
+import { getDriveInventory, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -36,6 +38,29 @@ export function Files({ win }: { win: WindowState }) {
   };
   /** fs görünümü mü, çöp kutusu mu. */
   const [view, setView] = useState<"fs" | "trash">("fs");
+  const [driveInventory, setDriveInventory] = useState<DriveInventory | null>(null);
+  const [hostGrant, setHostGrant] = useState<{ token: string; name: string; relative: string } | null>(null);
+  const [hostEntries, setHostEntries] = useState<{ name: string; type: string }[] | null>(null);
+  const [hostPreview, setHostPreview] = useState<{ name: string; text: string } | null>(null);
+  const [hostTrash, setHostTrash] = useState<{ id: string; name: string; relative: string }[] | null>(null);
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: () => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; copyFile: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; move: (token: string, relative: string, destination: string) => Promise<{ ok: boolean; error?: string }>; trash: (token: string, relative: string) => Promise<{ ok: boolean; error?: string }>; listTrash: (token: string) => Promise<{ ok: boolean; entries?: { id: string; relative: string; name: string }[]; error?: string }>; restore: (token: string, id: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
+  const openHostFolder = async () => {
+    if (!hostBridge) return;
+    const picked = await hostBridge.choose();
+    if (!picked.ok || !picked.token) return;
+    if (hostGrant) await hostBridge.revoke(hostGrant.token);
+    const result = await hostBridge.list(picked.token, "");
+    if (result.ok) { setHostGrant({ token: picked.token, name: picked.name || "Selected folder", relative: "" }); setHostEntries(result.entries || []); }
+    else notify("Could not open folder", result.error || "Access failed", "⚠", "warn");
+  };
+
+  useEffect(() => {
+    if (cwd !== "/" || view !== "fs") return;
+    let cancelled = false;
+    setDriveInventory(null);
+    void getDriveInventory().then(result => { if (!cancelled) setDriveInventory(result); });
+    return () => { cancelled = true; };
+  }, [cwd, view]);
   const listHeading = useRef<HTMLDivElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
   const [addressEditing, setAddressEditing] = useState(false);
@@ -204,6 +229,7 @@ export function Files({ win }: { win: WindowState }) {
       <div className="hidden w-52 shrink-0 flex-col gap-1 border-r border-white/[0.07] bg-black/25 p-3 sm:flex">
         <div className="mb-2 text-[10px] uppercase tracking-widest text-white/30">babel-vfs</div>
         {[
+          { label: t("files.nav.computer"), path: "/" },
           { label: t("files.nav.home"), path: "/home/babel" },
           { label: t("files.nav.docs"), path: "/home/babel/Belgeler" },
           { label: t("files.nav.projects"), path: "/home/babel/Projeler" },
@@ -277,6 +303,7 @@ export function Files({ win }: { win: WindowState }) {
           <button type="button" aria-label={t(viewMode === "list" ? "files.view.grid" : "files.view.list")} title={t(viewMode === "list" ? "files.view.grid" : "files.view.list")}
             onClick={() => setViewMode(mode => mode === "list" ? "grid" : "list")}
             className="rounded-md bg-white/[0.07] px-2 py-1 text-[12px] text-white/65 hover:bg-white/15">{viewMode === "list" ? "▦" : "☷"}</button>
+          {hostBridge && <Btn size="sm" onClick={() => void openHostFolder()}><FolderOpen size={13} /> Open local folder</Btn>}
           <Btn size="sm" variant={view === "trash" ? "primary" : undefined} aria-pressed={view === "trash"}
             onClick={() => setView((v) => (v === "fs" ? "trash" : "fs"))}>
             {t("files.trash")}
@@ -288,6 +315,26 @@ export function Files({ win }: { win: WindowState }) {
             {t("files.newFile")}
           </Btn>
         </div>
+
+        {hostGrant && <section className="mx-3 mb-2 rounded-lg border border-sky-300/20 bg-sky-400/[0.04] p-2" aria-label="Local host folder" data-host-folder>
+          <div className="flex items-center justify-between text-xs"><strong>{hostGrant.name}{hostGrant.relative ? ` / ${hostGrant.relative}` : ""}</strong><span className="flex gap-3"><button onClick={async () => { const name = prompt("New folder name"); if (!name || !hostBridge || !hostGrant) return; const result = await hostBridge.createDirectory(hostGrant.token, hostGrant.relative, name); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); } else notify("Could not create folder", result.error || "Operation failed", "⚠", "warn"); }} className="text-sky-200">New folder</button><button onClick={async () => { if (!hostBridge || !hostGrant) return; const result = await hostBridge.listTrash(hostGrant.token); if (result.ok) setHostTrash(result.entries || []); }} className="text-sky-200">Recycle bin</button>{hostGrant.relative && <button onClick={async () => { if (!hostBridge) return; const parent = hostGrant.relative.split("/").slice(0, -1).join("/"); const result = await hostBridge.list(hostGrant.token, parent); if (result.ok) { setHostGrant({ ...hostGrant, relative: parent }); setHostEntries(result.entries || []); setHostPreview(null); } }} className="text-sky-200">Up</button>}<button onClick={() => { if (hostGrant) void hostBridge?.revoke(hostGrant.token); setHostGrant(null); setHostEntries(null); setHostPreview(null); }} className="text-white/60">Close</button></span></div>
+          <p className="my-1 text-[10px] text-white/45">Selected folder access only. No links are followed; text previews are limited to 1 MiB.</p>
+          {hostTrash && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>Recycle bin</strong><button onClick={() => setHostTrash(null)}>×</button></div>{hostTrash.map(item => <div key={item.id} className="flex justify-between text-xs"><span>{item.name}</span><button onClick={async () => { if (!hostBridge || !hostGrant) return; const result = await hostBridge.restore(hostGrant.token, item.id); if (result.ok) { const [trash, listing] = await Promise.all([hostBridge.listTrash(hostGrant.token), hostBridge.list(hostGrant.token, hostGrant.relative)]); setHostTrash(trash.entries || []); if (listing.ok) setHostEntries(listing.entries || []); } else notify("Could not restore", result.error || "Operation failed", "⚠", "warn"); }}>Restore</button></div>)}</div>}
+          {hostPreview && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{hostPreview.name}</strong><button onClick={() => setHostPreview(null)}>×</button></div><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-white/75">{hostPreview.text}</pre></div>}
+          <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <div key={entry.name} className="flex items-center"><button className="min-w-0 flex-1 truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {
+            if (!hostBridge || !hostGrant) return;
+            const relative = [hostGrant.relative, entry.name].filter(Boolean).join("/");
+            if (entry.type === "dir") {
+              const result = await hostBridge.list(hostGrant.token, relative);
+              if (result.ok) { setHostGrant({ ...hostGrant, relative }); setHostEntries(result.entries || []); }
+              else notify("Could not open folder", result.error || "Access failed", "⚠", "warn");
+            } else if (entry.type === "file") {
+              const result = await hostBridge.readText(hostGrant.token, relative);
+              if (result.ok) setHostPreview({ name: entry.name, text: result.text || "" });
+              else notify("Preview unavailable", result.error || "Access failed", "⚠", "warn");
+            }
+          }}>{entry.type === "dir" ? "📁" : "📄"} {entry.name}</button><button className="px-2 text-[10px] text-white/55 hover:text-white" onClick={async () => { const next = prompt("Rename to", entry.name); if (!next || !hostBridge || !hostGrant) return; const relative = [hostGrant.relative, entry.name].filter(Boolean).join("/"); const result = await hostBridge.rename(hostGrant.token, relative, next); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); setHostPreview(null); } else notify("Could not rename", result.error || "Operation failed", "⚠", "warn"); }}>Rename</button>{entry.type === "file" && <button className="px-2 text-[10px] text-white/55 hover:text-white" onClick={async () => { if (!hostBridge || !hostGrant) return; const copyName = prompt("Copy as", `Copy of ${entry.name}`); if (!copyName) return; const rel = [hostGrant.relative, entry.name].filter(Boolean).join("/"); const result = await hostBridge.copyFile(hostGrant.token, rel, copyName); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); } else notify("Could not copy", result.error || "Operation failed", "⚠", "warn"); }}>Copy</button>}<button className="px-2 text-[10px] text-white/55 hover:text-white" onClick={async () => { if (!hostBridge || !hostGrant) return; const destination = prompt("Move to folder (relative to selected folder)", hostGrant.relative); if (destination === null) return; const rel = [hostGrant.relative, entry.name].filter(Boolean).join("/"); const result = await hostBridge.move(hostGrant.token, rel, destination); if (result.ok) { const listing = await hostBridge.list(hostGrant.token, hostGrant.relative); if (listing.ok) setHostEntries(listing.entries || []); } else notify("Could not move", result.error || "Operation failed", "⚠", "warn"); }}>Move</button><button className="px-2 text-[10px] text-rose-300/70 hover:text-rose-200" onClick={async () => { if (!hostBridge || !hostGrant || !confirm(`Move ${entry.name} to the session recycle bin?`)) return; const rel = [hostGrant.relative, entry.name].filter(Boolean).join("/"); const result = await hostBridge.trash(hostGrant.token, rel); if (result.ok) { const [listing, trash] = await Promise.all([hostBridge.list(hostGrant.token, hostGrant.relative), hostBridge.listTrash(hostGrant.token)]); if (listing.ok) setHostEntries(listing.entries || []); if (trash.ok) setHostTrash(trash.entries || []); } else notify("Could not move to recycle bin", result.error || "Operation failed", "⚠", "warn"); }}>Delete</button></div>)}</div>
+        </section>}
 
         {creating && (
           <div className="flex gap-2 border-b border-white/[0.07] px-3 py-2">
@@ -337,6 +384,34 @@ export function Files({ win }: { win: WindowState }) {
             if (srcPath && parentOf(srcPath) !== normalize(cwd)) movePath(srcPath, cwd);
           }}
         >
+          {cwd === "/" && view === "fs" && <section aria-label={t("files.nav.computer")} className="mx-2 mb-4 rounded-xl border border-white/10 bg-white/[0.035] p-4">
+            <div className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-white/90"><HardDrive size={18} />{t("files.nav.computer")}</div>
+            <div className="mb-3 text-[11px] text-white/45">{t("files.drives.hint")}</div>
+            {driveInventory === null ? <div className="flex items-center gap-2 py-3 text-[12px] text-white/50"><LoaderCircle size={15} className="animate-spin" />{t("files.drives.loading")}</div> : <>
+              {driveInventory.source === "demo" && <div role="status" className="mb-3 flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-[11px] text-amber-100/80"><AlertTriangle size={14} />{t("files.drives.demo")}</div>}
+              {driveInventory.source === "unavailable" && <div role="status" className="mb-3 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-[11px] text-amber-100/80">{t("files.drives.unavailable", { error: driveInventory.error || "" })}</div>}
+              {driveInventory.source !== "unavailable" && !driveInventory.devices.length && <div className="py-3 text-[12px] text-white/50">{t("files.drives.empty")}</div>}
+              {driveInventory.devices.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{driveInventory.devices.map((drive, index) => {
+                const capacity = drive.size && drive.size > 0 ? drive.size : null;
+                const measured = drive.used !== null && drive.available !== null ? drive.used + drive.available : 0;
+                const percent = measured > 0 ? Math.min(100, Math.round(drive.used! / measured * 100)) : 0;
+                return <article key={`${drive.path}-${index}`} className="min-w-0 rounded-lg border border-white/10 bg-black/15 p-3" data-drive-type={drive.type}>
+                  <div className="flex items-start gap-2">
+                    {drive.removable ? <Usb size={20} className="mt-0.5 shrink-0 text-sky-300" /> : <HardDrive size={20} className="mt-0.5 shrink-0 text-sky-300" />}
+                    <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-semibold text-white/85">{drive.path} · {drive.label || drive.name}</div>
+                      <div className="mt-1 break-all text-[10.5px] text-white/45">{drive.model || drive.name} · {drive.filesystem || t("files.drives.unknownFs")}</div>
+                      <div className="mt-1 break-all text-[10px] text-white/35">{drive.mountpoints.length ? drive.mountpoints.join(", ") : t("files.drives.notMounted")}</div>
+                    </div>
+                  </div>
+                  {capacity !== null && <>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-sky-400" style={{ width: `${percent}%` }} /></div>
+                    <div className="mt-1 flex justify-between gap-2 text-[10px] text-white/45"><span>{measured > 0 ? `${formatBytes(drive.available!)} ${t("files.drives.free")}` : t("files.drives.capacity")}</span><span>{formatBytes(capacity)}</span></div>
+                  </>}
+                  <div className="mt-2 text-[10px] text-white/35">{drive.readOnly ? t("files.drives.readOnly") : t("files.drives.online")}</div>
+                </article>;
+              })}</div>}
+            </>}
+          </section>}
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
             {view === "trash" ? t("files.trash.hint") : t("files.hint")}
           </div>
