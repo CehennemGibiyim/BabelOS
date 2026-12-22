@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildKit } from "../src/os/buildkit";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -106,13 +106,16 @@ test("ISO provides and starts a local PipeWire audio stack plus Bluetooth", () =
   const files = buildKit();
   const packages = files.find(file => file.path.endsWith("/packages.x86_64"))?.content ?? "";
   const install = files.find(file => file.path.endsWith("/babel-install"))?.content ?? "";
-  const hypr = files.find(file => file.path.endsWith("hyprland.conf"))?.content ?? "";
+  const hypr = files.find(file => file.path === "shell/hyprland.lua")?.content ?? "";
+  const build = files.find(file => file.path === "build.sh")?.content ?? "";
   for (const pkg of ["pipewire", "pipewire-alsa", "pipewire-pulse", "wireplumber", "alsa-utils", "bluez", "bluez-utils"]) {
     assert.match(packages, new RegExp(`^${pkg}$`, "m"), `live ISO missing ${pkg}`);
     assert.ok(install.includes(pkg), `installed system missing ${pkg}`);
   }
   assert.match(hypr, /systemctl --user start pipewire\.socket pipewire-pulse\.socket wireplumber\.service/);
-  assert.match(hypr, /sudo systemctl start NetworkManager nftables smbd sshd bluetooth/);
+  // Ağ servisleri sistem düzeyinde etkin (canlı: build.sh, kurulu: babel-install).
+  assert.match(build, /bluetooth\.target\.wants\/bluetooth\.service/);
+  assert.match(install, /^  systemctl --root=\/mnt enable NetworkManager bluetooth nftables sshd smb ollama systemd-timesyncd$/m);
 });
 
 test("Babel Guard is included, updates official signatures on a timer and scans only explicit paths", () => {
@@ -153,9 +156,94 @@ test("babel-hwreport covers platform devices privately and reports write failure
   assert.doesNotMatch(report.content, /modprobe|pacman -S|systemctl enable/);
 });
 
-test("buildkit: hyprland.conf ayarlardaki klavye düzenini kullanır", () => {
-  const conf = (k: string) => buildKit(k).find(f => f.path.endsWith("hyprland.conf"))?.content ?? "";
-  assert.ok(conf("de").includes("kb_layout = de"));
-  assert.ok(conf("tr").includes("kb_layout = tr"));
-  assert.ok(!conf("de").includes("kb_layout = tr"));
+test("buildkit: hyprland.lua ayarlardaki klavye düzenini kullanır", () => {
+  const conf = (k: string) => buildKit(k).find(f => f.path === "shell/hyprland.lua")?.content ?? "";
+  assert.ok(conf("de").includes('kb_layout = "de",'));
+  assert.ok(conf("tr").includes('kb_layout = "tr",'));
+  assert.ok(!conf("de").includes('kb_layout = "tr"'));
+  // Lua'ya kod enjekte edilemez.
+  assert.ok(conf('de" } os.execute("id") --').includes('kb_layout = "tr",'));
+});
+
+/** babel-install'ı gerçek disk olmadan koşar: aygıt araçları kayıt tutan taklitlerdir,
+    /mnt geçici dizine, root ve blok aygıtı denetimleri serbest bırakılmıştır. */
+function dryRunInstall(disk: string, env: Record<string, string> = {}, args: string[] = []) {
+  const tmp = mkdtempSync(join(tmpdir(), "babel-install-"));
+  const bin = join(tmp, "bin");
+  const target = join(tmp, "mnt");
+  const log = join(tmp, "log");
+  mkdirSync(bin);
+  mkdirSync(target);
+  const stub = (name: string, body = "") => {
+    writeFileSync(join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${log}"\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  for (const name of ["sgdisk", "mkfs.fat", "mkfs.ext4", "mount", "umount", "udevadm", "cp", "systemctl", "nm-online"]) stub(name);
+  stub("lsblk", `case "$*" in *TYPE*) echo disk ;; esac`);
+  stub("blkid", "echo 1111-2222");
+  stub("pacman", `[ "\${FAIL_SYNC:-}" = 1 ] && exit 1 || exit 0`);
+  stub("pacstrap", `mkdir -p "$2/etc"`);
+  stub("genfstab", "echo '# fstab'");
+  stub("arch-chroot", `case "$*" in *chpasswd) cat >> "${log}" ;; esac`);
+  stub("install", `if [ "$2" = /dev/stdin ]; then mkdir -p "$(dirname "$3")"; cat > "$3"; fi`);
+  const script = buildKit().find((f) => f.path.endsWith("/babel-install"))!.content
+    .replace('[[ "$EUID" -eq 0 ]] ||', "true ||")
+    .replace('-b "$DISK"', '-n "$DISK"')
+    .replaceAll("/mnt", target);
+  const run = spawnSync("bash", ["-c", script, "babel-install", disk, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env, PATH: `${bin}:${process.env.PATH}`, BABELOS_ALLOW_INSTALL: "1", BABELOS_CONFIRM_DISK: disk,
+      BABELOS_INSTALL_DELAY: "0", BABELOS_PASSWORD: "parola", BABELOS_MINIMAL: "", ...env,
+    },
+  });
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  const result = {
+    run, calls: read(log),
+    entry: read(join(target, "boot/loader/entries/babel.conf")),
+    sudoers: read(join(target, "etc/sudoers.d/10-wheel")),
+  };
+  rmSync(tmp, { recursive: true, force: true });
+  return result;
+}
+
+const posixShell = process.platform !== "win32";
+
+test("installer dry run: repository check precedes erase; user, boot and services are set up", { skip: !posixShell }, () => {
+  const { run, calls, entry, sudoers } = dryRunInstall("/dev/nvme0n1");
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /\[8\/8\] tamam/);
+  const at = (text: string) => { const i = calls.indexOf(text); assert.ok(i >= 0, `çağrı yok: ${text}\n${calls}`); return i; };
+  assert.ok(at("pacman -Sy --dbpath") < at("sgdisk --zap-all /dev/nvme0n1"));
+  at("mkfs.fat -F32 /dev/nvme0n1p1");
+  at("mkfs.ext4 -F /dev/nvme0n1p2");
+  assert.match(calls, /^mount --mkdir -o fmask=0077,dmask=0077 \/dev\/nvme0n1p1 .*\/boot$/m);
+  const pacstrap = calls.split("\n").find((line) => line.startsWith("pacstrap -K "))?.split(" ") ?? [];
+  for (const pkg of ["base", "linux-firmware", "hyprland", "udisks2", "polkit-gnome", "nftables"]) {
+    assert.ok(pacstrap.includes(pkg), `pacstrap: ${pkg} yok`);
+  }
+  assert.doesNotMatch(calls, /^pacstrap .*(nvidia|--noconfirm)/m);
+  assert.match(calls, /^arch-chroot .* useradd --create-home --groups wheel --shell \/bin\/bash babel$/m);
+  assert.match(calls, /^babel:parola$/m);
+  assert.match(calls, /^systemctl --root=.* --global enable babeld\.service$/m);
+  assert.match(entry, /linux {3}\/vmlinuz-linux/);
+  assert.match(entry, /options root=UUID=1111-2222 rw/);
+  assert.equal(sudoers, "%wheel ALL=(ALL:ALL) ALL\n");
+});
+
+test("installer dry run: unreachable repositories leave the disk untouched", { skip: !posixShell }, () => {
+  const { run, calls } = dryRunInstall("/dev/sda", { FAIL_SYNC: "1" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /disk değiştirilmedi/);
+  assert.doesNotMatch(calls, /^(sgdisk|mkfs|mount|pacstrap)/m);
+});
+
+test("installer dry run: sdX partition names; --nvidia selects the open kernel modules", { skip: !posixShell }, () => {
+  const { run, calls } = dryRunInstall("/dev/sda", {}, ["--nvidia"]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(calls, /^mkfs\.ext4 -F \/dev\/sda2$/m);
+  assert.match(calls, /^pacstrap -K .* nvidia-open nvidia-utils$/m);
+  const unknown = dryRunInstall("/dev/sda", {}, ["--zfs"]);
+  assert.equal(unknown.run.status, 1);
+  assert.equal(unknown.calls, "", "bilinmeyen seçenekte hiçbir araç çalışmamalı");
 });

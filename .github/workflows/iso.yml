@@ -148,6 +148,13 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: babelos-iso
+      # Barındırılan runner'da /dev/kvm varsayılan kullanıcıya kapalıdır; açılmazsa
+      # QEMU TCG ile çok yavaş koşar.
+      - name: KVM erişimi
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: QEMU serial boot smoke
         run: |
           sudo apt-get update
@@ -189,6 +196,13 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: babelos-iso
+      # Barındırılan runner'da /dev/kvm varsayılan kullanıcıya kapalıdır; açılmazsa
+      # QEMU TCG ile çok yavaş koşar.
+      - name: KVM erişimi
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: apt update
         run: sudo apt-get update
       - name: apt install (qemu + ovmf)
@@ -207,6 +221,8 @@ jobs:
           command -v qemu-img || { echo "::error::qemu-img yok"; exit 1; }
           python3 --version
       - name: QEMU install smoke (UEFI + babel-install + EFI disk boot)
+        # bash = pipefail: tee, script hatasını yutmasın (eski sahte yeşil).
+        shell: bash
         run: |
           ISO=$(ls ./*.iso | head -n1)
           echo "ISO: $ISO"

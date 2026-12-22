@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildKit } from "../src/os/buildkit";
@@ -23,7 +23,9 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/syslinux/syslinux.cfg",
     "babelos-profile/efiboot/loader/loader.conf",
     "babelos-profile/efiboot/loader/entries/babelos.conf",
-    "babelos-profile/airootfs/etc/systemd/system/babeld.service",
+    "babelos-profile/airootfs/etc/systemd/user/babeld.service",
+    "babelos-profile/airootfs/usr/local/bin/babel-shell",
+    "shell/hyprland.lua",
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
     "babelos-profile/airootfs/usr/local/bin/babel-wine",
@@ -38,7 +40,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
 });
 
 test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
-  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install"));
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-shell") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install"));
   assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
   const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
   try {
@@ -61,7 +63,7 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
 test("ISO install smoke checks live network, Bluetooth and audio package/service readiness", () => {
   const smoke = readFileSync(join(process.cwd(), ".github/scripts/install-smoke.py"), "utf8");
   for (const expected of [
-    "systemctl start nftables smbd sshd NetworkManager bluetooth",
+    "systemctl start nftables smb sshd NetworkManager bluetooth",
     "systemctl is-active -q NetworkManager",
     "systemctl is-active -q bluetooth",
     "nft list chain inet filter input | grep -q 'policy drop'",
@@ -136,7 +138,9 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(install, /exit 1/, "babel-install kapağı exit 1 içermeli");
   assert.match(install, /BABELOS_MINIMAL/, "babel-install minimal (CI) modu yok");
   assert.match(install, /loader\/entries\/babel\.conf/, "EFI boot entry dosyası yazılmıyor — systemd-boot boot edemez");
-  assert.match(install, /--noconfirm/, "pacstrap --noconfirm yok (CI interaktif takılır)");
+  // pacstrap -i olmadan zaten etkileşimsizdir; "--noconfirm" seçeneğini kabul etmez.
+  assert.match(install, /^pacstrap -K \/mnt \$PKGS$/m, "pacstrap çağrısı yok");
+  assert.doesNotMatch(install, /pacstrap [^\n]*--noconfirm/);
   assert.match(install, /--nvidia/, "babel-install --nvidia (NVIDIA sürücü seçeneği) yok");
   assert.match(install, /babel-hwreport/, "babel-install --help donanım raporunu anmıyor");
 
@@ -152,19 +156,105 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
 
 
   // Wayland kabuk kiosk yapısı: web kabuğu otomatik tam ekran açılmalı.
-  const hypr = kit.find((f) => f.path === "shell/hyprland.conf");
-  assert.ok(hypr, "shell/hyprland.conf yok");
-  assert.match(
-    hypr!.content,
-    /exec-once = chromium --app=file:\/\/\/opt\/babel\/web-demo\/index\.html [^\n]*--start-fullscreen/,
-    "web kabuğu exec-once satırı tam ekran değil",
-  );
-  assert.match(hypr!.content, /exec-once = \/usr\/bin\/python3 .*babeld\.py/, "babeld autostart yok");
-  assert.match(hypr!.content, /input:touchdevice/, "dokunmatik ekran/tablet girişi (input:touchdevice) yok");
+  // Hyprland ≥ 0.57 yalnız Lua yapılandırmasını okur (hyprland.conf yok sayılır).
+  assert.ok(!paths.includes("shell/hyprland.conf"), "Hyprland artık hyprland.conf okumuyor");
+  const hypr = kit.find((f) => f.path === "shell/hyprland.lua");
+  assert.ok(hypr, "shell/hyprland.lua yok");
+  assert.match(hypr!.content, /hl\.on\("hyprland\.start"/);
+  assert.match(hypr!.content, /hl\.exec_cmd\("babel-shell --start-fullscreen [^"]*"\)/, "web kabuğu tam ekran açılmıyor");
+  assert.doesNotMatch(hypr!.content, /exec_cmd\("[^"]*(babeld\.py|sudo|ollama serve)/, "babeld/ollama/ağ servisleri systemd'de, sudo yok");
+  assert.match(hypr!.content, /touchdevice/, "dokunmatik ekran/tablet girişi (touchdevice) yok");
   assert.match(hypr!.content, /XDG_DATA_DIRS.*flatpak\/exports\/share/, "Flatpak desktop entries Wofi arama yoluna eklenmeli");
 
   const syslinux = kit.find((f) => f.path.endsWith("syslinux/syslinux.cfg"))!.content;
   assert.match(syslinux, /SERIAL 0 115200/, "serial konsol açık olmalı (boot smoke)");
   assert.match(syslinux, /console=ttyS0,115200/, "kernel cmdline serial vermeli");
   assert.match(syslinux, /archisobasedir=%INSTALL_DIR%/);
+});
+
+const file = (path: string) => kit.find((f) => f.path === path)?.content ?? "";
+const airootfs = (path: string) => file(`babelos-profile/airootfs/${path}`);
+
+test("kit: mkarchiso mod korumadığı için her komut ve gizli dosya file_permissions'ta", () => {
+  const profiledef = file("babelos-profile/profiledef.sh");
+  const commands = paths.filter((p) => /^babelos-profile\/airootfs\/usr\/local\/(bin|libexec)\//.test(p));
+  assert.ok(commands.length >= 10);
+  for (const p of commands) {
+    const target = p.slice("babelos-profile/airootfs".length);
+    assert.ok(profiledef.includes(`["${target}"]="root:root:755"`), `çalıştırma izni yok: ${target}`);
+  }
+  assert.match(profiledef, /\["\/etc\/shadow"\]="0:0:400"/);
+  assert.match(profiledef, /\["\/etc\/sudoers\.d\/10-babelos-live"\]="0:0:440"/);
+});
+
+test("kit: canlı ISO girişten masaüstüne ulaşır; canlı ayrıcalıklar diske taşınmaz", () => {
+  assert.match(airootfs("etc/sysusers.d/babelos-live.conf"), /^u babel 1000 /m);
+  assert.match(airootfs("etc/systemd/system/getty@tty1.service.d/autologin.conf"), /--autologin babel/);
+  const session = airootfs("etc/profile.d/babel-session.sh");
+  assert.match(session, /\[ "\$\(id -u\)" -ne 0 \]/);
+  assert.match(session, /\[ "\$\(tty\)" = \/dev\/tty1 \]/);
+  assert.match(session, /start-hyprland \|\| /);
+  assert.equal(airootfs("etc/shadow"), "root::14871::::::\n");
+  // Canlı ortamda pacstrap: anahtarlık, yansılar ve kurulum araçları.
+  assert.match(airootfs("etc/systemd/system/pacman-init.service"), /pacman-key --populate/);
+  assert.match(airootfs("etc/pacman.d/hooks/uncomment-mirrors.hook"), /Server = https:/);
+  const packages = file("babelos-profile/packages.x86_64").split("\n");
+  for (const pkg of ["arch-install-scripts", "gptfdisk", "dosfstools", "udisks2"]) assert.ok(packages.includes(pkg), pkg);
+  const build = file("build.sh");
+  assert.match(build, /install -Dm644 shell\/hyprland\.lua "\$AIROOTFS\/etc\/xdg\/hypr\/hyprland\.lua"/);
+  assert.match(build, /for unit in NetworkManager nftables sshd smb ollama; do/);
+  assert.match(build, /link \.\.\/babeld\.service user\/default\.target\.wants\/babeld\.service/);
+  const install = airootfs("usr/local/bin/babel-install");
+  assert.doesNotMatch(install, /NOPASSWD|sudoers\.d\/10-babelos-live|autologin|sysusers/);
+});
+
+test("kit: babeld kullanıcı başına bir kez, kullanıcı hizmeti olarak başlar", () => {
+  const unit = airootfs("etc/systemd/user/babeld.service");
+  assert.match(unit, /ExecStart=\/usr\/bin\/python3 \/opt\/babel\/babeld\/babeld\.py --http 127\.0\.0\.1:1777/);
+  assert.match(unit, /WantedBy=default\.target/);
+  assert.doesNotMatch(unit, /^User=/m);
+  assert.ok(!paths.includes("babelos-profile/airootfs/etc/systemd/system/babeld.service"));
+});
+
+test("babel-shell belirteci yalnız 0600 başlatma sayfasında taşır", { skip: !hasBash || process.platform === "win32" }, () => {
+  const tmp = mkdtempSync(join(tmpdir(), "babel-shell-"));
+  try {
+    const script = join(tmp, "babel-shell");
+    const args = join(tmp, "args");
+    const browser = join(tmp, "browser");
+    writeFileSync(script, airootfs("usr/local/bin/babel-shell"));
+    writeFileSync(browser, `#!/bin/sh\nprintf '%s\\n' "$@" > "${args}"\n`, { mode: 0o755 });
+    const token = "ab".repeat(32);
+    writeFileSync(join(tmp, "babeld.token"), token);
+    const env = { ...process.env, XDG_RUNTIME_DIR: tmp, BABEL_BROWSER: browser };
+    delete env.BABELD_TOKEN_FILE;
+    const run = spawnSync("bash", [script, "--start-fullscreen"], { encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    const launch = join(tmp, "babelos-launch.html");
+    assert.deepEqual(readFileSync(args, "utf8").trim().split("\n"), [
+      `--app=file://${launch}`, "--ozone-platform-hint=auto", "--start-fullscreen",
+    ]);
+    assert.equal(statSync(launch).mode & 0o777, 0o600);
+    assert.ok(readFileSync(launch, "utf8").includes(`location.replace("file:///opt/babel/web-demo/index.html#babeld-token=${token}")`));
+    assert.ok(!readFileSync(args, "utf8").includes(token), "belirteç komut satırında görünmemeli");
+
+    // Belirteç dosyası bozuksa kabuk yine açılır, belirteçsiz.
+    writeFileSync(join(tmp, "babeld.token"), 'x"); alert(1)//');
+    const bad = spawnSync("bash", [script], { encoding: "utf8", env });
+    assert.equal(bad.status, 0, bad.stderr);
+    assert.match(bad.stderr, /belirteci yok/);
+    assert.match(readFileSync(args, "utf8"), /^--app=file:\/\/\/opt\/babel\/web-demo\/index\.html$/m);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("ISO CI: install smoke çıktıyı bloklamadan okur, yankıyı sonuç saymaz, hata yutmaz", () => {
+  const smoke = readFileSync(join(process.cwd(), ".github/scripts/install-smoke.py"), "utf8");
+  assert.match(smoke, /stdout\.read1\(/);
+  assert.doesNotMatch(smoke, /stdout\.read\(/);
+  assert.match(smoke, /echo \{head\}''\{tail\}-OK/);
+  assert.doesNotMatch(smoke, /&& echo (PORTSMOKE|GUARD)/);
+  const workflow = readFileSync(join(process.cwd(), ".github/workflows/iso.yml"), "utf8");
+  assert.match(workflow, /shell: bash\n {8}run: \|\n {10}ISO=/);
 });
