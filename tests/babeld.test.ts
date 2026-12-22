@@ -193,6 +193,22 @@ assert h["sections"]["usb"]["items"][0]["id"] == "046d:c52b"
 assert "block" in h["sections"] and "network" in h["sections"]
 assert all(isinstance(v["items"], list) for v in h["sections"].values())
 
+# Süreç envanteri: gerçek /proc okunur, kendi süreci listede ve korumalar çalışır
+report, error = b.collect_processes(0.05)
+assert error is None and report["source"] == "host", error
+assert any(p["pid"] == os.getpid() for p in report["processes"]), "kendi süreci listede olmalı"
+mine = next(p for p in report["processes"] if p["pid"] == os.getpid())
+assert mine["name"] and mine["rssKb"] > 0 and mine["cpuPercent"] >= 0 and mine["state"], mine
+assert all(p["pid"] > 0 and p["cpuPercent"] >= 0 and p["rssKb"] >= 0 for p in report["processes"])
+result, error = b.kill_process(1)
+assert error, "pid 1 asla hedef alınamaz"
+result, error = b.kill_process(os.getpid())
+assert error, "babeld kendini sonlandıramaz"
+result, error = b.kill_process(999999999)
+assert error, "olmayan süreç hata vermeli"
+result, error = b.kill_process(True)
+assert error, "bool pid reddedilmeli"
+
 print("ALL UNIT OK")
 `;
   const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
@@ -416,6 +432,26 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(hw.runtime, "babeld-hardware");
     assert.ok("pci" in hw.sections && "block" in hw.sections);
     assert.equal(typeof hw.sections.pci.available, "boolean");
+    // Süreç envanteri ucu: belirteçsiz 401; belirteçle 200 ve süreç listesi.
+    assert.equal((await fetch(`${base}/api/runtime/processes`)).status, 401);
+    const procRes = await api(`${base}/api/runtime/processes`);
+    assert.equal(procRes.status, 200);
+    const procPayload = await procRes.json() as { source: string; processes: Array<{ pid: number; name: string; cpuPercent: number; rssKb: number }> };
+    assert.equal(procPayload.source, "host");
+    assert.ok(procPayload.processes.length > 0);
+    assert.ok(procPayload.processes.every(p => p.pid > 0 && typeof p.name === "string" && p.cpuPercent >= 0 && p.rssKb >= 0));
+    // Sonlandırma ucu: köken + açık onay kapıları; korumalı pid'ler 409.
+    const killUrl = `${base}/api/runtime/processes/kill`;
+    const killNoOrigin = await api(killUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pid: 1, confirm: true }) });
+    assert.equal(killNoOrigin.status, 403);
+    const killNoConfirm = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: 1 }) });
+    assert.equal(killNoConfirm.status, 400);
+    const killRoot = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: 1, confirm: true }) });
+    assert.equal(killRoot.status, 409, "init (pid 1) asla sonlandırılamaz");
+    const killGhost = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: 999999999, confirm: true }) });
+    assert.equal(killGhost.status, 409, "olmayan süreç 409 dönmeli");
+    const killBadPid = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: "1", confirm: true }) });
+    assert.equal(killBadPid.status, 400);
     assert.equal((await fetch(`${base}/api/runtime/clamav/quarantine`, { headers: { origin: "null" } })).status, 401);
     // DNS rebinding: saldırgan alan adı 127.0.0.1'e çözülse bile Host reddedilir.
     const rebind = await raw(port, "/health", { host: `attacker.example:${port}` });

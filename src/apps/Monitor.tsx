@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Bar, Panel } from "../ui/kit";
 import { BABELD_API, apiBase } from "../os/babeld";
+import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
 
 export function Monitor() {
   const t = useT();
-  const { processes, log, kill, openApp, settings } = useOS();
+  const { processes, log, kill, openApp, settings, notify } = useOS();
   const [tick, setTick] = useState(0);
   const [hist, setHist] = useState<number[]>([]);
 
@@ -36,6 +37,53 @@ export function Monitor() {
       .catch(() => { if (!cancelled) setDaemon("down"); });
     return () => { cancelled = true; };
   }, [local]);
+
+  // Ana bilgisayar süreçleri (babeld): yalnız yerel kabukta; web demosunda dürüst not gösterilir.
+  const [hostProcs, setHostProcs] = useState<HostProcess[] | null>(null);
+  const [hostTotal, setHostTotal] = useState(0);
+  const [hostError, setHostError] = useState<string | null>(null);
+  const [hostBusy, setHostBusy] = useState<number | null>(null);
+  const hostBusyRef = useRef(false);
+
+  const loadHost = useCallback(async () => {
+    if (hostBusyRef.current) return;
+    const res = await fetchHostProcesses();
+    if (hostBusyRef.current) return;
+    if (res.available) {
+      setHostProcs(res.processes);
+      setHostTotal(res.total);
+      setHostError(null);
+    } else {
+      setHostError(res.error ?? "unavailable");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!local) return;
+    void loadHost();
+    const id = setInterval(() => void loadHost(), 3000);
+    return () => clearInterval(id);
+  }, [local, loadHost]);
+
+  const endHostProcess = async (proc: HostProcess) => {
+    if (hostBusyRef.current) return;
+    if (!confirm(t("mon.hostKillConfirm", { name: proc.name, pid: String(proc.pid) }))) return;
+    hostBusyRef.current = true;
+    setHostBusy(proc.pid);
+    setHostError(null);
+    try {
+      const result = await terminateHostProcess(proc.pid);
+      if (!result.ok) {
+        setHostError(result.error || t("mon.hostKillFailed"));
+      } else {
+        notify(t("mon.hostKilling"), `${proc.name} (${proc.pid})`, "⛔", "warn");
+      }
+    } finally {
+      hostBusyRef.current = false;
+      setHostBusy(null);
+      void loadHost();
+    }
+  };
 
   const mem = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
   const memPct = mem ? (mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100 : 42;
@@ -132,6 +180,74 @@ export function Monitor() {
               </div>
             ))}
           </div>
+        </Panel>
+      </div>
+
+      <div className="px-4 pb-4" data-host-processes>
+        <Panel title={t("mon.hostProc")}>
+          {!local ? (
+            <p role="status" className="text-[12px] text-white/55">
+              {t("mon.hostWebDemo")}
+            </p>
+          ) : hostProcs === null && !hostError ? (
+            <p className="text-[12px] text-white/50">{t("mon.hostLoading")}</p>
+          ) : (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[11.5px] text-white/55">{hostProcs ? t("mon.hostProcTotal", { count: hostTotal }) : ""}</p>
+                <button onClick={() => void loadHost()} className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
+                  {t("mon.hostRefresh")}
+                </button>
+              </div>
+              {hostError && (
+                <p role="alert" className="mb-2 text-[12px] text-amber-200">
+                  {t("mon.hostUnavailable", { error: hostError })}
+                </p>
+              )}
+              {hostProcs && (hostProcs.length ? (
+                <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+                  <table className="w-full text-[12px]">
+                    <thead className="bg-white/[0.05] text-white/45">
+                      <tr>
+                        <th className="p-2 text-left font-medium">PID</th>
+                        <th className="p-2 text-left font-medium">{t("mon.th.process")}</th>
+                        <th className="p-2 text-left font-medium">{t("mon.th.user")}</th>
+                        <th className="p-2 text-right font-medium">CPU</th>
+                        <th className="p-2 text-right font-medium">RAM</th>
+                        <th className="p-2 text-left font-medium">{t("mon.th.state")}</th>
+                        <th className="p-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hostProcs.map((proc) => (
+                        <tr key={proc.pid} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
+                          <td className="p-2 font-mono text-white/45">{proc.pid}</td>
+                          <td className="p-2">
+                            <span className="block max-w-[220px] truncate" title={proc.name}>{proc.name}</span>
+                          </td>
+                          <td className="p-2 text-white/40">{proc.user || "—"}</td>
+                          <td className="p-2 text-right tabular-nums">{proc.cpuPercent.toFixed(1)}%</td>
+                          <td className="p-2 text-right tabular-nums" title={`${proc.memPercent.toFixed(2)}%`}>{rssLabel(proc.rssKb)}</td>
+                          <td className="p-2 font-mono text-white/45">{proc.state}</td>
+                          <td className="p-2 text-right">
+                            <button
+                              disabled={hostBusy === proc.pid}
+                              onClick={() => void endHostProcess(proc)}
+                              className="rounded bg-red-500/15 px-2 py-0.5 text-[10.5px] text-red-300 hover:bg-red-500/35 disabled:opacity-40"
+                            >
+                              {t("mon.hostEnd")}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="py-3 text-[12px] text-white/50">{t("mon.hostEmpty")}</p>
+              ))}
+            </>
+          )}
         </Panel>
       </div>
     </div>

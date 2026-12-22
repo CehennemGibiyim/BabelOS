@@ -37,7 +37,7 @@ BabelOS web kabuğudur.
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
 | Ayarlar / Denetim Masası | Var | Settings + ControlPanel uygulamaları |
-| Görev Yöneticisi | Kısmi | Monitor web kabuk süreçlerini izler; native tarafta `htop`/`foot` |
+| Görev Yöneticisi | Kısmi | Monitor: web demosunda kabuk süreçleri (örnek CPU/RAM); native/ISO'da babeld üzerinden gerçek ana bilgisayar süreçleri (PID/ad/kullanıcı/CPU%/RAM/durum, 3 sn yenileme) ve onaylı "Sonlandır" (SIGTERM — init, babeld ve üst süreçleri sunucuda korunur; yetki/koruma hataları satır içi gösterilir) |
 | Aygıt Yöneticisi | Var | Denetim Masası'nda Aygıt Yöneticisi sekmesi: babeld donanım envanteri (PCI/USB/depolama/ağ/ses/Bluetooth/girdi) + tarayıcı aygıtları (kamera/mikrofon/kumanda/USB/HID); salt-okunur listeleme, durum değiştirmez |
 | Sistem Bilgisi (msinfo32) | Var | `babel-hwreport` + ControlPanel sistem paneli |
 | Olay Görüntüleyicisi | Kısmi | Tanılama özeti journal hatalarını toplar; GUI olay görüntüleyici yok |

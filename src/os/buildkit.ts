@@ -1366,7 +1366,7 @@ Erişim (yalnız bu kullanıcı):
 
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, ast, base64, hashlib, hmac, json, operator, os, secrets, stat, time, urllib.parse, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
+import argparse, ast, base64, hashlib, hmac, json, operator, os, secrets, signal, stat, time, urllib.parse, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -2290,6 +2290,154 @@ def _diag_run(args, timeout=2):
         return -1, ""
 
 
+def _proc_snapshot():
+    """Bir /proc anlık görüntüsü: pid -> ppid/state/ticks/rss/uid/name."""
+    rows = {}
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return None
+    for name in names:
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        try:
+            with open("/proc/" + name + "/stat", "rb") as handle:
+                raw = handle.read().decode("utf-8", "replace")
+            left = raw.find("(")
+            right = raw.rfind(")")
+            comm = raw[left + 1:right]
+            rest = raw[right + 2:].split()
+            ppid = int(rest[1])
+            state = rest[0]
+            ticks = int(rest[11]) + int(rest[12])
+            rss_pages = int(rest[21])
+            uid = None
+            try:
+                with open("/proc/" + name + "/status", encoding="utf-8", errors="replace") as handle:
+                    for line in handle:
+                        if line.startswith("Uid:"):
+                            uid = int(line.split()[1])
+                            break
+            except (OSError, ValueError, IndexError):
+                uid = None
+        except (OSError, ValueError, IndexError):
+            continue
+        rows[pid] = {"ppid": ppid, "state": state, "ticks": ticks, "rss_pages": rss_pages, "uid": uid, "name": comm}
+    return rows
+
+
+def collect_processes(sample_seconds=0.2):
+    """Salt-okunur süreç envanteri (Görev Yöneticisi kaynağı): iki /proc örneği arası CPU%."""
+    first = _proc_snapshot()
+    if first is None:
+        return None, "/proc süreci envanteri alınamadı"
+    time.sleep(sample_seconds)
+    second = _proc_snapshot()
+    if second is None:
+        return None, "/proc süreci envanteri alınamadı"
+    try:
+        tck = os.sysconf("SC_CLK_TCK") or 100
+    except (ValueError, OSError, AttributeError):
+        tck = 100
+    try:
+        page_kb = max(1, os.sysconf("SC_PAGE_SIZE") // 1024)
+    except (ValueError, OSError, AttributeError):
+        page_kb = 4
+    total_kb = None
+    try:
+        with open("/proc/meminfo", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith("MemTotal:"):
+                    total_kb = int(line.split()[1])
+                    break
+    except (OSError, ValueError, IndexError):
+        total_kb = None
+    try:
+        import pwd
+    except ImportError:
+        pwd = None
+    user_cache = {}
+
+    def user_name(uid):
+        if uid is None:
+            return None
+        if uid not in user_cache:
+            label = str(uid)
+            if pwd is not None:
+                try:
+                    label = pwd.getpwuid(uid).pw_name
+                except KeyError:
+                    label = str(uid)
+            user_cache[uid] = label
+        return user_cache[uid]
+
+    processes = []
+    for pid, row in second.items():
+        before = first.get(pid)
+        cpu = 0.0
+        if before is not None and sample_seconds > 0:
+            cpu = max(0.0, (row["ticks"] - before["ticks"]) / tck / sample_seconds * 100.0)
+        rss_kb = max(0, row["rss_pages"]) * page_kb
+        processes.append({
+            "pid": pid,
+            "ppid": row["ppid"],
+            "name": row["name"],
+            "state": row["state"],
+            "cpuPercent": round(cpu, 1),
+            "rssKb": rss_kb,
+            "memPercent": round(rss_kb / total_kb * 100, 2) if total_kb else 0,
+            "user": user_name(row["uid"]),
+        })
+    processes.sort(key=lambda item: (-item["cpuPercent"], -item["rssKb"], item["pid"]))
+    return {"source": "host", "sampleSeconds": sample_seconds, "total": len(processes), "processes": processes[:250]}, None
+
+
+def _ancestor_pids():
+    chain = set()
+    current = os.getpid()
+    while current and current > 0 and current not in chain:
+        chain.add(current)
+        try:
+            with open("/proc/" + str(current) + "/stat", "rb") as handle:
+                raw = handle.read().decode("utf-8", "replace")
+            rest = raw[raw.rfind(")") + 2:].split()
+            parent = int(rest[1])
+        except (OSError, ValueError, IndexError):
+            break
+        if parent <= 0 or parent == current:
+            break
+        current = parent
+    return chain
+
+
+def kill_process(pid):
+    """Onaylı SIGTERM: babeld'in kendisi ve üst süreçleri (init/oturum) asla hedef alınamaz."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid < 2:
+        return None, "geçersiz pid"
+    if pid == os.getpid():
+        return None, "babeld kendi sürecini sonlandıramaz"
+    if pid in _ancestor_pids():
+        return None, "babeld'in üst süreçleri korunur (init/oturum)"
+    try:
+        with open("/proc/" + str(pid) + "/stat", "rb") as handle:
+            raw = handle.read().decode("utf-8", "replace")
+    except OSError:
+        return None, "süreç bulunamadı"
+    rest = raw[raw.rfind(")") + 2:].split()
+    if rest and rest[0] == "Z":
+        return None, "süreç zaten sonlanmış (zombi)"
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return None, "süreç bulunamadı"
+    except PermissionError:
+        return None, "bu sürece sinyal göndermek için yetki yok"
+    except OSError as exc:
+        return None, ("sinyal gönderilemedi: " + str(exc))[:200]
+    return {"state": "terminating", "pid": pid, "signal": "SIGTERM"}, None
+
+
 def collect_hardware():
     """Salt-okunur donanım envanteri (Aygıt Yöneticisi kaynağı).
 
@@ -2682,6 +2830,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/runtime/hardware", "/babelapi/runtime/hardware"):
             # Salt-okunur donanım envanteri (Aygıt Yöneticisi); belirteç kapılı.
             self._send(200, collect_hardware())
+        elif path in ("/api/runtime/processes", "/babelapi/runtime/processes"):
+            # Salt-okunur ana bilgisayar süreç envanteri (Görev Yöneticisi); belirteç kapılı.
+            result, error = collect_processes()
+            if error:
+                self._send(503, {"error": error})
+            else:
+                self._send(200, result)
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
@@ -2772,6 +2927,42 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "device ve açık confirm=true gerekli"})
                 return
             result, error = operate_block_device(payload.get("device"), action)
+            if error:
+                self._send(409, {"error": error})
+            else:
+                self._send(200, result)
+            return
+
+        if path in ("/api/runtime/processes/kill", "/babelapi/runtime/processes/kill"):
+            # Gövde önce okunur: okunmamış gövdeli erken yanıtlar bağlantıyı zehirler.
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+                    return
+                raw = self.rfile.read(length)
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or set(payload) != {"pid", "confirm"} or payload.get("confirm") is not True:
+                self._send(400, {"error": "pid ve açık confirm=true gerekli"})
+                return
+            pid = payload.get("pid")
+            if isinstance(pid, bool) or not isinstance(pid, int):
+                self._send(400, {"error": "pid sayı olmalı"})
+                return
+            result, error = kill_process(pid)
             if error:
                 self._send(409, {"error": error})
             else:
