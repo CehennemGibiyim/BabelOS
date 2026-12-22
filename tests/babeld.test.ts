@@ -36,6 +36,13 @@ chmodSync(fakeLsblk, 0o755);
 const fakeUdisksctl = join(fakeBin, "udisksctl");
 writeFileSync(fakeUdisksctl, "#!/bin/sh\ncase \"$1\" in mount) echo 'Mounted /dev/sdb1 at /run/media/test/USB.';; unmount) echo 'Unmounted /dev/sdb1.';; *) exit 2;; esac\n");
 chmodSync(fakeUdisksctl, 0o755);
+const fakeJournalctl = join(fakeBin, "journalctl");
+const journalFixtureLines = [
+  { __REALTIME_TIMESTAMP: "1700000000000000", PRIORITY: "3", _SYSTEMD_UNIT: "babeld.service", MESSAGE: "hata oluştu" },
+  { __REALTIME_TIMESTAMP: "1700000100000000", PRIORITY: "4", SYSLOG_IDENTIFIER: "sshd", MESSAGE: "uyarı mesajı" },
+];
+writeFileSync(fakeJournalctl, "#!/bin/sh\n" + journalFixtureLines.map((row) => `printf '%s\\n' '${JSON.stringify(row)}'`).join("\n") + "\nprintf '%s\\n' 'bozuk satır'\n");
+chmodSync(fakeJournalctl, 0o755);
 const fakeLspci = join(fakeBin, "lspci");
 writeFileSync(fakeLspci, "#!/bin/sh\necho '00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics [8086:9a49]'\necho '05:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:06f0]'\n");
 chmodSync(fakeLspci, 0o755);
@@ -208,6 +215,15 @@ result, error = b.kill_process(999999999)
 assert error, "olmayan süreç hata vermeli"
 result, error = b.kill_process(True)
 assert error, "bool pid reddedilmeli"
+
+# Journal olayları: sahte journalctl JSON satırları ayrıştırılır, en yeni üstte
+ev = b.collect_events()
+assert ev["available"] is True and ev["error"] is None, ev
+assert ev["total"] == 2 and len(ev["events"]) == 2, ev
+assert ev["events"][0]["level"] == "warn" and ev["events"][0]["unit"] == "sshd", ev["events"][0]
+assert ev["events"][1]["level"] == "err" and ev["events"][1]["unit"] == "babeld.service", ev["events"][1]
+assert ev["events"][1]["ts"] == 1700000000000, ev["events"][1]
+assert all(e["message"] for e in ev["events"])
 
 print("ALL UNIT OK")
 `;
@@ -452,6 +468,14 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(killGhost.status, 409, "olmayan süreç 409 dönmeli");
     const killBadPid = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: "1", confirm: true }) });
     assert.equal(killBadPid.status, 400);
+    // Olaylar ucu: belirteçsiz 401; belirteçle her koşulda 200 ve dürüst available alanı.
+    assert.equal((await fetch(`${base}/api/runtime/events`)).status, 401);
+    const evRes = await api(`${base}/api/runtime/events`);
+    assert.equal(evRes.status, 200);
+    const evPayload = await evRes.json() as { available: boolean; events: Array<{ level: string; message: string }>; error: string | null };
+    assert.equal(typeof evPayload.available, "boolean");
+    assert.ok(Array.isArray(evPayload.events));
+    if (evPayload.available) assert.ok(evPayload.events.every(e => ["err", "warn", "info", "debug"].includes(e.level) && e.message));
     assert.equal((await fetch(`${base}/api/runtime/clamav/quarantine`, { headers: { origin: "null" } })).status, 401);
     // DNS rebinding: saldırgan alan adı 127.0.0.1'e çözülse bile Host reddedilir.
     const rebind = await raw(port, "/health", { host: `attacker.example:${port}` });

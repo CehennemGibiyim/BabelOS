@@ -2438,6 +2438,49 @@ def kill_process(pid):
     return {"state": "terminating", "pid": pid, "signal": "SIGTERM"}, None
 
 
+def collect_events(limit=250):
+    """Salt-okunur systemd journal olayları (Olay Görüntüleyicisi kaynağı).
+
+    Sabit journalctl argümanları; istemci girdisi komuta girmez. journalctl
+    yoksa/zaman aşarsa available=False — uydurma kayıt üretilmez.
+    """
+    rc, out = _diag_run(["journalctl", "--no-pager", "--output=json", "--lines=" + str(limit)], timeout=5)
+    if rc == -1:
+        return {"available": False, "events": [], "error": "journalctl kullanılamıyor", "total": 0}
+    if rc != 0:
+        first = next((ln.strip() for ln in out.splitlines() if ln.strip()), "journal okunamadı")
+        return {"available": False, "events": [], "error": first[:200], "total": 0}
+    events = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            row = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(row, dict):
+            continue
+        try:
+            priority = int(row.get("PRIORITY", 6))
+        except (TypeError, ValueError):
+            priority = 6
+        level = "err" if priority <= 3 else "warn" if priority == 4 else "debug" if priority == 7 else "info"
+        try:
+            ts = int(row.get("__REALTIME_TIMESTAMP", 0)) // 1000
+        except (TypeError, ValueError):
+            ts = 0
+        message = row.get("MESSAGE", "")
+        if not isinstance(message, str):
+            message = str(message)
+        unit = row.get("_SYSTEMD_UNIT") or row.get("SYSLOG_IDENTIFIER") or row.get("_COMM") or ""
+        if not isinstance(unit, str):
+            unit = str(unit)
+        events.append({"ts": ts, "level": level, "unit": unit[:120], "message": message[:500]})
+    events.reverse()
+    return {"available": True, "events": events[:limit], "error": None, "total": len(events)}
+
+
 def collect_hardware():
     """Salt-okunur donanım envanteri (Aygıt Yöneticisi kaynağı).
 
@@ -2837,6 +2880,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(503, {"error": error})
             else:
                 self._send(200, result)
+        elif path in ("/api/runtime/events", "/babelapi/runtime/events"):
+            # Salt-okunur systemd journal olayları (Olay Görüntüleyicisi); belirteç kapılı.
+            self._send(200, collect_events())
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":

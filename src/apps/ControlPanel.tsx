@@ -9,7 +9,8 @@ import { uninstallPackage } from "../os/packages";
 import { useExtensions } from "../os/extensions";
 import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
-import { apiBase as runtimeApiBase, babeldFetch } from "../os/babeld";
+import { apiBase as runtimeApiBase, BABELD_API, babeldFetch } from "../os/babeld";
+import { fetchBabeldEvents, type EventLevel, type EventsReport } from "../os/events";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { blockDeviceAction, collectHardwareReport, type HardwareReport } from "../os/hardware";
 import { operateDrive } from "../os/hostStorage";
@@ -25,7 +26,7 @@ import type { WindowState } from "../os/types";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "devices" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
+type Tab = "programs" | "system" | "devices" | "events" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
 
 const SECTION_ICONS: Record<string, string> = {
   system: "🖥️", pci: "🧩", usb: "🔌", block: "💾", network: "🌐", audio: "🔊",
@@ -215,10 +216,21 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [deviceBusy, setDeviceBusy] = useState<string | null>(null);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const devicesTried = useRef(false);
+  const [events, setEvents] = useState<EventsReport | null>(null);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventLevel, setEventLevel] = useState<"all" | EventLevel>("all");
+  const [eventQuery, setEventQuery] = useState("");
+  const eventsTried = useRef(false);
+  const eventsLocal = runtimeApiBase() === BABELD_API;
 
   const refreshDevices = () => {
     setDevicesLoading(true);
     void collectHardwareReport().then(setDevices).finally(() => setDevicesLoading(false));
+  };
+
+  const refreshEvents = () => {
+    setEventsLoading(true);
+    void fetchBabeldEvents().then(setEvents).finally(() => setEventsLoading(false));
   };
 
   const runDeviceAction = async (path: string, action: "mount" | "unmount") => {
@@ -245,6 +257,13 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     refreshDevices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  useEffect(() => {
+    if (tab !== "events" || eventsTried.current || !eventsLocal) return;
+    eventsTried.current = true;
+    refreshEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, eventsLocal]);
   const extensions = useExtensions((s) => s.extensions);
   const trust = useTrust();
 
@@ -401,6 +420,21 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     }
   };
 
+  const visibleEvents =
+    events && events.available
+      ? events.events.filter(
+          (ev) =>
+            (eventLevel === "all" || ev.level === eventLevel) &&
+            (!eventQuery.trim() || `${ev.unit} ${ev.message}`.toLowerCase().includes(eventQuery.trim().toLowerCase())),
+        )
+      : [];
+  const eventBadgeClass: Record<EventLevel, string> = {
+    err: "bg-red-500/20 text-red-200",
+    warn: "bg-amber-500/20 text-amber-200",
+    info: "bg-sky-500/20 text-sky-200",
+    debug: "bg-white/10 text-white/50",
+  };
+
   return (
     <div className="control-panel flex h-full text-white/90">
       <nav className="cp-nav w-44 shrink-0 border-r border-white/10 bg-black/25 p-2 space-y-1" aria-label={t("cp.title")}>
@@ -408,6 +442,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
           ["programs", t("cp.programs")],
           ["system", t("cp.system")],
           ["devices", t("cp.devices")],
+          ["events", t("cp.events")],
           ["appearance", t("cp.appearance")],
           ["ekran", t("cp.display")],
           ["a11y", t("cp.a11y")],
@@ -544,6 +579,87 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                 )}
               </Panel>
             ))}
+          </div>
+        )}
+
+        {tab === "events" && (
+          <div className="space-y-4" data-events-panel>
+            <Panel
+              title={t("cp.events")}
+              right={
+                <Btn variant="primary" onClick={refreshEvents} disabled={!eventsLocal || eventsLoading}>
+                  {eventsLoading ? t("cp.events.loading") : t("cp.events.refresh")}
+                </Btn>
+              }
+            >
+              {!eventsLocal ? (
+                <p role="status" className="text-[12px] text-white/60">
+                  {t("cp.events.webDemo")}
+                </p>
+              ) : eventsLoading && !events ? (
+                <p className="text-[12px] text-white/55">{t("cp.events.loading")}</p>
+              ) : events && !events.available ? (
+                <p role="alert" className="text-[12px] text-amber-200">
+                  {t("cp.events.unavailable", { error: events.error || "" })}
+                </p>
+              ) : events ? (
+                <>
+                  <p className="text-[11.5px] text-white/55">{t("cp.events.source")}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        ["all", t("cp.events.level.all")],
+                        ["err", t("cp.events.level.err")],
+                        ["warn", t("cp.events.level.warn")],
+                        ["info", t("cp.events.level.info")],
+                        ["debug", t("cp.events.level.debug")],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        aria-pressed={eventLevel === id}
+                        onClick={() => setEventLevel(id)}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] transition ${
+                          eventLevel === id ? "border-teal-400/60 bg-teal-500/15 text-teal-100" : "border-white/10 bg-white/[0.04] text-white/55 hover:bg-white/[0.08]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <input
+                      value={eventQuery}
+                      onChange={(e) => setEventQuery(e.target.value)}
+                      placeholder={t("cp.events.searchPh")}
+                      aria-label={t("cp.events.searchPh")}
+                      className="min-w-[180px] flex-1 rounded-lg border border-white/12 bg-black/40 px-3 py-1.5 text-[12px] text-white placeholder-white/30 focus:border-teal-400/60"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-white/40">{t("cp.events.shown", { shown: visibleEvents.length, total: events.events.length })}</p>
+                  {events.events.length === 0 ? (
+                    <p className="mt-2 text-[12px] text-white/55">{t("cp.events.empty")}</p>
+                  ) : visibleEvents.length === 0 ? (
+                    <p className="mt-2 text-[12px] text-white/55">{t("cp.events.noMatch")}</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1.5">
+                      {visibleEvents.map((ev, i) => (
+                        <li key={i} data-event-row className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]">
+                          <span className="shrink-0 font-mono text-[10.5px] text-white/40">
+                            {ev.ts ? new Date(ev.ts).toLocaleString(settings.locale, { hour12: false }) : "—"}
+                          </span>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${eventBadgeClass[ev.level]}`}>
+                            {t(`cp.events.level.${ev.level}`)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            {ev.unit && <span className="mr-2 font-mono text-[10.5px] text-sky-200/70">{ev.unit}</span>}
+                            <span className="break-words text-white/80">{ev.message}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : null}
+            </Panel>
           </div>
         )}
 
