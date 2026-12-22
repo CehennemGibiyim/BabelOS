@@ -11,7 +11,7 @@ test("ilk açılış sihirbazı kullanıcıyı ve modeli kaydeder, tekrar göste
   await wizard.getByRole("button", { name: "Devam et" }).click();
   await expect(wizard).toContainText("Sağlayıcı seçimi");
 
-  await wizard.getByRole("button", { name: /Ollama/ }).click();
+  await wizard.getByRole("button", { name: /^Ollama/ }).click();
   await wizard.locator("#setup-model").fill("qwen2.5:7b");
   await wizard.getByRole("button", { name: "Devam et" }).click();
   await expect(wizard).toContainText("Deniz Yılmaz");

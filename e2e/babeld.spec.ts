@@ -48,6 +48,14 @@ test.describe("ISO kabuğu ↔ babeld", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
 
+  // Taze file:// profili artık açılış akışından (OOBE dahil) başlıyor; bu testler
+  // kurulmuş masaüstü kabuğunu sınar, o yüzden tamamlanmış kurulum tohumu bırakılır.
+  test.beforeEach(async ({ page }) => {
+    await page.goto(shell);
+    await page.evaluate(() => localStorage.setItem("babelos.settings.v1", JSON.stringify({ onboardingCompleted: true })));
+    await page.goto("about:blank");
+  });
+
   test("başlatıcı belirteciyle kabuk babeld'den gerçek veri alır ve belirteç adresten silinir", async ({ page }) => {
     const token = readFileSync(tokenFile, "utf8");
     await page.goto(`${shell}#babeld-token=${token}`);
