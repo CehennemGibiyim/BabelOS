@@ -1,4 +1,4 @@
-export type Phase = "bios" | "lang" | "boot" | "login" | "desktop" | "sleep" | "off";
+export type Phase = "bios" | "lang" | "setup" | "boot" | "login" | "desktop" | "sleep" | "off";
 
 export type PowerMode = "restart" | "shutdown";
 
@@ -73,6 +73,8 @@ export interface AISettings {
 
 export interface Settings {
   user: string;
+  /** İlk açılış sihirbazı tamamlandı/atlandı mı; eski kurulumlarda yüklemede true'ya yükseltilir. */
+  onboardingCompleted?: boolean;
   wallpaper: string;
   accent: string;
   effects: boolean;
