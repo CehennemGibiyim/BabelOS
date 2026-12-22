@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Bar, Panel } from "../ui/kit";
+import { BABELD_API, apiBase } from "../os/babeld";
 
 export function Monitor() {
   const t = useT();
@@ -23,6 +24,18 @@ export function Monitor() {
   useEffect(() => {
     setHist((h) => [...h.slice(-59), load]);
   }, [load]);
+
+  // babeld yalnız file:// kabuğunda (ISO/Electron) vardır; web demosunda yoktur.
+  const local = apiBase() === BABELD_API;
+  const [daemon, setDaemon] = useState<"checking" | "up" | "down">("checking");
+  useEffect(() => {
+    if (!local) return;
+    let cancelled = false;
+    fetch(BABELD_API.replace(/\/api$/, "/health"), { signal: AbortSignal.timeout(2000) })
+      .then((r) => { if (!cancelled) setDaemon(r.ok ? "up" : "down"); })
+      .catch(() => { if (!cancelled) setDaemon("down"); });
+    return () => { cancelled = true; };
+  }, [local]);
 
   const mem = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
   const memPct = mem ? (mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100 : 42;
@@ -57,7 +70,7 @@ export function Monitor() {
           <div className="space-y-1.5 text-[12px] text-white/55">
             <div className="flex justify-between"><span>{t("mon.provider")}</span><b className="text-white/85">{settings.ai.provider}</b></div>
             <div className="flex justify-between"><span>model</span><b className="text-white/85">{settings.ai.puterModel || settings.ai.ollamaModel}</b></div>
-            <div className="flex justify-between"><span>socket</span><b className="font-mono text-white/85">/run/babeld.sock</b></div>
+            <div className="flex justify-between gap-2"><span>http</span><b className="font-mono text-white/85" data-babeld-status>{local ? `127.0.0.1:1777 · ${t(`mon.daemon.${daemon}`)}` : t("mon.daemon.web")}</b></div>
             <div className="flex justify-between"><span>fallback</span><b className="text-white/85">nucleus</b></div>
           </div>
           <div className="mt-3 flex gap-1.5">
