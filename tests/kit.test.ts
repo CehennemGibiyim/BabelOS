@@ -218,6 +218,19 @@ test("kit: güvenlik duvarı ICMPv6'yı uzantı başlıklarıyla da kabul eder; 
   assert.match(airootfs("usr/local/bin/babel-install"), /etc\/systemd\/system-preset\/00-babelos\.preset/);
 });
 
+test("kit: kurucunun canlı ortamdan kopyaladığı her dosya ISO'da var", () => {
+  const install = airootfs("usr/local/bin/babel-install");
+  const tools = install.match(/for tool in ([^;]+); do\n\s*install -Dm755/)?.[1].trim().split(/\s+/) ?? [];
+  const configs = install.match(/for config in ([\s\S]+?); do/)?.[1].replace(/\\\n/g, " ").trim().split(/\s+/) ?? [];
+  const single = [...install.matchAll(/^install -Dm\d+ (\/usr\/\S+) "?\/mnt/gm)].map((m) => m[1].slice(1));
+  assert.ok(tools.length >= 9 && configs.length >= 9 && single.length >= 1, "kopyalama listeleri okunamadı");
+  // shell/hyprland.lua'yı build.sh airootfs'e kurar; diğerleri kit dosyasıdır.
+  const built = [...file("build.sh").matchAll(/"\$AIROOTFS\/([^"]+)"/g)].map((m) => m[1]);
+  for (const path of [...tools.map((tool) => `usr/local/bin/${tool}`), ...configs, ...single]) {
+    assert.ok(paths.includes(`babelos-profile/airootfs/${path}`) || built.includes(path), `ISO'da yok: ${path}`);
+  }
+});
+
 test("kit: babeld kullanıcı başına bir kez, kullanıcı hizmeti olarak başlar", () => {
   const unit = airootfs("etc/systemd/user/babeld.service");
   assert.match(unit, /ExecStart=\/usr\/bin\/python3 \/opt\/babel\/babeld\/babeld\.py --http 127\.0\.0\.1:1777/);
