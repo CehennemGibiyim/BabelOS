@@ -46,6 +46,9 @@ def find_ovmf() -> tuple[str, str | None]:
     raise SystemExit("OVMF bulunamadı (apt install ovmf)")
 
 
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\|\x1b.")
+
+
 class Vm:
     def __init__(self, args: list[str]):
         kvc: list[str] = []
@@ -65,6 +68,7 @@ class Vm:
         )
         self.buf = bytearray()
         self.pos = 0
+        self.failures: list[str] = []
         self._stop = threading.Event()
         threading.Thread(target=self._reader, daemon=True).start()
 
@@ -76,11 +80,14 @@ class Vm:
                 break
             self.buf.extend(chunk)
 
-    def dump(self, msg: str) -> None:
-        tail = bytes(self.buf[-20000:]).decode("utf-8", "replace")
-        line = "".join(ch if (ch.isprintable() or ch in "\n\t") else "·" for ch in tail)
-        line = line.replace("\n", "|")
-        print(f"::error title=install-smoke::{msg} | serial: {line}", flush=True)
+    def dump(self, msg: str, since: int = 0) -> None:
+        # GitHub bir açıklamayı 4 KB'de keser: seri çıktının sonu parçalara bölünür.
+        text = ANSI.sub("", bytes(self.buf[max(since, len(self.buf) - 40000):]).decode("utf-8", "replace"))
+        text = "".join(ch for ch in text if ch.isprintable() or ch == "\n")
+        parts = [text[-10500:][i:i + 3500] for i in range(0, len(text[-10500:]), 3500)] or [""]  # adım başına en çok 10 açıklama
+        for number, part in enumerate(parts, 1):
+            escaped = part.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+            print(f"::error title=install-smoke {number}/{len(parts)}::{msg}%0A{escaped}", flush=True)
 
     def expect(self, pattern: bytes, timeout: int, label: str = "", from_start: bool = False) -> bytes:
         """Son eşleşmeden sonraki çıktıda (from_start: tüm çıktıda) deseni bekler."""
@@ -101,13 +108,24 @@ class Vm:
             time.sleep(1)
         self.fail(f"beklenen çıktı yok: {label or pattern!r} (timeout={timeout}s)")
 
-    def check(self, command: str, marker: str, timeout: int, label: str) -> None:
-        """Komutu koşar; çıkış durumu 0 değilse smoke başarısız olur."""
+    def check(self, command: str, marker: str, timeout: int, label: str, diagnose: str = "") -> None:
+        """Komutu koşar; çıkış durumu 0 değilse smoke başarısız olur.
+
+        diagnose verilirse hata kaydedilir, tanı çıktısı basılır ve sonraki
+        (yıkıcı olmayan) denetimler de koşulur; smoke sonunda yine başarısız olur.
+        """
         head, tail = marker[:4], marker[4:]
         self.send(f"{command} && echo {head}''{tail}-OK || echo {head}''{tail}-FAIL\n".encode())
         result = self.expect(rf"{marker}-(OK|FAIL)".encode(), timeout, label)
-        if result.endswith(b"FAIL"):
+        if not result.endswith(b"FAIL"):
+            return
+        if not diagnose:
             self.fail(f"{label} başarısız")
+        start = len(self.buf)
+        self.send(f"clear; {{ {diagnose}; }} 2>&1; echo TANI''-{marker}\n".encode())
+        self.expect(rf"TANI-{marker}".encode(), 120, f"{label} tanısı")
+        self.dump(f"{label} başarısız", since=start)
+        self.failures.append(label)
 
     def fail(self, msg: str):
         self.dump(msg)
@@ -182,6 +200,9 @@ def main() -> None:
         "test -f /usr/lib/systemd/user/pipewire-pulse.socket && "
         "test -f /usr/lib/systemd/user/wireplumber.service",
         "PORTSMOKE", 180, "port smoke (sshd 22 + smbd 445 + nftables)",
+        diagnose="systemctl is-active nftables smb sshd NetworkManager bluetooth; ss -lnt; "
+        "nft list chain inet filter input; pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils; "
+        "systemctl --failed --no-pager --plain; journalctl -u smb -u sshd -u nftables -n 25 --no-pager -o cat",
     )
 
     # Aşama 1c: tty1 otomatik girişi babel oturumunu ve babeld'i başlatır.
@@ -191,11 +212,16 @@ def main() -> None:
         "test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:1777/api/runtime/wine)\" = 401 && "
         "test \"$(runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 babel '2+2')\" = 4",
         "BABELD", 240, "babel oturumu + babeld belirteci",
+        diagnose="loginctl --no-pager; ls -la /run/user/1000 /home/babel; "
+        "systemctl --user -M babel@ status babeld --no-pager -n 20; curl -sS http://127.0.0.1:1777/health; echo; "
+        "journalctl -b -n 30 --no-pager -o cat _UID=1000",
     )
     vm.check(
         "runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 "
         "Hyprland --verify-config --config /etc/xdg/hypr/hyprland.lua",
         "HYPRCFG", 180, "Hyprland Lua ayarı",
+        diagnose="runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 "
+        "Hyprland --verify-config --config /etc/xdg/hypr/hyprland.lua 2>&1 | tail -30; Hyprland --version | head -3",
     )
 
     vm.check(
@@ -248,6 +274,9 @@ def main() -> None:
         vm2.expect(rb"login:", 60, "kurulu sistem login prompt", from_start=True)
     finally:
         vm2.kill()
+    if vm.failures:
+        print(f"::error title=install-smoke::canlı ortam denetimleri başarısız: {', '.join(vm.failures)}", flush=True)
+        raise SystemExit(1)
     print("[OK] install smoke: UEFI canlı + kurulum + EFI disk boot", flush=True)
 
 
