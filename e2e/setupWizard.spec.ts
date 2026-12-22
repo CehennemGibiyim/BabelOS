@@ -22,6 +22,8 @@ test("ilk açılış sihirbazı kullanıcıyı ve modeli kaydeder, tekrar göste
   await expect(page.locator("h1")).toContainText("Deniz Yılmaz");
 
   // Tamamlanma bayrağı kalıcı: ikinci açılışta sihirbaz atlanır.
+  // (Yalnız hash değişimi aynı belge içinde kalır; önce boş sayfaya gidilir.)
+  await page.goto("about:blank");
   await page.goto("./#boot");
   await page.getByRole("button", { name: /Türkçe/ }).click();
   await expect(page.locator("[data-setup-wizard]")).toHaveCount(0);
