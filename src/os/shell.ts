@@ -1,5 +1,6 @@
 import { APPS, appMeta, WALLPAPERS } from "./appmeta";
 import { chatOnce, askJSON, providerLabel } from "./ai";
+import { buildDiagnosticPrompt, collectDiagnostics, formatDiagnosticsSummary } from "./diagnostics";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf, baseName } from "./fs";
 import { forgeApp } from "./forge";
 import { runJS, extractCode } from "./sandbox";
@@ -20,7 +21,7 @@ const history: string[] = [];
 
 const COMMANDS = [
   "help", "clear", "pwd", "ls", "cd", "cat", "write", "mkdir", "touch", "rm", "mv", "edit",
-  "open", "apps", "ps", "kill", "top", "run", "node", "ai", "forge", "img", "pkg", "curl",
+  "open", "apps", "ps", "kill", "top", "run", "node", "ai", "diagnose", "forge", "img", "pkg", "curl",
   "theme", "notify", "date", "whoami", "uname", "uptime", "df", "free", "neofetch", "history",
   "sudo", "reboot", "verify", "iso", "docs", "echo", "installed",
 ];
@@ -40,6 +41,7 @@ YÜRÜTME (sandbox)
 
 YAPAY ZEKA
   ai <istek>           zekaya sor (bulut yoksa Nucleus devreye girer)
+  diagnose [soru]    sistem tanılaması yap + AI'a sor (salt-okunur)
   forge <istek>        tek cümle ile uygulama üret ve kur
   img <istek>          görsel üret
   pkg install <ad>     paketi zeka ile derleyip kur
@@ -63,12 +65,16 @@ function neofetchArt(): string[] {
   ];
 }
 
-async function aiAnswer(prompt: string, ctx: ShellCtx) {
+async function aiAnswer(
+  prompt: string,
+  ctx: ShellCtx,
+  system = "Sen BabelOS işletim sisteminin kabuk asistanısın. Kısa, net, Türkçe yanıt ver. Gerekirse küçük kod örnekleri ver.",
+) {
   const os = useOS.getState();
   ctx.setBusy(true);
   try {
     const res = await chatOnce(os.settings.ai, [
-      { role: "system", content: "Sen BabelOS işletim sisteminin kabuk asistanısın. Kısa, net, Türkçe yanıt ver. Gerekirse küçük kod örnekleri ver." },
+      { role: "system", content: system },
       { role: "user", content: prompt },
     ]);
     ctx.print(`◆ ${providerLabel(res.provider)} · ${res.model} · ${res.ms} ms`, "dim");
@@ -257,6 +263,26 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
     case "ask": {
       if (!rest) return ctx.print("ai: istek gerekli — örn. ai \"bana bir regex yaz\"", "err");
       await aiAnswer(rest, ctx);
+      return;
+    }
+
+    case "diagnose": {
+      ctx.setBusy(true);
+      ctx.print("◆ sistem tanılanıyor (salt-okunur ölçüm)...", "dim");
+      try {
+        const { local, remote } = await collectDiagnostics();
+        for (const line of formatDiagnosticsSummary(local, remote)) ctx.print(line, "out");
+        const question = rest || "Bu tanılama verisine bakarak olası sorunları ve adım adım çözüm yollarını yaz.";
+        await aiAnswer(
+          buildDiagnosticPrompt(question, local, remote),
+          ctx,
+          "Sen BabelOS sistem yöneticisisin. Tanılama verisine dayan; olmayan bilgiyi uydurma. Kısa, net, Türkçe yanıt ver; komutları kod bloğu içinde yaz.",
+        );
+      } catch (e) {
+        ctx.print(`✖ tanılama hatası: ${e instanceof Error ? e.message : String(e)}`, "err");
+      } finally {
+        ctx.setBusy(false);
+      }
       return;
     }
 

@@ -29,6 +29,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
     "babelos-profile/airootfs/usr/local/bin/babel",
     "babelos-profile/airootfs/usr/local/bin/babel-install",
     "babelos-profile/airootfs/usr/local/bin/babel-wine",
+    "babelos-profile/airootfs/usr/local/bin/babel-diagnose",
     "babelos-profile/airootfs/usr/local/bin/babel-runtime-android",
     "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install",
     "build.sh",
@@ -40,7 +41,7 @@ test("kit: tüm dosyalar dolu ve zorunlu profil yapısı yerinde", () => {
 });
 
 test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { skip: !hasBash }, () => {
-  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-shell") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install"));
+  const shells = kit.filter((f) => f.path.endsWith(".sh") || f.path.endsWith("/babel") || f.path.endsWith("/babel-shell") || f.path.endsWith("/babel-install") || f.path.endsWith("/babel-wine") || f.path.endsWith("/babel-runtime-wine") || f.path.endsWith("/babel-runtime-android") || f.path.endsWith("/babelos-wine-install") || f.path.endsWith("/babel-diagnose"));
   assert.ok(shells.length >= 4, `kabuk dosyası az: ${shells.length}`);
   const tmp = mkdtempSync(join(tmpdir(), "kit-test-"));
   try {

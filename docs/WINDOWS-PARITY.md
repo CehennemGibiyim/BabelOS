@@ -1,0 +1,98 @@
+# BabelOS ↔ Windows karşılaştırması
+
+BabelOS'un Windows'a göre durumunu dürüstçe gösteren eşleşme tablosu.
+Durumlar: **Var** (çalışıyor) · **Kısmi** (sınırlı ya da yalnız bir yüzeyde) ·
+**Yok** (yok; ilgili yol haritası maddesine bak).
+
+Temel (v0.12.0): BabelOS, ISO'da Arch tabanlı tam bir işletim sistemidir
+(Hyprland masaüstü, NetworkManager, nftables, OpenSSH, Samba, ClamAV,
+PipeWire, Bluetooth) ve üzerinde yerel yapay zekâ katmanı çalışır:
+`babeld` kullanıcısı servisi (127.0.0.1:1777) → Ollama (yerel, ücretsiz),
+OpenAI-uyumlu uç noktalar, Puter ve çevrimdışı Nucleus geri dönüşü.
+Yani ISO "yalnız yapay zekâ" değil; **işletim sistemi + ona entegre
+yapay zekâ**tır. Masaüstü deneyimi ISO'da Hyprland + Chromium içinde
+BabelOS web kabuğudur.
+
+## Masaüstü kabuk
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Başlat menüsü ve arama | Kısmi | Uygulama başlatıcı + arama var; Windows'taki dizinli uygulama arama indeksi sınırlı |
+| Görev çubuğu / sistem tepsisi | Kısmi | Dock + menü çubuğu var; tray ikon alanı yok |
+| Pencere tutturma (snap) | Kısmi | Temel düzenler var; gelişmiş snap düzenleri yol haritasında |
+| Sanal masaüstleri | Kısmi | Hyprland çalışma alanları native tarafta var; web kabukta sınırlı |
+| Sağ tık bağlam menüleri | Kısmi | Uygulama içi menüler var; sistem genelinde değil |
+
+## Dosyalar ve disk
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Dosya Gezgini | Var | Dosyalar uygulaması: sanal disk + host depolama, geri dönüşüm kutusu, özellikler |
+| Sürücü harfleri / ağ konumları | Yok | Samba sunucusu var; istemci tarafı ağ sürücüsü yol haritasında (LAN) |
+| Disk Yönetimi (bölüm oluşturma) | Yok | UDisks ile bağlama/ayırma var; bölüm oluşturma yok |
+| Host PDF önizleme | Yok | Yol haritasında |
+
+## Sistem araçları
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Ayarlar / Denetim Masası | Var | Settings + ControlPanel uygulamaları |
+| Görev Yöneticisi | Kısmi | Monitor web kabuk süreçlerini izler; native tarafta `htop`/`foot` |
+| Aygıt Yöneticisi | Kısmi | `babel-hwreport` raporu var; grafik aygıt yöneticisi yok |
+| Sistem Bilgisi (msinfo32) | Var | `babel-hwreport` + ControlPanel sistem paneli |
+| Olay Görüntüleyicisi | Kısmi | Tanılama özeti journal hatalarını toplar; GUI olay görüntüleyici yok |
+| Sorun giderme sihirbazları | Kısmi | Yeni: Asistan'da "Sistemi tanıla", uçbirimde `diagnose`, ISO'da `babel --diagnose` / `babel-diagnose`. Salt-okunur ölçüm → yapay zekâ adım adım çözüm önerir; komutları **çalıştırmaz** (kullanıcı onaylar) |
+
+## Donanım, sürücü, çevre birimleri
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Sürücü kurulumu/güncelleme | Kısmi | Kurulumda `--nvidia` seçimi; otomatik sürücü güncelleme yok |
+| Bluetooth / ses ayarları | Kısmi | Servisler etkin (bluez, PipeWire); ayar yüzeyi sınırlı |
+| Yazıcı paylaşımı | Yok | Samba dosya paylaşımı var; CUPS yazıcı köprüsü talebe bağlı yol haritasında |
+
+## Uygulama ekosistemi
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Microsoft Store (native) | Yok | Bilerek yok; web karşılığı Mağaza uygulaması + Flatpak yöneticisi var. Native akış, platform kuralları ve çalışma zamanı hazır olmadan iddia edilmez |
+| .exe/.msi çalıştırma | Yok (fail-closed) | Wine MVP-3c güvenlik kapısı NO-GO; bağımsız inceleme geçilene dek kapalı |
+| Android APK çalıştırma | Yok | Waydroid önkoşulları (binder/PSI çekirdek) bekliyor |
+| Web uygulamaları (PWA/Chrome) | Var | Chrome Web Store köprüsü + web uygulaması başlatma |
+
+## Güvenlik
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Antivirüs | Var | ClamAV tabanlı Babel Guard + karantina + günlük imza güncelleme |
+| Firewall | Var | nftables, gelen bağlantılar varsayılan olarak kapalı |
+| UAC benzeri yetki istemi | Kısmi | polkit var; canlı ortamda şifresiz sudo yalnız canlı oturumda |
+| Disk şifreleme (BitLocker) | Yok | Henüz yok |
+| SmartScreen benzeri itibar denetimi | Yok | Bilinmeyen ikili çalıştırma zaten kapalı (Wine fail-closed) |
+
+## Güncelleme, hesap, oyun
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Windows Update | Kısmi | `babelos-update` Arch paketlerini günceller; zamanlanmış otomatik güncelleme sınırlı |
+| Hesap ile oturum (Microsoft hesabı) | Yok | Yerel `babel` kullanıcısı; web kabuk parola istemez |
+| Xbox Game Bar / oyun platformu | Kısmi | WasmArcade + WASM oyunlar; native oyunlar Wine kapısına bağlı |
+| Medya oynatıcı | Var | Media uygulaması + PipeWire ses yığını |
+
+## Yapay zekâ entegrasyonu
+
+| Windows özelliği | BabelOS | Not |
+|---|---|---|
+| Copilot benzeri asistan | Var | Babel Asistan: Ollama (yerel/ücretsiz/çevrimdışı), OpenAI-uyumlu, Puter, Nucleus geri dönüşü; sesli konuşma modu |
+| Sisteme gömülü AI sorun giderme | Kısmi | `diagnose` akışı gerçek sistem durumunu (servisler, disk, günlük, Ollama) yapay zekâya verir; onarımı kullanıcı onayıyla terminalde yapar. Otomatik kendi kendine onarım **yok** — güvenlik gereği komut çalıştırma kapalı |
+| Ekran görüntüleriyle sorun bildirimi | Kısmi | ControlPanel ekran görüntüsü + tanılama raporu dışa aktarılabilir |
+
+## Öncelik sırası
+
+- **P0 (güvenlik/doğruluk):** Wine güvenlik kapısı (MVP-3c NO-GO maddeleri),
+  tanılama verisinde sır sızıntısı olmaması, simülasyonun gerçekmiş gibi
+  sunulmaması.
+- **P1 (günlük kullanılabilirlik):** grafik aygıt yöneticisi, bölüm yönetimi,
+  yazıcı (CUPS), gerçek PTY uçbirim, fiziksel cihazda LAN/Wi-Fi sınaması.
+- **P2 (ekosistem):** Waydroid, native mağaza akışları (platform kurallarına
+  uygun kaynaklarla), gelişmiş snap/tray/sistem tepsisi.
