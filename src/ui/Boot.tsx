@@ -11,7 +11,7 @@ const BIOS_LINES: string[] = [
   "Memory Test: 16384 MB OK",
   "Detecting storage devices...",
   "  ├─ vfs0: babel-vfs (persistent, localStorage)",
-  "  └─ usb0: BabelOS Live ISO 0.11.0",
+  "  └─ usb0: BabelOS Live ISO 0.12.0",
   "Detecting network... OK  (192.168.1.42)",
   "nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd",
   "babeld: store-proxy + AI gateway listening",
@@ -155,7 +155,7 @@ export function LanguageSelect() {
 
         <div className="flex items-center justify-between pt-4 font-mono text-[10.5px] text-white/30">
           <span>{t("l.offline.hint")}</span>
-          <span>babel-kernel 0.11.0 · nebula</span>
+          <span>babel-kernel 0.12.0 · nebula</span>
         </div>
       </div>
     </div>
@@ -260,7 +260,7 @@ export function Login() {
           </button>
         </div>
         <div className="absolute bottom-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4 font-mono text-[10.5px] uppercase tracking-widest text-white/30">
-          <span>babel-kernel 0.11.0</span>
+          <span>babel-kernel 0.12.0</span>
           <span>{t("login.zeka")}</span>
           <span>babel-core · {settings.locale}</span>
           <button onClick={() => setPhase("lang")} className="normal-case tracking-normal text-white/65 underline decoration-dotted hover:text-white/90">

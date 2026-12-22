@@ -14,17 +14,23 @@ function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld('babelNative', Object.freeze({
   webview: true,
+  babeld: Object.freeze({
+    token: () => ipcRenderer.invoke('babelos-babeld:token'),
+  }),
   hostFiles: Object.freeze({
     revoke: (token) => ipcRenderer.invoke('babelos-host-files:revoke', token),
-    choose: () => ipcRenderer.invoke('babelos-host-files:choose'),
+    choose: (initialPath) => ipcRenderer.invoke('babelos-host-files:choose', initialPath),
     list: (token, relative = '') => ipcRenderer.invoke('babelos-host-files:list', token, relative),
     readText: (token, relative) => ipcRenderer.invoke('babelos-host-files:readText', token, relative),
+    readImage: (token, relative) => ipcRenderer.invoke('babelos-host-files:readImage', token, relative),
+    properties: (token, relative) => ipcRenderer.invoke('babelos-host-files:properties', token, relative),
     createDirectory: (token, parent, name) => ipcRenderer.invoke('babelos-host-files:createDirectory', token, parent, name),
     rename: (token, relative, name) => ipcRenderer.invoke('babelos-host-files:rename', token, relative, name),
     copyFile: (token, relative, name) => ipcRenderer.invoke('babelos-host-files:copyFile', token, relative, name),
     move: (token, relative, destination) => ipcRenderer.invoke('babelos-host-files:move', token, relative, destination),
     trash: (token, relative) => ipcRenderer.invoke('babelos-host-files:trash', token, relative),
     listTrash: (token) => ipcRenderer.invoke('babelos-host-files:listTrash', token),
+    emptyTrash: (token) => ipcRenderer.invoke('babelos-host-files:emptyTrash', token),
     restore: (token, id) => ipcRenderer.invoke('babelos-host-files:restore', token, id),
   }),
   extensions: Object.freeze({

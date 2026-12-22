@@ -23,7 +23,14 @@ const PROXY_HOSTS = new Set([
 
 type StoreProxyResult = { ok: boolean; status?: number; title?: string; url?: string; error?: string };
 
-async function storeProxyFetch(raw: string | null): Promise<StoreProxyResult> {
+/** https + whitelist değilse hata metni döndürür (babeld ile aynı kural). */
+function proxyBlock(target: URL): string | null {
+  if (target.protocol !== "https:") return "yalnızca https";
+  const host = target.hostname.toLowerCase();
+  return [...PROXY_HOSTS].some((h) => host === h || host.endsWith(`.${h}`)) ? null : `whitelist dışı host: ${host}`;
+}
+
+export async function storeProxyFetch(raw: string | null, fetchImpl: typeof fetch = fetch): Promise<StoreProxyResult> {
   if (!raw) return { ok: false, error: "url yok" };
   let target: URL;
   try {
@@ -31,19 +38,28 @@ async function storeProxyFetch(raw: string | null): Promise<StoreProxyResult> {
   } catch {
     return { ok: false, error: "geçersiz url" };
   }
-  if (target.protocol !== "https:") return { ok: false, error: "yalnızca https" };
-  const host = target.hostname.toLowerCase();
-  const allowed = [...PROXY_HOSTS].some((h) => host === h || host.endsWith(`.${h}`));
-  if (!allowed) return { ok: false, error: `whitelist dışı host: ${host}` };
+  const signal = AbortSignal.timeout(8000);
   try {
-    const r = await fetch(target, {
-      headers: { "user-agent": "BabelOS-Store-Proxy/1.0 (+https://github.com/CehennemGibiyim/BabelOS)" },
-      signal: AbortSignal.timeout(8000),
-      redirect: "follow",
-    });
-    const text = (await r.text()).slice(0, 200_000);
-    const title = text.match(/<title[^>]*>([^<]{1,200})<\/title>/i)?.[1]?.trim() ?? "";
-    return { ok: r.ok, status: r.status, title, url: target.href };
+    // Yönlendirmeler elle izlenir: whitelist'teki bir host dışarıya yönlendiremez.
+    for (let hop = 0; hop <= 5; hop++) {
+      const blocked = proxyBlock(target);
+      if (blocked) return { ok: false, error: blocked };
+      const r = await fetchImpl(target, {
+        headers: { "user-agent": "BabelOS-Store-Proxy/1.0 (+https://github.com/CehennemGibiyim/BabelOS)" },
+        signal,
+        redirect: "manual",
+      });
+      const location = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (location) {
+        void r.body?.cancel();
+        target = new URL(location, target);
+        continue;
+      }
+      const text = (await r.text()).slice(0, 200_000);
+      const title = text.match(/<title[^>]*>([^<]{1,200})<\/title>/i)?.[1]?.trim() ?? "";
+      return { ok: r.ok, status: r.status, title, url: target.href };
+    }
+    return { ok: false, error: "çok fazla yönlendirme" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "erişim hatası" };
   }

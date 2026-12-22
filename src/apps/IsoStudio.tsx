@@ -67,7 +67,7 @@ export function IsoStudio() {
               <li>• <b className="text-white/70">babeld/babeld.py</b> — {t("iso.item.2")}</li>
               <li>• <b className="text-white/70">babel-install</b> — {t("iso.item.3")}</li>
               <li>• <b className="text-white/70">.github/workflows/</b> — {t("iso.item.4")}</li>
-              <li>• <b className="text-white/70">shell/hyprland.conf</b> — {t("iso.item.5")}</li>
+              <li>• <b className="text-white/70">shell/hyprland.lua</b> — {t("iso.item.5")}</li>
               <li>• <b className="text-white/70">docs/</b> — {t("iso.item.6")}</li>
             </ul>
           </Panel>

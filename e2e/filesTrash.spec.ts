@@ -59,4 +59,20 @@ test.describe("Dosyalar çöp ve gezinme", () => {
     await expect(fwd).toBeEnabled();
     await expect(back).toBeDisabled();
   });
+
+  test("çöp kutusu sayfa yenilenince korunur", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await files.getByRole("button", { name: "＋ dosya" }).click();
+    await files.getByRole("textbox").first().fill("kalici-cop.txt");
+    await files.getByRole("button", { name: "Oluştur" }).click();
+    await files.locator('[data-file-row="kalici-cop.txt"] [title="Sil"]').click();
+    await page.reload();
+    await page.locator('.dock-button[data-app="files"]').click();
+    await files.getByRole("button", { name: "Çöp", exact: true }).click();
+    await files.locator("[data-trash-row]", { hasText: "kalici-cop.txt" }).getByRole("button", { name: "Geri yükle" }).click();
+    await files.getByRole("button", { name: "Çöp", exact: true }).click();
+    await expect(files.locator('[data-file-row="kalici-cop.txt"]')).toBeVisible();
+  });
 });

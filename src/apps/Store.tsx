@@ -23,6 +23,7 @@ import { createExtensionManifest, isNewerPackageVersion, packageVersionOf } from
 import { scriptConsentText } from "../os/extensionPolicy";
 import { detectRuntime, planInstall, type RuntimeDetection, type RuntimePlan } from "../os/runtime";
 import { apiBase, crxToBext, fetchCrx } from "../os/crx";
+import { babeldFetch } from "../os/babeld";
 import { installFromTextSigned } from "../os/packages";
 import { parsePackage } from "../os/appPackage";
 import type { Verification } from "../os/signing";
@@ -175,8 +176,7 @@ export function Store({ win }: { win: WindowState }) {
           scanInfo = { state: "tooLarge" };
         } else {
           try {
-            const api = window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
-            const response = await fetch(`${api}/runtime/clamav/scan-upload`, {
+            const response = await babeldFetch(`${apiBase()}/runtime/clamav/scan-upload`, {
               method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
             });
             if (response.status === 404) scanInfo = { state: "unavailable" };
@@ -518,7 +518,7 @@ function ExternalStoreView({ id }: { id: ExternalSourceId }) {
   const probeProxy = async () => {
     setProxyBusy(true);
     try {
-      const r = await fetch(`${apiBase()}/store-proxy?url=${encodeURIComponent(src.home)}`);
+      const r = await babeldFetch(`${apiBase()}/store-proxy?url=${encodeURIComponent(src.home)}`);
       const data = (await r.json()) as { ok: boolean; title?: string; error?: string; status?: number };
       setProxy(data);
     } catch {

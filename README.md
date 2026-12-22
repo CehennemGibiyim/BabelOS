@@ -26,9 +26,9 @@
 | **Windows kurulumu** (`*.exe`) | Releases → ilgili sürümdeki `*.exe`. Alternatif: Actions → **Experimental desktop packages** → Artifacts → `babelos-experimental-Windows` (7 gün) |
 | **Linux paketi** (`*.deb`) | Releases → ilgili sürümdeki `*.deb`. Alternatif: Artifacts → `babelos-experimental-Linux` (7 gün) |
 
-**Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.11.0` ↔ `0.11.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
+**Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.12.0` ↔ `0.12.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
 
-**Parçalı ISO:** GitHub release başına dosya limiti **2 GB**; BabelOS ISO'su bunu aştığı için `*.iso.part00`, `*.iso.part01`, … parçaları olarak yüklenir. Birleştirme:
+**Parçalı ISO:** GitHub release'te dosya limiti **2 GB**. ISO şu an yaklaşık 1,9 GB olduğundan tek dosyadır; sınırı aşarsa `*.iso.part00`, `*.iso.part01`, … parçaları olarak yüklenir. Birleştirme:
 
 ```bash
 cat babelos-*.iso.part* > babelos.iso          # parçalar sırayla (part00 → part01 → …)
@@ -37,9 +37,11 @@ sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
 
 `.deb` ve `.exe` doğrudan tek dosyadır; `SHA256SUMS` hem parçaların hem de birleştirilmiş ISO'nun özetlerini içerir.
 
-**Canlı ortam ve kurulum:** ISO **hem BIOS hem UEFI** ile açılır (`bootmodes`: `bios.syslinux` + `uefi.systemd-boot`). CI her ISO'da üç doğrulama koşar: BIOS serial boot smoke, **UEFI install smoke** (OVMF ile canlı açılış → izole VM'de `babel-install` → kurulan diski EFI ile yeniden boot → login, `.github/scripts/install-smoke.py`) ve her PR'de kit testleri. `babel-install` **güvenlik kapağıyla** gelir: `BABELOS_ALLOW_INSTALL=1` olmadan çalışmaz; root ister, tam blok disk aygıtını doğrular, bağlı bölümü reddeder ve diski silmeden önce hedef yolun aynen `BABELOS_CONFIRM_DISK` ile tekrar verilmesini zorunlu kılar. CI'ın izole VM smoke'u bu onayı `/dev/vda` için açıkça sağlar (asgari paket modu `BABELOS_MINIMAL=1`). Gerçek diske yazmadan önce ISO'yu kendi VM'inde dene: `make qemu`. Bu hâlâ deneysel kurucudur; gerçek disklerde yedek almadan kullanmayın.
+**Canlı ortam ve kurulum:** ISO hem BIOS hem UEFI ile açılır (`bios.syslinux` + `uefi.systemd-boot`). Canlı ortamda tty1'de `babel` kullanıcısı otomatik giriş yapar ve Hyprland oturumu açılır. Kurulum `babel-install /dev/X [--nvidia]` ile yapılır ve **güvenlik kapağıyla** gelir: `BABELOS_ALLOW_INSTALL=1` olmadan çalışmaz; root ister, tam blok disk aygıtını doğrular, bağlı diski reddeder, depolara erişimi silmeden **önce** denetler ve hedef yolun `BABELOS_CONFIRM_DISK` ile aynen tekrarlanmasını ister. Kullanıcı parolası terminalden sorulur (terminal yoksa `BABELOS_PASSWORD`). Deneysel kurucudur: önce VM'de deneyin (`make qemu`); gerçek diskte yedek almadan kullanmayın.
 
-**ISO boyutu:** CI her derlemede boyutu `::notice` olarak raporlar. `ollama-cuda` bilerek paket listesinde **değildir** — canlı ISO'da NVIDIA sürücüsü kurulu olmadığından CUDA zaten yüklenemez, GB'lerce ölü ağırlıktır; CPU-only `ollama` yeterlidir (kurulum betiği de yalnız `ollama` kurar). Buna rağmen ISO ~5 GB civarıysa parçalı release akışı (yukarıda) devrededir.
+CI (`iso.yml`; main'de kit değişince, elle veya release sırasında) ISO'yu derler; BIOS serial boot smoke ve UEFI install smoke koşar: OVMF ile canlı açılış, ağ/port, babeld oturum belirteci ve Hyprland ayarı denetimleri, izole VM'de kurulum ve kurulan diskten EFI ile yeniden açılış (`.github/scripts/install-smoke.py`). Release bu adımlar geçmeden yayınlanmaz. Masaüstünün görüntüsü (GPU) ve gerçek donanım CI'da doğrulanmaz.
+
+**ISO boyutu:** CI her derlemede boyutu `::notice` olarak raporlar. `ollama-cuda` bilerek paket listesinde **değildir** — canlı ISO'da NVIDIA sürücüsü kurulu olmadığından CUDA zaten yüklenemez, GB'lerce ölü ağırlıktır; CPU-only `ollama` yeterlidir (kurulum betiği de yalnız `ollama` kurar). ISO 2 GB'yi aşarsa parçalı release akışı (yukarıda) devreye girer.
 
 ## Canlı masaüstü
 
@@ -103,7 +105,7 @@ npm run build      # dist/index.html (masaüstü görselleri, yazı tipleri ve s
 | **Uygulama kurma** | Ayarlar → uygulamalar: `.bapp` paketi seç, kur, masaüstü kısayolu edin |
 | **Eklentiler** | `.bext` tarayıcı eklentisi kur: CSS kural eklentileri her yerde, betik eklentileri yerel kabukta |
 | **Mağaza** | İmzalı eklenti kataloğu (`.bcatalog`): incele, tek tıkla kur, kaynağı doğrula |
-| **Ağ servisleri + güvenlik duvarı** | ISO'da smbd (445/tcp) + sshd (22/tcp) + nftables (INPUT drop); her ISO derlemesinde port smoke `PORTSMOKE-OK` ile doğrulanır |
+| **Ağ servisleri + güvenlik duvarı** | ISO'da Samba (445/tcp) + sshd (22/tcp) + nftables (INPUT drop); install smoke portları denetler |
 | **Mağaza kaynakları + proxy** | Microsoft Store / Google Play / Chrome Web Store canlı çerçeve + `/babelapi/store-proxy` (host whitelist, yalnız `<title>`) |
 | **Babel Zeka** | akışlı sohbet, persona, sesli girdi/çıktı (tarayıcı STT/TTS) |
 | **Test Merkezi** | 10 kontrol; canlı masaüstü testi tüm sahnelerin karelerini piksel düzeyinde karşılaştırır |
@@ -269,27 +271,26 @@ Yerel kurulum, GitHub Pages kaynak izni ve sağlayıcı sınırları: **[Ücrets
 
 **ISO Stüdyosu** deneysel derleme ve kurulum betiklerini ZIP olarak sunar. Web demosu bu betikleri çalıştırmaz. Disk kurulum betiği veri silebilir; doğrulanmış bir kurulum paketi değildir. Gerçek diskte kullanma.
 
-Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi), **`workflow_dispatch` / main'de** `.github/workflows/iso.yml` — kit `buildkit.ts`'ten çıkarılır, archiso ile ISO derlenir ve CI **üç aşamada** doğrular: **BIOS serial boot smoke** (login prompt), **UEFI install smoke** (OVMF ile canlı açılış → izole VM'de `BABELOS_ALLOW_INSTALL=1` ile `babel-install` → kurulan diski EFI ile yeniden boot → login + port smoke; `.github/scripts/install-smoke.py`) ve ISO boyutu `::notice` olarak raporlanır. `babel-install` güvenlik kapağı (`BABELOS_ALLOW_INSTALL` yoksa `exit 1`) nedeniyle varsayılan olarak durur; açıkken root, tam bağlı olmayan blok disk ve `BABELOS_CONFIRM_DISK` ile eşleşen hedef onayı ister. Yalnız CI'ın izole VM'i bu kurulumu açar.
+Kit bu depoda CI ile korunur: **her PR'da** `tests/kit.test.ts` ve `tests/buildkit.test.ts` (kabuk dosyaları `bash -n`, zorunlu profil dosyaları, paket listesi, kurucunun sahte disk araçlarıyla kuru çalıştırması); **main'de ve elle** `.github/workflows/iso.yml` (yukarıdaki derleme ve VM smoke'ları). ISO boyutu `::notice` olarak raporlanır.
 
 ## Ağ, güvenlik duvarı ve mağaza proxy'si
 
 Bu üç yetenek hem ISO'da hem web demosunda görünür (bkz. `docs/NET-SERVICES.md`, `docs/STORE-PROXY.md`):
 
-- **Güvenlik duvarı (nftables):** ISO'da varsayılan `INPUT drop` politikası; yalnız loopback, mevcut bağlantılar, DNS/DHCP ve ICMPv6 serbest. SSH (`22/tcp`) ve SMB (`445/tcp`) yalnız bu iki porttan açıktır; `FORWARD drop`, `OUTPUT accept`. Her ISO derlemesinde kurulum smoke'u portları `ss` + `nft` ile doğrular (`PORTSMOKE-OK`). Web demosu: **Denetim Masası → Güvenlik** kartı politika özetini gösterir — tarayıcı sandbox'ı ham soket açamadığı için bu dürüst bir özet, canlı kural değildir.
-- **Ağ servisleri:** ISO `openssh` + `samba` ile gelir; canlı ISO'da `babeld` oturumla, disk kurulumunda açılışta `systemctl enable` ile başlar (smbd `445/tcp`, sshd `22/tcp`).
+- **Güvenlik duvarı (nftables):** ISO'da varsayılan `INPUT drop` politikası; yalnız loopback, mevcut bağlantılar, ICMP/ICMPv6, DHCP yanıtları, mDNS (`5353/udp`), SSH (`22/tcp`) ve SMB (`445/tcp`) serbest; `FORWARD drop`, `OUTPUT accept`. Install smoke portları `ss` + `nft` ile denetler (`PORTSMOKE`). Web demosu: **Denetim Masası → Güvenlik** kartı politika özetini gösterir — tarayıcı sandbox'ı ham soket açamadığı için bu dürüst bir özet, canlı kural değildir.
+- **Ağ servisleri:** ISO `openssh` + `samba` ile gelir (`sshd` `22/tcp`, `smb.service` `445/tcp`). `babeld` her oturumda systemd kullanıcı hizmeti olarak çalışır, yalnız `127.0.0.1`'i dinler ve oturum belirteci ister.
 - **Mağaza katalog proxy'si:** `/babelapi/store-proxy?url=…` yalnızca `https://` ve host whitelist'i kabul eder (SSRF yok), 8 sn / 200 KB limiti ve yalnızca `<title>` döner. Bu uç nokta `vite dev` / `vite preview` (web demosu) ve `babeld` (ISO) tarafından aynı semantikle sunulur; GitHub Pages'teki statik kopyada canlı başlık çekme yedeği **Ayna** modudur.
 - **Chrome Web Store indirme zinciri:** `/babelapi/crx-fetch?id=…` (sabit Google şablonu, `[a-p]{32}` + 16 MB kapıları) → CrX2/CrX3 → `.bext` dönüşümü → imzalı kurulum zinciri. Mağaza → Chrome Web Store satırlarında **"İndir ve kur"**: CSS içerikleri kural (rules) modunda, yalnız JS varsa betik (script) modunda (web demosunda kurulmaz — dürüst sınır) kurulur; arka plan/popup/DNR gibi karşılığı olmayan alanlar log'a yazılır. Statik Pages'te uç nokta yok → dürüst hata. Ayrıntı: `docs/STORE-PROXY.md`.
 
 ## Wayland kabuğu (kiosk)
 
-`shell/hyprland.conf` (kit `buildkit.ts`'ten üretilir; ISO airootfs'i ve `babel-install` aynı dosyayı kullanır) oturumu web kabuğunu **tam ekran kiosk** olarak başlatır:
+`shell/hyprland.lua` (kit `buildkit.ts`'ten üretilir; ISO ve `babel-install` `/etc/xdg/hypr/hyprland.lua` olarak kurar, Hyprland ≥ 0.57) oturumu web kabuğunu **tam ekran** olarak başlatır:
 
-- `exec-once`: babeld → ollama → waybar → `chromium --app=…/web-demo/index.html --start-fullscreen` (app modu + tam ekran; ilk çalıştırma balonları kapalı).
+- Açılışta: polkit aracısı, PipeWire, waybar ve `babel-shell` (babeld oturum belirtecini `ps` çıktısında görünmeyecek şekilde kabuğa verip Chromium app penceresi açar). babeld ayrı bir systemd kullanıcı hizmetidir.
 - Kısayollar: `Super+Enter` foot, `Super+E` web kabuğu (tam ekran), `Super+Space` wofi, `Super+F` tam ekran, `Super+M` oturumdan çıkış, `Super+Q` pencereyi kapat.
+- Kişisel ayar: dosyayı `~/.config/hypr/hyprland.lua` olarak kopyalayıp düzenleyin.
 
-**Manuel doğrulama (CI dışı):** Arch tabanlı bir makinede TTY'den `Hyprland` ile oturum açın; web kabuğu, ekranı tam kaplayan Chromium app penceresi olarak görünmeli. Yüklü sistemde dosya `/home/babel/.config/hypr/hyprland.conf`'tadır.
-
-**Dürüst sınır:** GitHub Actions runner'larında GPU/Wayland oturumu olmadığından **bu oturum CI'da doğrulanmaz**. Koruma: `tests/kit.test.ts` yapı testi (kiosk `--start-fullscreen` + autostart'lar) + `npm test` / `typecheck` / `build` + PR CI. QEMU boot smoke `login:` promptunu, install smoke ise canlı açılıştan kurulana kadar tüm zinciri (kurulum + port smoke + EFI yeniden boot) doğrular; GUI/Hyprland oturumu GPU'suz runner'da yine kapsam dışıdır.
+**Dürüst sınır:** GitHub Actions runner'larında GPU olmadığından masaüstünün görüntüsü CI'da doğrulanmaz. Koruma: kit testleri (kiosk ve autostart yapısı) ve install smoke'taki `Hyprland --verify-config`. Gerçek bir Arch makinesinde doğrulamak için tty1'den giriş yapın; web kabuğu ekranı kaplayan Chromium app penceresi olarak görünmelidir.
 
 ## 🚀 GitHub Pages'e yayınlama
 

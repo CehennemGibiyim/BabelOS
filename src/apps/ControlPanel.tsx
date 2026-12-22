@@ -9,6 +9,7 @@ import { uninstallPackage } from "../os/packages";
 import { useExtensions } from "../os/extensions";
 import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
+import { apiBase as runtimeApiBase, babeldFetch } from "../os/babeld";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
@@ -57,10 +58,6 @@ type WineTask = { id: string; state: "authorizing" | "installing" | "succeeded" 
 type GuardRuntime = { runtime: "clamav"; installed: boolean; version: string; database: boolean; databaseAgeSeconds: number | null; fresh: boolean; timerEnabled: boolean; ready: boolean };
 type GuardScan = { state: "clean" | "detected" | "error" | "quarantined" | "restored"; output?: string; error?: string; exitCode?: number; id?: string; name?: string; warning?: boolean };
 type GuardQuarantineItem = { id: string; name: string; storedAt: string; size: number };
-function runtimeApiBase(): string {
-  return window.location.protocol === "file:" ? "http://127.0.0.1:1777/api" : "/babelapi";
-}
-
 export default function ControlPanel({ win }: { win: WindowState }) {
   const t = useT();
   const initial = String(win.props?.tab ?? "programs") as Tab;
@@ -79,7 +76,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     if (tab !== "compat") return;
     const controller = new AbortController();
     const endpoint = `${runtimeApiBase()}/runtime/wine`;
-    fetch(endpoint, { signal: controller.signal })
+    babeldFetch(endpoint, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("runtime API unavailable");
         return res.json() as Promise<{ available?: boolean; ready?: boolean; installed?: Record<string, boolean> }>;
@@ -95,11 +92,11 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     if (tab !== "sec") return;
     const controller = new AbortController();
     Promise.all([
-      fetch(`${runtimeApiBase()}/runtime/clamav`, { signal: controller.signal }).then(async (res) => {
+      babeldFetch(`${runtimeApiBase()}/runtime/clamav`, { signal: controller.signal }).then(async (res) => {
         if (!res.ok) throw new Error("runtime status unavailable");
         return res.json() as Promise<GuardRuntime>;
       }),
-      fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, { signal: controller.signal }).then(async (res) => {
+      babeldFetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, { signal: controller.signal }).then(async (res) => {
         if (!res.ok) return { items: [] as GuardQuarantineItem[] };
         return res.json() as Promise<{ items: GuardQuarantineItem[] }>;
       }),
@@ -117,7 +114,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
       if (inFlight) return;
       inFlight = true;
       try {
-        const res = await fetch(`${runtimeApiBase()}/runtime/wine/tasks/${wineTask.id}`);
+        const res = await babeldFetch(`${runtimeApiBase()}/runtime/wine/tasks/${wineTask.id}`);
         if (!res.ok) throw new Error("task status unavailable");
         const data = await res.json() as WineTask;
         if (active) setWineTask(data);
@@ -273,7 +270,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     setWineInstallError("");
     setWineRequesting(true);
     try {
-      const res = await fetch(`${runtimeApiBase()}/runtime/wine/install`, {
+      const res = await babeldFetch(`${runtimeApiBase()}/runtime/wine/install`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",
@@ -298,7 +295,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     setGuardError("");
     setGuardScan(null);
     try {
-      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/scan`, {
+      const res = await babeldFetch(`${runtimeApiBase()}/runtime/clamav/scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path }),
@@ -314,7 +311,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
 
   const refreshGuardQuarantine = async () => {
     try {
-      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`);
+      const res = await babeldFetch(`${runtimeApiBase()}/runtime/clamav/quarantine`);
       if (!res.ok) return;
       const data = await res.json() as { items?: GuardQuarantineItem[] };
       setGuardQuarantine(Array.isArray(data.items) ? data.items : []);
@@ -327,7 +324,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     setGuardScanning(true);
     setGuardError("");
     try {
-      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, {
+      const res = await babeldFetch(`${runtimeApiBase()}/runtime/clamav/quarantine`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path, confirm: true }),
       });
@@ -345,7 +342,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     if (!window.confirm(t("cp.guard.restore.confirm", { name: item.name }))) return;
     setGuardError("");
     try {
-      const res = await fetch(`${runtimeApiBase()}/runtime/clamav/quarantine/${item.id}/restore`, {
+      const res = await babeldFetch(`${runtimeApiBase()}/runtime/clamav/quarantine/${item.id}/restore`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }),
       });
       const data = await res.json() as GuardScan & { error?: string };

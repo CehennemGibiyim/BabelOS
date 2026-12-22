@@ -11,7 +11,7 @@ const customApps = () => {
     return [];
   }
 };
-import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, insertAt, parentOf, copyInto, moveInto } from "./fs";
+import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, insertAt, parentOf, copyInto, moveInto, parseDiskBackup } from "./fs";
 import { layoutFor } from "./kbLayout";
 import type { AISettings, ChatMessage, FSNode, FsSnapshot, TrashItem, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
 
@@ -36,7 +36,8 @@ interface OSState {
   /** Sağ tık menüsünden kopyalanan/taşınan öğe (Kopyala/Yapıştır). */
   fsClipboard: { paths: string[]; cut: boolean } | null;
   /** Son geri alınabilir fs anı (tek seviye — sil/taşı/yeniden adlandır öncesi). */
-  fsUndo: { root: FSNode } | null;
+  /** Yalnız `after` hâlâ güncel diskse geri alınabilir; aksi hâlde sonraki yazımlar silinirdi. */
+  fsUndo: { root: FSNode; after: FSNode; dropTrashIds?: string[]; restoreTrash?: TrashItem } | null;
   trash: TrashItem[];
   snapshots: FsSnapshot[];
   /** OS geneli metin panosu (Ctrl+C/X — uygulamalar arası taşıma). */
@@ -75,6 +76,8 @@ interface OSState {
   writePath: (path: string, content: string) => boolean;
   makeDir: (path: string) => boolean;
   deletePath: (path: string) => boolean;
+  /** Tek disk yazımı ve tek geri alma adımı. `trash: false` kalıcı siler. */
+  deletePaths: (paths: string[], options?: { trash?: boolean }) => boolean;
   trashRestore: (id: string) => boolean;
   trashEmpty: () => void;
   takeSnapshot: (label: string) => boolean;
@@ -107,6 +110,28 @@ const pidOfSystem: ProcessInfo[] = [
 
 const SETTINGS_KEY = "babelos.settings.v1";
 const SNAP_KEY = "babelos.snapshots.v1";
+
+const TRASH_KEY = "babelos.trash.v1";
+const TRASH_LIMIT = 200;
+
+/** Çöp kutusu da kalıcıdır; bozuk girdiler atlanır (diskle aynı yapı denetimi). */
+export function parseTrash(raw: string | null): TrashItem[] {
+  let list: unknown;
+  try { list = JSON.parse(raw ?? "[]"); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  return list.filter((item): item is TrashItem => {
+    const t = item as Partial<TrashItem> | null;
+    if (!t || typeof t.id !== "string" || typeof t.origin !== "string" || !t.origin.startsWith("/") || typeof t.at !== "number" || !t.node) return false;
+    try {
+      parseDiskBackup(JSON.stringify({ name: "/", type: "dir", modified: 0, children: { [t.node.name]: t.node } }), Infinity);
+      return true;
+    } catch { return false; }
+  });
+}
+
+function loadTrash(): TrashItem[] {
+  try { return parseTrash(localStorage.getItem(TRASH_KEY)); } catch { return []; }
+}
 
 function loadSnapshots(): FsSnapshot[] {
   try {
@@ -201,11 +226,11 @@ export const useOS = create<OSState>((set, get) => ({
   processes: pidOfSystem,
   notifications: [],
   notifHistory: [],
-  log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.11.0-lts çekirdeği yüklendi" }],
+  log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.12.0-lts çekirdeği yüklendi" }],
   fs: diskSession.initial.root,
   fsClipboard: null,
   fsUndo: null,
-  trash: [],
+  trash: loadTrash(),
   snapshots: loadSnapshots(),
   sysClipboard: "",
   diskConflict: false,
@@ -387,13 +412,14 @@ export const useOS = create<OSState>((set, get) => ({
       return false;
     }
     const before = get().fs;
+    if (res.root === before) return true;
     const result = diskSession.save(res.root);
     if (result !== "ok") {
       if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
       else get().notify("Disk kaydedilemedi", "Değişiklik uygulanmadı.", "⚠", "err");
       return false;
     }
-    set({ fs: res.root, fsUndo: { root: before } });
+    set({ fs: res.root, fsUndo: { root: before, after: res.root } });
     get().addLog("warn", `taşındı: ${srcPath} → ${destDir}`);
     return true;
   },
@@ -401,12 +427,21 @@ export const useOS = create<OSState>((set, get) => ({
   undoFs: () => {
     const undo = get().fsUndo;
     if (!undo) return false;
-    const result = diskSession.save(undo.root);
-    if (result !== "ok") {
-      get().notify("Geri alınamadı", "Disk kaydedilemedi.", "⚠", "err");
+    if (get().fs !== undo.after) {
+      set({ fsUndo: null });
+      get().notify("Geri alınamadı", "Bu işlemden sonra dosyalar değişti; geri almak yeni değişiklikleri silerdi.", "⚠", "warn");
       return false;
     }
-    set({ fs: undo.root, fsUndo: null });
+    const result = diskSession.save(undo.root);
+    if (result !== "ok") {
+      if (result === "conflict") set({ diskConflict: true });
+      get().notify("Geri alınamadı", result === "conflict" ? "Disk başka sekmede değişti; sayfayı yenileyin." : "Disk kaydedilemedi.", "⚠", "err");
+      return false;
+    }
+    let trash = get().trash;
+    if (undo.dropTrashIds) trash = trash.filter((t) => !undo.dropTrashIds!.includes(t.id));
+    if (undo.restoreTrash && !trash.some((t) => t.id === undo.restoreTrash!.id)) trash = [undo.restoreTrash, ...trash];
+    set({ fs: undo.root, fsUndo: null, trash });
     get().addLog("warn", "son işlem geri alındı");
     return true;
   },
@@ -423,6 +458,10 @@ export const useOS = create<OSState>((set, get) => ({
       }
       root = res.root;
     }
+    if (root === get().fs) {
+      if (clip.cut) set({ fsClipboard: null });
+      return true;
+    }
     const res = { root, ok: true as const };
     const result = diskSession.save(res.root);
     if (result !== "ok") {
@@ -432,34 +471,42 @@ export const useOS = create<OSState>((set, get) => ({
       else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
       return false;
     }
-    set(clip.cut ? { fs: res.root, fsUndo: { root: get().fs }, fsClipboard: null } : { fs: res.root, fsUndo: { root: get().fs } });
+    const fsUndo = { root: get().fs, after: res.root };
+    set(clip.cut ? { fs: res.root, fsUndo, fsClipboard: null } : { fs: res.root, fsUndo });
     get().addLog("warn", `${clip.cut ? "taşındı" : "kopyalandı"}: ${clip.paths.join(", ")} → ${destDir}`);
     return true;
   },
 
-  deletePath: (path) => {
-    const removed = getNode(get().fs, path);
-    const res = fsRemove(get().fs, path);
-    if (res.ok) {
-      const result = diskSession.save(res.root);
-      if (result !== "ok") {
-        if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
-        else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
-        else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
-        else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
-        return false;
-      }
-      const trashItem: TrashItem = {
-        id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        node: removed ?? { name: path.split("/").pop() ?? path, type: "file", modified: Date.now() },
-        origin: parentOf(path),
-        at: Date.now(),
-      };
-      set({ fs: res.root, fsUndo: { root: get().fs }, trash: [trashItem, ...get().trash].slice(0, 200) });
-      get().addLog("warn", `silindi: ${path}`);
-      return true;
+  deletePath: (path) => get().deletePaths([path]),
+
+  deletePaths: (paths, options) => {
+    const before = get().fs;
+    let root = before;
+    const items: TrashItem[] = [];
+    for (const path of paths) {
+      const node = getNode(root, path);
+      const res = fsRemove(root, path);
+      if (!node || !res.ok) continue;
+      root = res.root;
+      items.push({ id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, node, origin: parentOf(path), at: Date.now() });
     }
-    return false;
+    if (!items.length) return false;
+    const result = diskSession.save(root);
+    if (result !== "ok") {
+      if (result === "conflict") { set({ diskConflict: true }); get().notify("Disk başka sekmede değişti", "Açık düzenlemelerinizi kopyalayın ve sayfayı yenileyin.", "⚠", "err"); }
+      else if (result === "invalid") get().notify("Disk sınırı aşıldı", "Değişiklik kaydedilmedi; dosya sayısını ve klasör derinliğini azaltın.", "⚠", "err");
+      else if (result === "damaged") get().notify("Disk korunuyor", "Önce ham veriyi indirin veya geçerli bir yedeği geri yükleyin.", "⚠", "err");
+      else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
+      return false;
+    }
+    const keep = options?.trash !== false;
+    set({
+      fs: root,
+      fsUndo: { root: before, after: root, dropTrashIds: keep ? items.map((t) => t.id) : [] },
+      trash: keep ? [...items, ...get().trash].slice(0, Math.max(TRASH_LIMIT, items.length)) : get().trash,
+    });
+    for (const item of items) get().addLog("warn", `silindi: ${item.origin === "/" ? "" : item.origin}/${item.node.name}`);
+    return true;
   },
 
   trashRestore: (id) => {
@@ -477,15 +524,28 @@ export const useOS = create<OSState>((set, get) => ({
       if (k > 50) return false;
     }
     const res = insertAt(s.fs, item.origin, { ...item.node, name });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      get().notify("Geri yüklenemedi", `${item.origin}: ${res.error}`, "⚠", "warn");
+      return false;
+    }
     const saved = diskSession.save(res.root);
-    if (saved !== "ok") return false;
-    set({ fs: res.root, fsUndo: { root: s.fs }, trash: s.trash.filter((t) => t.id !== id) });
+    if (saved !== "ok") {
+      if (saved === "conflict") set({ diskConflict: true });
+      get().notify("Geri yüklenemedi", saved === "conflict" ? "Disk başka sekmede değişti; sayfayı yenileyin." : "Disk kaydedilemedi.", "⚠", "err");
+      return false;
+    }
+    set({ fs: res.root, fsUndo: { root: s.fs, after: res.root, restoreTrash: item }, trash: s.trash.filter((t) => t.id !== id) });
     get().addLog("ok", `geri yüklendi: ${dest()}`);
     return true;
   },
 
   trashEmpty: () => {
+    // Başka sekme çöpe öğe eklemiş olabilir; görülmeyen öğeler silinmesin.
+    if (diskSession.changed()) {
+      set({ diskConflict: true });
+      get().notify("Disk başka sekmede değişti", "Çöpü boşaltmadan önce sayfayı yenileyin.", "⚠", "err");
+      return;
+    }
     set({ trash: [] });
     get().addLog("warn", "çöp boşaltıldı");
   },
@@ -506,7 +566,9 @@ export const useOS = create<OSState>((set, get) => ({
   restoreSnapshot: (id) => {
     const snap = get().snapshots.find((x) => x.id === id);
     if (!snap) return false;
-    set({ fs: structuredClone(snap.fs), diskStatus: "ready" });
+    const before = get().fs;
+    if (!get().setFs(structuredClone(snap.fs))) return false;
+    set({ fsUndo: { root: before, after: get().fs } });
     get().notify("Kurtarma", `“${snap.label}” geri yüklendi`, "↩", "ok");
     get().addLog("warn", `geri yükleme uygulandı: ${snap.label}`);
     return true;
@@ -528,7 +590,7 @@ export const useOS = create<OSState>((set, get) => ({
         else get().notify("Disk kaydedilemedi", "Depolama kotasını ve tarayıcı izinlerini kontrol edin; değişiklik uygulanmadı.", "⚠", "err");
         return false;
       }
-      set({ fs: res.root, fsUndo: { root: get().fs } });
+      set({ fs: res.root, fsUndo: { root: get().fs, after: res.root } });
       return true;
     }
     get().notify("Yeniden adlandırılamadı", res.error, "⚠", "err");
@@ -584,7 +646,7 @@ export const useOS = create<OSState>((set, get) => ({
       return;
     }
     try { localStorage.removeItem(SETTINGS_KEY); } catch { /* tarayıcı depolaması engellenmiş */ }
-    set({ fs: root, settings: loadSettings(), windows: [], activeWorkspace: 1, processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
+    set({ fs: root, fsUndo: null, fsClipboard: null, trash: [], settings: loadSettings(), windows: [], activeWorkspace: 1, processes: pidOfSystem, aiHistory: [], log: [{ at: Date.now(), level: "ok", msg: "sistem sıfırlandı" }] });
   },
 
   runFile: (path) => {
@@ -599,3 +661,13 @@ export const useOS = create<OSState>((set, get) => ({
 }));
 
 export const SYSTEM_APPS = APPS;
+
+useOS.subscribe((state, previous) => {
+  if (state.trash === previous.trash) return;
+  try {
+    if (state.trash.length) localStorage.setItem(TRASH_KEY, JSON.stringify(state.trash));
+    else localStorage.removeItem(TRASH_KEY);
+  } catch {
+    state.notify("Çöp kutusu kaydedilemedi", "Depolama dolu olabilir; son silinenler sayfa yenilenince kaybolur.", "⚠", "warn");
+  }
+});

@@ -10,9 +10,9 @@ function createHostFiles(dialog) {
   const TRASH_DIR = '.babelos-recycle';
   async function resolveSafe(token, relative) {
     const root = roots.get(token);
-    if (!root || typeof relative !== 'string' || path.isAbsolute(relative) || relative.split(/[\\\\/]/).includes('..')) throw new Error('invalid grant or path');
+    if (!root || typeof relative !== 'string' || path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..')) throw new Error('invalid grant or path');
     let target = root;
-    for (const segment of relative.split(/[\\\\/]/).filter(Boolean)) {
+    for (const segment of relative.split(/[\\/]/).filter(Boolean)) {
       if (segment === TRASH_DIR) throw new Error('reserved recycle folder');
       target = path.join(target, segment);
       if ((await fs.lstat(target)).isSymbolicLink()) throw new Error('symbolic links are not followed');
@@ -30,12 +30,16 @@ function createHostFiles(dialog) {
     await fs.rename(tmp, path.join(dir, 'index.json'));
   }
   function validName(name) {
-    return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\\\/\\0]/.test(name);
+    return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\/\0]/.test(name);
   }
   return {
     revoke(token) { trashRecords.delete(token); return { ok: roots.delete(token) }; },
-    async choose(owner) {
-      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+    async choose(owner, initialPath) {
+      const options = { properties: ['openDirectory'] };
+      if (typeof initialPath === 'string' && path.isAbsolute(initialPath)) {
+        try { if ((await fs.stat(initialPath)).isDirectory()) options.defaultPath = initialPath; } catch { /* Ignore unavailable mountpoints; user still chooses explicitly. */ }
+      }
+      const result = await dialog.showOpenDialog(owner, options);
       if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
       const token = randomUUID();
       roots.set(token, await fs.realpath(result.filePaths[0]));
@@ -43,7 +47,7 @@ function createHostFiles(dialog) {
       try {
         const raw = JSON.parse(await fs.readFile(path.join(roots.get(token), TRASH_DIR, 'index.json'), 'utf8'));
         if (Array.isArray(raw)) for (const [id, item] of raw) {
-          if (/^[0-9a-f-]{36}$/i.test(id) && item && typeof item.relative === 'string' && typeof item.name === 'string' && !item.relative.split(/[\\\\/]/).includes('..')) records.set(id, item);
+          if (/^[0-9a-f-]{36}$/i.test(id) && item && typeof item.relative === 'string' && typeof item.name === 'string' && !item.relative.split(/[\\/]/).includes('..')) records.set(id, item);
         }
       } catch { /* Missing or invalid index means no recoverable session records. */ }
       trashRecords.set(token, records);
@@ -101,6 +105,21 @@ function createHostFiles(dialog) {
       const records = trashRecords.get(token);
       return records ? { ok: true, entries: [...records].map(([id, item]) => ({ id, ...item })) } : { ok: false, error: 'invalid grant' };
     },
+    async emptyTrash(token) {
+      const records = trashRecords.get(token);
+      const root = roots.get(token);
+      if (!records || !root) return { ok: false, error: 'invalid grant' };
+      const errors = [];
+      for (const id of records.keys()) {
+        try {
+          await fs.rm(path.join(root, TRASH_DIR, id), { recursive: true, force: false });
+          records.delete(id);
+        } catch (error) { errors.push(error.message); }
+      }
+      try { await persistTrash(token); }
+      catch (error) { return { ok: false, error: error.message }; }
+      return errors.length ? { ok: false, error: errors[0] } : { ok: true };
+    },
     async restore(token, id) {
       try {
         const records = trashRecords.get(token);
@@ -142,6 +161,31 @@ function createHostFiles(dialog) {
         catch (error) { if (error.code !== 'ENOENT') throw error; }
         await fs.rename(source, destination);
         return { ok: true };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async properties(token, relative) {
+      try {
+        const target = await resolveSafe(token, relative);
+        const stat = await fs.stat(target);
+        return { ok: true, type: stat.isDirectory() ? 'folder' : stat.isFile() ? 'file' : 'other', size: stat.size, modified: stat.mtime.toISOString(), mode: stat.mode & 0o777 };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
+    async readImage(token, relative) {
+      try {
+        const target = await resolveSafe(token, relative);
+        const ext = path.extname(target).toLowerCase();
+        const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+        const mime = types[ext];
+        if (!mime) throw new Error('preview supports PNG, JPEG, GIF and WebP only');
+        const stat = await fs.stat(target);
+        if (!stat.isFile() || stat.size > 5 * 1024 * 1024) throw new Error('image is not a regular file or exceeds 5 MiB');
+        const bytes = await fs.readFile(target);
+        const valid = mime === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+          : mime === 'image/jpeg' ? bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217
+          : mime === 'image/gif' ? ['GIF87a', 'GIF89a'].includes(bytes.subarray(0, 6).toString())
+          : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
+        if (!valid) throw new Error('image signature does not match file type');
+        return { ok: true, mime, data: bytes.toString('base64') };
       } catch (error) { return { ok: false, error: error.message }; }
     },
     async readText(token, relative) {

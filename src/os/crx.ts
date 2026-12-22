@@ -12,6 +12,7 @@
  * (dürüst sınır, extensions.ts installExtension).
  */
 
+import { apiBase, babeldFetch } from "./babeld";
 import JSZip from "jszip";
 import {
   EXTENSION_FORMAT,
@@ -31,16 +32,8 @@ const RULES_MAX = 12;
 const SCRIPT_MAX = 64 * 1024;
 const MATCHES_MAX = 20;
 
-/**
- * API üs adresi.
- * - HTTP(S) kaynak (vite dev/preview, Pages): aynı köken `/babelapi/…`.
- * - ISO: web kabuğu `file://` ile açılır → babeld mutlak adresle konuşur
- *   (babeld tüm yanıtlara `Access-Control-Allow-Origin: *` yazar).
- */
-export function apiBase(): string {
-  if (typeof location !== "undefined" && location.protocol === "file:") return "http://127.0.0.1:1777/api";
-  return "/babelapi";
-}
+// API üs adresi ve babeld oturum belirteci tek yerde: ./babeld
+export { apiBase };
 
 export function crxFetchUrl(id: string): string {
   return `${apiBase()}/crx-fetch?id=${encodeURIComponent(id)}`;
@@ -51,7 +44,7 @@ export async function fetchCrx(id: string): Promise<ArrayBuffer> {
   if (!CRX_ID_RE.test(id)) throw new Error("Geçersiz uzantı kimliği (32 karakter, a–p).");
   let res: Response;
   try {
-    res = await fetch(crxFetchUrl(id), { headers: { accept: "application/octet-stream" } });
+    res = await babeldFetch(crxFetchUrl(id), { headers: { accept: "application/octet-stream" } });
   } catch {
     throw new Error("İndirme uç noktası yok (yalnızca dev/preview/ISO) veya ağ hatası.");
   }

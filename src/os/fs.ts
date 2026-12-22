@@ -86,19 +86,19 @@ for (let i = 1; i <= 3; i++) {
           ),
         }),
         ".babel": dir(".babel", {
-          "config.json": file("config.json", '{\n  "kernel": "babel-0.11.0-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
+          "config.json": file("config.json", '{\n  "kernel": "babel-0.12.0-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
         }),
       }),
     }),
     etc: dir("etc", {
       "os-release": file(
         "os-release",
-        `NAME="BabelOS"\nID=babel\nVERSION="0.11.0 (Nebula)"\nPRETTY_NAME="BabelOS 0.11.0 — Nebula"\nHOME_URL="https://github.com/"\n`,
+        `NAME="BabelOS"\nID=babel\nVERSION="0.12.0 (Nebula)"\nPRETTY_NAME="BabelOS 0.12.0 — Nebula"\nHOME_URL="https://github.com/"\n`,
       ),
-      "babeld.conf": file("babeld.conf", `# babeld — yapay zeka daemon\nsocket = /run/babeld.sock\nhttp = 127.0.0.1:1777\nproviders = ollama,puter,openai-compatible\nfallback = local-nucleus\nautostart = true\n`),
+      "babeld.conf": file("babeld.conf", `# Sanal diskteki örnek dosya; gerçek babeld ayarlarını komut satırından alır.\nhttp = 127.0.0.1:1777\nproviders = ollama,puter,openai-compatible\nfallback = local-nucleus\nautostart = true\n`),
     }),
     usr: dir("usr", { bin: dir("bin"), share: dir("share") }),
-    var: dir("var", { log: dir("log", { "babeld.log": file("babeld.log", "[ok] babeld başlatıldı\n[ok] socket bağlandı: /run/babeld.sock\n") }) }),
+    var: dir("var", { log: dir("log", { "babeld.log": file("babeld.log", "[bilgi] Sanal diskteki örnek günlük. ISO'da gerçek günlük: journalctl --user -u babeld\n") }) }),
     apps: dir("apps", {}),
   });
 }
@@ -322,6 +322,8 @@ export function copyInto(root: FSNode, srcPath: string, destDir: string): { root
 
 /** Taşıma: kopyala + kaynak sil (aynı atomik kök üzerinde). */
 export function moveInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {
+  // Zaten hedefteyse değişiklik yok (kopyala+sil, adı "ad - kopya" yapardı).
+  if (validPath(srcPath) && getNode(root, srcPath) && parentOf(srcPath) === normalize(destDir)) return { root, ok: true };
   const copied = copyInto(root, srcPath, destDir);
   if (!copied.ok) return copied;
   const removed = remove(copied.root, srcPath);

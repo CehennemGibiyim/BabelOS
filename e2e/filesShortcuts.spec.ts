@@ -90,4 +90,26 @@ test.describe("Dosyalar kısayollar ve seçim", () => {
     await dirRow.dblclick();
     await expect(page.locator('[data-file-row="tasinacak.txt"]')).toBeVisible();
   });
+
+  test("Delete yalnız öndeki Gezgin'de ve görünen seçimde çalışır", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await makeFile(page, "kalmali.txt");
+    const row = files.locator('[data-file-row="kalmali.txt"]');
+
+    // Başka pencere öndeyken Delete bu seçime dokunmaz.
+    await row.click();
+    await page.locator('.dock-button[data-app="monitor"]').click();
+    await page.keyboard.press("Delete");
+    await page.locator('.dock-button[data-app="files"]').click();
+    await expect(row).toBeVisible();
+
+    // Klasör değişince seçim temizlenir; görünmeyen dosya silinmez.
+    await row.click();
+    await files.getByRole("button", { name: "vfs://" }).click();
+    await page.keyboard.press("Delete");
+    await files.getByRole("button", { name: "Geri" }).click();
+    await expect(row).toBeVisible();
+  });
 });

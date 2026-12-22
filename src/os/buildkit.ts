@@ -34,13 +34,14 @@ npm install && npm run dev        # http://localhost:5173
 npm run build                     # dist/index.html → tek dosya
 
 # 2) ISO derle (Arch tabanlı, ~25 dk)
-sudo ./build.sh                   # out/babelos-0.11.0-x86_64.iso
+sudo ./build.sh                   # out/babelos-0.12.0-x86_64.iso
 
 # 3) Sanal makinede dene
 make qemu
 
-# Kurulum yalnız izole VM'de: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda
-# (CI install-smoke bu yolu OVMF/EFI ile doğrular; gerçek diskte çalıştırmayın.)
+# Kurulum yalnız izole VM'de (bkz. docs/INSTALL.md):
+#   sudo BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda
+# CI install-smoke bu yolu OVMF/EFI sanal makinede sınar; gerçek diskte çalıştırmayın.
 \`\`\`
 
 ## Ücretsiz zeka katmanı
@@ -60,7 +61,7 @@ MIT — kopyala, değiştir, dağıt. Ücretli hiçbir servise bağımlılık yo
 `;
 
 const MAKEFILE = `# BabelOS derleme hedefleri
-VERSION  ?= 0.11.0
+VERSION  ?= 0.12.0
 PROFILE  ?= babelos-profile
 OUT      ?= out
 
@@ -110,18 +111,40 @@ OUT="\${2:-out}"
 command -v mkarchiso >/dev/null || {
   echo "[!] mkarchiso yok: sudo pacman -S archiso"; exit 1;
 }
+# Web kabuğu olmadan ISO açılışta boş ekran verir.
+[ -f web/index.html ] || {
+  echo "[!] web/index.html yok: 'npm run build' çıktısı dist/index.html dosyasını web/ içine koyun."; exit 1;
+}
 
-mkdir -p "\$OUT"
-echo "[*] babeld dağıtımı profile kopyalanıyor..."
-mkdir -p "\$PROFILE/airootfs/opt/babel"
-cp -r babeld "\$PROFILE/airootfs/opt/babel/"
-cp -r web "\$PROFILE/airootfs/opt/babel/web-demo" 2>/dev/null || true
+mkdir -p "$OUT"
+echo "[*] babeld, web kabuğu ve masaüstü ayarı profile kopyalanıyor..."
+AIROOTFS="$PROFILE/airootfs"
+mkdir -p "$AIROOTFS/opt/babel/babeld" "$AIROOTFS/opt/babel/web-demo"
+cp babeld/babeld.py "$AIROOTFS/opt/babel/babeld/"
+cp -r web/. "$AIROOTFS/opt/babel/web-demo/"
+install -Dm644 shell/hyprland.lua "$AIROOTFS/etc/xdg/hypr/hyprland.lua"
+
+# Servisleri etkinleştir (systemctl enable'ın oluşturacağı bağlantılar).
+link() {
+  mkdir -p "$(dirname "$AIROOTFS/etc/systemd/$2")"
+  ln -sfn "$1" "$AIROOTFS/etc/systemd/$2"
+}
+for unit in NetworkManager nftables sshd smb ollama; do
+  link "/usr/lib/systemd/system/$unit.service" "system/multi-user.target.wants/$unit.service"
+done
+link /usr/lib/systemd/system/NetworkManager-dispatcher.service system/dbus-org.freedesktop.nm-dispatcher.service
+link /usr/lib/systemd/system/bluetooth.service system/bluetooth.target.wants/bluetooth.service
+link /usr/lib/systemd/system/bluetooth.service system/dbus-org.bluez.service
+link /usr/lib/systemd/system/systemd-timesyncd.service system/sysinit.target.wants/systemd-timesyncd.service
+link /usr/lib/systemd/system/systemd-timesyncd.service system/dbus-org.freedesktop.timesync1.service
+link ../pacman-init.service system/multi-user.target.wants/pacman-init.service
+link ../babeld.service user/default.target.wants/babeld.service
 
 echo "[*] ISO derleniyor (bu adım 10-30 dk sürer)..."
-mkarchiso -v -w work -o "\$OUT" "\$PROFILE"
+mkarchiso -v -w work -o "$OUT" "$PROFILE"
 
 # mkarchiso adı profiledef'den üretir (iso_name-iso_version-arch); sabit varsayma yok.
-ISO="$(ls -t "\$OUT"/*.iso 2>/dev/null | head -n1 || true)"
+ISO="$(ls -t "$OUT"/*.iso 2>/dev/null | head -n1 || true)"
 echo "[✓] hazır: \${ISO:-ISO bulunamadı (out/ boş)}"
 echo "    UYARI: ISO doğrulanmadı; gerçek diske yazmayın."
 echo "    test:     make qemu"
@@ -133,7 +156,7 @@ set -e -u
 
 iso_name="babelos"
 iso_label="BABEL_OS"
-iso_version="0.11.0"
+iso_version="0.12.0"
 install_dir="babel"
 bootmodes=('bios.syslinux' 'uefi.systemd-boot')  # BIOS + UEFI — install-smoke job'u OVMF ile UEFI'yi de doğrular
 
@@ -149,11 +172,17 @@ bootstrap_pkg_list=""
 
 fileformats=('efi' 'img' 'syslinux')
 
-# airootfs komut dosyaları — mkarchiso execute bitini korur (smoke bu yolla çalışır)
+# mkarchiso airootfs dosya modlarını KORUMAZ (cp --no-preserve=ownership,mode):
+# çalıştırılacak her komut ve gizli dosya burada tanımlanmalıdır.
 # archiso 92+: degerler owner:group:mode (3 alan) — tek alan "755"
 # mkarchiso'nun permissions[1] unbound variable hatasiyla ISO derlemesini
 # olduruyor (run 49979220045 teşhisi).
 file_permissions=(
+  ["/etc/shadow"]="0:0:400"
+  ["/etc/sudoers.d"]="0:0:750"
+  ["/etc/sudoers.d/10-babelos-live"]="0:0:440"
+  ["/usr/local/bin/babel"]="root:root:755"
+  ["/usr/local/bin/babel-shell"]="root:root:755"
   ["/usr/local/bin/babel-install"]="root:root:755"
   ["/usr/local/bin/babel-hwreport"]="root:root:755"
   ["/usr/local/bin/babel-runtime-wine"]="root:root:755"
@@ -301,6 +330,13 @@ sudo
 polkit
 polkit-gnome
 bubblewrap
+# Disk bağlama/ayırma (babeld + Dosyalar)
+udisks2
+
+# Canlı ortamdan kurulum (babel-install)
+arch-install-scripts
+gptfdisk
+dosfstools
 
 # Grafik yığını — Wayland kabuk
 hyprland
@@ -313,6 +349,7 @@ slurp
 mako
 noto-fonts
 noto-fonts-cjk
+noto-fonts-emoji
 ttf-jetbrains-mono-nerd
 
 # Yapay zeka yığını
@@ -372,7 +409,7 @@ RemainAfterExit=yes
 const HOSTNAME_CONF = `babelos
 `;
 
-const LOCALE_CONF = `LANG=en_US.UTF-8
+const LOCALE_CONF = `LANG=C.UTF-8
 `;
 
 const MKINITCPIO_ARCHISO_CONF = `# archiso initramfs hook'ları — resmi releng'airootfs/etc/mkinitcpio.conf.d/archiso.conf
@@ -384,9 +421,8 @@ HOOKS=(base udev modconf memdisk archiso archiso_loop_mnt block filesystems keyb
 `;
 
 const SMB_CONF = `# BabelOS Samba yapılandırması — ev paylaşımı (smbd)
-# Güvenlik: sadece kullanıcı hesabı babel (parolası girişte belirlenir);
-# yazma izni paylaşım dizinine bağlı. ISO görüntüsü yalnızca okuma için
-# paylaşılmaz; bkz. docs/NET-SERVICES.md.
+# Güvenlik: misafir erişimi yok. Paylaşıma girmeden önce kullanıcıya Samba
+# parolası verilmelidir: sudo smbpasswd -a babel
 [global]
    workgroup = WORKGROUP
    server string = BabelOS
@@ -409,22 +445,29 @@ const SMB_CONF = `# BabelOS Samba yapılandırması — ev paylaşımı (smbd)
    writable = yes
 `
 
-const BABELD_SERVICE = `[Unit]
-Description=BabelOS Yapay Zeka Daemon (babeld)
-After=network-online.target ollama.service
-Wants=ollama.service
+const BABELD_USER_SERVICE = `# Kullanıcı hizmeti: oturumdaki kullanıcının ev dizini ve kendi oturum
+# belirteciyle ($XDG_RUNTIME_DIR/babeld.token) çalışır.
+[Unit]
+Description=BabelOS yapay zeka daemon'u (babeld)
+# root/sistem oturumları 127.0.0.1:1777'yi kapmasın (masaüstü belirteçsiz kalırdı).
+ConditionUser=!@system
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
-Restart=always
+Restart=on-failure
 RestartSec=2
-User=babel
-Environment=BABEL_PROVIDER_ORDER=ollama,puter,openai,nucleus
-Environment=OLLAMA_HOST=http://127.0.0.1:11434
+# Port başka bir kullanıcıdaysa günlüğü doldurmadan seyrekleşerek yeniden dene.
+RestartSteps=5
+RestartMaxDelaySec=60
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
+`;
+
+const NETWORK_PRESET = `# Ağ NetworkManager'dadır. İlk açılış presetleri systemd-networkd'yi yanında açarsa
+# hiçbir arayüzü yönetmeyen wait-online zaman aşımına düşer.
+disable systemd-networkd*
 `;
 
 const BABELOS_UPDATE = `#!/usr/bin/env bash
@@ -915,49 +958,53 @@ const BABEL_CLI = `#!/usr/bin/env bash
 set -euo pipefail
 
 URL="\${BABEL_URL:-http://127.0.0.1:1777}"
+TOKEN_FILE="\${BABELD_TOKEN_FILE:-\${XDG_RUNTIME_DIR:-$HOME/.cache/babelos}/babeld.token}"
 
 FILES=()
 ARGS=()
-for a in "\$@"; do
-  case "\$a" in
+for a in "$@"; do
+  case "$a" in
     @*) FILES+=("\${a#@}") ;;
-    *)   ARGS+=("\$a") ;;
+    *)   ARGS+=("$a") ;;
   esac
 done
 PROMPT="\${ARGS[*]:-}"
 
-if [ -z "\$PROMPT" ]; then
+if [ -z "$PROMPT" ]; then
   echo 'babel — kullanım: babel [@dosya ...] istek'
   exit 0
 fi
 
-PAYLOAD=""
-if command -v python3 >/dev/null 2>&1; then
-  PAYLOAD="\$(python3 - "\$PROMPT" "\${FILES[@]}" <<'PY'
+TOKEN=""
+if [ -r "$TOKEN_FILE" ]; then TOKEN="$(<"$TOKEN_FILE")"; fi
+if [[ ! "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "babel: babeld oturum belirteci yok ($TOKEN_FILE). babeld çalışıyor mu? systemctl --user status babeld" >&2
+  exit 1
+fi
+
+PAYLOAD="$(python3 - "$PROMPT" \${FILES[@]+"\${FILES[@]}"} <<'PY'
 import json, sys
 print(json.dumps({"messages": [{"role": "user", "content": sys.argv[1]}],
                   "files": sys.argv[2:], "stream": False, "tools": True}, ensure_ascii=False))
 PY
 )"
-elif command -v jq >/dev/null 2>&1; then
-  if [ "\${#FILES[@]}" -gt 0 ]; then
-    PAYLOAD="\$(jq -n --arg p "\$PROMPT" --args '{messages:[{role:"user",content:$p}],files:$ARGS.positional,stream:false,tools:true}' "\${FILES[@]}")"
-  else
-    PAYLOAD="\$(jq -n --arg p "\$PROMPT" '{messages:[{role:"user",content:$p}],files:[],stream:false,tools:true}')"
-  fi
-else
-  PAYLOAD="{\\"messages\\":[{\\"role\\":\\"user\\",\\"content\\":\\"}\$PROMPT\\"}],\\"files\\":[],\\"stream\\":false,\\"tools\\":true}"
-fi
 
-RESP="\$(curl -sN "\$URL/v1/chat" -H 'Content-Type: application/json' -d "\$PAYLOAD" || true)"
-if command -v python3 >/dev/null 2>&1; then
-  printf '%s' "\$RESP" | python3 -c 'import json, sys
+# Belirteç komut satırında (ps çıktısında) görünmesin: curl'e --config ile verilir.
+RESP="$(printf '%s' "$PAYLOAD" | curl -sS "$URL/v1/chat" -H 'Content-Type: application/json' \\
+  --config <(printf 'header = "X-Babel-Token: %s"\\n' "$TOKEN") --data-binary @-)" || {
+  echo "babel: babeld'e ulaşılamıyor: $URL" >&2
+  exit 1
+}
+printf '%s' "$RESP" | python3 -c '
+import json, sys
 try:
-    print(json.load(sys.stdin).get("text", ""))
-except Exception:
-    print("")' || true
-fi
-echo
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit("babel: babeld geçersiz yanıt verdi")
+if "error" in data:
+    sys.exit("babel: " + str(data["error"]))
+print(data.get("text", ""))
+'
 `;
 
 const HWREPORT = `#!/usr/bin/env bash
@@ -965,11 +1012,11 @@ const HWREPORT = `#!/usr/bin/env bash
 # Kullanım: babel-hwreport [çıktı-dosyası]   (varsayılan: ~/donanim-raporu.txt)
 set -uo pipefail
 umask 077
-OUT="\${1:-/home/babel/donanim-raporu.txt}"
+OUT="\${1:-$HOME/donanim-raporu.txt}"
 {
   echo "=== BabelOS Donanım Raporu ==="
-  echo "tarih: \$(date -Is)  çekirdek: \$(uname -r)  mimari: \$(uname -m)"
-  echo "komut satırı: \$(cat /proc/cmdline 2>/dev/null || echo unavailable)"
+  echo "tarih: $(date -Is)  çekirdek: $(uname -r)  mimari: $(uname -m)"
+  echo "komut satırı: $(cat /proc/cmdline 2>/dev/null || echo unavailable)"
   echo
   echo "--- Firmware ve güvenli önyükleme ---"
   if [[ -d /sys/firmware/efi ]]; then
@@ -981,7 +1028,7 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   echo
   echo "--- CPU ---"
   grep -m1 "model name" /proc/cpuinfo || grep -m1 "Model" /proc/cpuinfo || true
-  echo "çekirdek: \$(nproc)"
+  echo "çekirdek: $(nproc)"
   echo
   echo "--- Bellek ---"
   free -h
@@ -1049,15 +1096,17 @@ OUT="\${1:-/home/babel/donanim-raporu.txt}"
   echo
   echo "--- Sürücü özeti ---"
   hwinfo --short 2>/dev/null || echo "hwinfo yok"
-} | tee "\$OUT" || { echo "HATA: Donanım raporu dosyaya yazılamadı: \$OUT" >&2; exit 1; }
+} | tee "$OUT" || { echo "HATA: Donanım raporu dosyaya yazılamadı: $OUT" >&2; exit 1; }
 echo
-echo "Rapor kaydedildi (yalnız kullanıcı okuyabilir): \$OUT"
+echo "Rapor kaydedildi (yalnız kullanıcı okuyabilir): $OUT"
 `;
 
 const INSTALL_SH = `#!/usr/bin/env bash
 # BabelOS disk kurulumu — güvenlik kapağı: yalnız izole VM smoke (CI) için
 # BABELOS_ALLOW_INSTALL=1 ile açılır. Gerçek disklerde çalıştırmayın.
 set -euo pipefail
+# Kurulan dosya ve dizinler, çağıranın umask'ından bağımsız herkesçe okunabilir olsun.
+umask 022
 if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
   echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
   echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda" >&2
@@ -1065,49 +1114,80 @@ if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
 fi
 
 NVIDIA=0
-for arg in "\$@"; do
-  case "\$arg" in
+DISK=""
+for arg in "$@"; do
+  case "$arg" in
     --nvidia) NVIDIA=1 ;;
     -h|--help)
       echo "kullanım: babel-install /dev/sdX [--nvidia]"
-      echo "  --nvidia  NVIDIA GPU için özel sürücü (nvidia + nvidia-utils) kur"
+      echo "  --nvidia  NVIDIA GPU için açık çekirdek modülü (nvidia-open + nvidia-utils) kur"
+      echo "  'babel' kullanıcısının parolası sorulur (etkileşimsiz: BABELOS_PASSWORD)."
       echo "  Canlı ortamda donanım raporu: babel-hwreport"
       exit 0 ;;
+    -*) echo "HATA: bilinmeyen seçenek: $arg" >&2; exit 1 ;;
+    *)
+      [ -z "$DISK" ] || { echo "HATA: yalnız bir hedef disk belirtin." >&2; exit 1; }
+      DISK="$arg" ;;
   esac
 done
-DISK="\${1:-}"
-[ -z "\$DISK" ] && { echo "kullanım: babel-install /dev/sdX [--nvidia]"; exit 1; }
-[[ "\$EUID" -eq 0 ]] || { echo "HATA: Kurulum root olarak çalıştırılmalı." >&2; exit 1; }
-[[ "\$DISK" == /dev/* && -b "\$DISK" ]] || { echo "HATA: Hedef, /dev altında mevcut bir blok aygıtı olmalı: \$DISK" >&2; exit 1; }
+[ -z "$DISK" ] && { echo "kullanım: babel-install /dev/sdX [--nvidia]"; exit 1; }
+[[ "$EUID" -eq 0 ]] || { echo "HATA: Kurulum root olarak çalıştırılmalı." >&2; exit 1; }
+[[ "$DISK" == /dev/* && -b "$DISK" ]] || { echo "HATA: Hedef, /dev altında mevcut bir blok aygıtı olmalı: $DISK" >&2; exit 1; }
 command -v lsblk >/dev/null || { echo "HATA: lsblk bulunamadı; hedef güvenle doğrulanamıyor." >&2; exit 1; }
-DEVICE_TYPE="\$(lsblk --noheadings --nodeps --output TYPE -- "\$DISK" | tr -d '[:space:]')"
-[[ "\$DEVICE_TYPE" == "disk" ]] || { echo "HATA: Bölüm değil, tam disk aygıtı belirtin: \$DISK" >&2; exit 1; }
-MOUNTPOINTS="\$(lsblk --noheadings --raw --output MOUNTPOINT -- "\$DISK")"
-if grep -q '[^[:space:]]' <<< "\$MOUNTPOINTS"; then
-  echo "HATA: Hedef diskin bağlı (mount edilmiş) bölümü var; önce ayırın: \$DISK" >&2
+DEVICE_TYPE="$(lsblk --noheadings --nodeps --output TYPE -- "$DISK" | tr -d '[:space:]')"
+[[ "$DEVICE_TYPE" == "disk" ]] || { echo "HATA: Bölüm değil, tam disk aygıtı belirtin: $DISK" >&2; exit 1; }
+MOUNTPOINTS="$(lsblk --noheadings --raw --output MOUNTPOINT -- "$DISK")"
+if grep -q '[^[:space:]]' <<< "$MOUNTPOINTS"; then
+  echo "HATA: Hedef diskin bağlı (mount edilmiş) bölümü var; önce ayırın: $DISK" >&2
   exit 1
 fi
-[[ "\${BABELOS_CONFIRM_DISK:-}" == "\$DISK" ]] || {
-  echo "HATA: Silme işlemini onaylamak için hedefi aynen yazın: BABELOS_CONFIRM_DISK=\$DISK" >&2
+[[ "\${BABELOS_CONFIRM_DISK:-}" == "$DISK" ]] || {
+  echo "HATA: Silme işlemini onaylamak için hedefi aynen yazın: BABELOS_CONFIRM_DISK=$DISK" >&2
   exit 1
 }
 
-echo "⚠  \$DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
+# Diske dokunmadan önce: araçlar, parola girişi ve paket depoları hazır olmalı.
+for tool in sgdisk mkfs.fat mkfs.ext4 pacstrap genfstab arch-chroot blkid udevadm; do
+  command -v "$tool" >/dev/null || { echo "HATA: $tool bulunamadı (BabelOS canlı ISO'sunda çalıştırın)." >&2; exit 1; }
+done
+if [ -z "\${BABELOS_PASSWORD:-}" ] && [ ! -t 0 ]; then
+  echo "HATA: Etkileşimli terminal yok; parolayı BABELOS_PASSWORD ile verin." >&2
+  exit 1
+fi
+systemctl start pacman-init.service
+if command -v nm-online >/dev/null; then nm-online -q -t 60 || echo "Uyarı: ağ henüz hazır görünmüyor." >&2; fi
+PROBE="$(mktemp -d)"
+mkdir -p "$PROBE/local"
+# pacman indirmeyi 'alpm' kullanıcısıyla yapar (DownloadUser): mktemp'in 0700 dizinine giremez.
+chmod 755 "$PROBE"
+pacman -Sy --dbpath "$PROBE" --logfile /dev/null || {
+  rm -rf "$PROBE"
+  echo "HATA: Paket depolarına erişilemiyor; disk değiştirilmedi." >&2
+  exit 1
+}
+rm -rf "$PROBE"
+
+echo "⚠  $DISK üzerindeki tüm veriler silinecek. \${BABELOS_INSTALL_DELAY:-10} sn içinde Ctrl+C ile vazgeç."
 sleep "\${BABELOS_INSTALL_DELAY:-10}"
 
 echo "[1/8] disk bölümleniyor..."
-sgdisk --zap-all "\$DISK"
-sgdisk -n 1:0:+1G -t 1:ef00 -c 1:"EFI" "\$DISK"
-sgdisk -n 2:0:0    -t 2:8300 -c 2:"root" "\$DISK"
+sgdisk --zap-all "$DISK"
+sgdisk -n 1:0:+1G -t 1:ef00 -c 1:"EFI" "$DISK"
+sgdisk -n 2:0:0    -t 2:8300 -c 2:"root" "$DISK"
+udevadm settle
 
-ROOT="\${DISK}2"; ESP="\${DISK}1"
-[[ "\$DISK" == *"nvme"* ]] && { ROOT="\${DISK}p2"; ESP="\${DISK}p1"; }
+# Adı rakamla biten aygıtlarda (nvme0n1, mmcblk0) bölüm adı "p" alır.
+SEP=""
+if [[ "$DISK" =~ [0-9]$ ]]; then SEP="p"; fi
+ESP="\${DISK}\${SEP}1"
+ROOT="\${DISK}\${SEP}2"
 
 echo "[2/8] biçimlendiriliyor..."
-mkfs.fat -F32 "\$ESP"
-mkfs.ext4 -F "\$ROOT"
-mount "\$ROOT" /mnt
-mkdir -p /mnt/boot/efi && mount "\$ESP" /mnt/boot/efi
+mkfs.fat -F32 "$ESP"
+mkfs.ext4 -F "$ROOT"
+mount "$ROOT" /mnt
+# ESP doğrudan /boot'a bağlanır: çekirdek güncellemeleri systemd-boot'un okuduğu yere yazılır.
+mount --mkdir -o fmask=0077,dmask=0077 "$ESP" /mnt/boot
 
 echo "[3/8] temel sistem kuruluyor..."
 if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
@@ -1115,68 +1195,74 @@ if [ "\${BABELOS_MINIMAL:-}" = "1" ]; then
   PKGS="base linux"
   # Guard install smoke uses the production ClamAV/network packages and setup
   # path while keeping unrelated desktop packages out of the disposable VM.
-  if [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then PKGS="\$PKGS clamav networkmanager"; fi
-  pacstrap --noconfirm /mnt \$PKGS
+  if [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then PKGS="$PKGS clamav networkmanager"; fi
 else
-  PKGS="base base-devel linux linux-firmware networkmanager sudo git curl python ollama clamav hyprland waybar foot wofi mako noto-fonts ttf-jetbrains-mono-nerd chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils openssh samba nftables"
-  [ "\$NVIDIA" = "1" ] && PKGS="\$PKGS nvidia nvidia-utils"
-  pacstrap --noconfirm /mnt \$PKGS
+  PKGS="base base-devel linux linux-firmware mkinitcpio dosfstools networkmanager nftables openssh samba smartmontools clamav sudo polkit polkit-gnome bubblewrap udisks2 hyprland xdg-desktop-portal-hyprland wofi waybar foot grim slurp mako noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd python python-pip ollama chromium pciutils usbutils hwinfo libinput bluez bluez-utils sof-firmware pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils git curl wget jq htop"
+  if [ "$NVIDIA" = "1" ]; then PKGS="$PKGS nvidia-open nvidia-utils"; fi
 fi
-
-# Babel Guard ships in the full profile; the dedicated CI flag mirrors its setup path.
-if [ "\${BABELOS_MINIMAL:-}" != "1" ] || [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then
-  install -Dm755 /usr/local/bin/babel-guard /mnt/usr/local/bin/babel-guard
-  install -Dm644 /etc/systemd/system/babel-guard-update.service /mnt/etc/systemd/system/babel-guard-update.service
-  install -Dm644 /etc/systemd/system/babel-guard-update.timer /mnt/etc/systemd/system/babel-guard-update.timer
-  systemctl --root=/mnt enable babel-guard-update.timer
-fi
+pacstrap -K /mnt $PKGS
 
 genfstab -U /mnt >> /mnt/etc/fstab
 
-echo "[4/8] babeld dağıtılıyor..."
+echo "[4/8] BabelOS dosyaları kopyalanıyor..."
 mkdir -p /mnt/opt/babel
 cp -r /opt/babel/. /mnt/opt/babel/
-install -Dm755 /opt/babel/babeld/babel.py /mnt/usr/local/bin/babel
+for tool in babel babel-shell babel-guard babel-hwreport babel-runtime-wine babel-runtime-android babelos-update babel-wine babel-flatpak; do
+  install -Dm755 "/usr/local/bin/$tool" "/mnt/usr/local/bin/$tool"
+done
+install -Dm755 /usr/local/libexec/babelos-wine-install /mnt/usr/local/libexec/babelos-wine-install
+for config in etc/nftables.conf etc/samba/smb.conf etc/hostname etc/locale.conf \\
+  etc/xdg/hypr/hyprland.lua etc/profile.d/babel-session.sh \\
+  etc/systemd/user/babeld.service etc/tmpfiles.d/babelos.conf \\
+  etc/systemd/system-preset/00-babelos.preset \\
+  etc/systemd/system/babel-guard-update.service etc/systemd/system/babel-guard-update.timer; do
+  install -Dm644 "/$config" "/mnt/$config"
+done
 
 echo "[5/8] servisler etkinleştiriliyor..."
 if [ "\${BABELOS_MINIMAL:-}" != "1" ]; then
-  arch-chroot /mnt systemctl enable ollama babeld NetworkManager sshd smbd nftables
+  systemctl --root=/mnt enable NetworkManager bluetooth nftables sshd smb ollama systemd-timesyncd
+  systemctl --root=/mnt --global enable babeld.service
 fi
-arch-chroot /mnt groupadd -f audio video babel
-arch-chroot /mnt useradd -m -G wheel,audio,video,babel babel || true
-arch-chroot /mnt sh -c 'echo "babel ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/babel'
+# Babel Guard ships in the full profile; the dedicated CI flag mirrors its setup path.
+if [ "\${BABELOS_MINIMAL:-}" != "1" ] || [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then
+  systemctl --root=/mnt enable babel-guard-update.timer
+fi
 
-echo "[6/8] önyükleyici..."
-# ESP /boot/efi'ye mount'ludur; bootctl loader'ı ESP'ye yazar, kernel/initrd
-# root'ta kaldığı için ESP'ye kopyalanır — systemd-boot yalnız ESP'den okur.
-ROOT_UUID="\$(blkid -s UUID -o value "\$ROOT")"
+echo "[6/8] kullanıcı oluşturuluyor..."
+arch-chroot /mnt useradd --create-home --groups wheel --shell /bin/bash babel
+if [ -n "\${BABELOS_PASSWORD:-}" ]; then
+  printf 'babel:%s\\n' "$BABELOS_PASSWORD" | arch-chroot /mnt chpasswd
+else
+  until arch-chroot /mnt passwd babel; do echo "Parola belirlenemedi; tekrar deneyin." >&2; done
+fi
+# Yönetici işlemleri parola ister (parolasız sudo yok).
+install -Dm440 /dev/stdin /mnt/etc/sudoers.d/10-wheel <<<'%wheel ALL=(ALL:ALL) ALL'
+
+echo "[7/8] önyükleyici..."
+ROOT_UUID="$(blkid -s UUID -o value "$ROOT")"
 arch-chroot /mnt bootctl install
-mkdir -p /mnt/boot/efi/loader/entries
-cat > /mnt/boot/efi/loader/loader.conf <<'LOADER'
+mkdir -p /mnt/boot/loader/entries
+cat > /mnt/boot/loader/loader.conf <<'LOADER'
 default babel
 timeout 3
 LOADER
-cp /mnt/boot/vmlinuz-linux /mnt/boot/initramfs-linux.img /mnt/boot/efi/
-cat > /mnt/boot/efi/loader/entries/babel.conf <<ENTRY
+cat > /mnt/boot/loader/entries/babel.conf <<ENTRY
 title   BabelOS
 linux   /vmlinuz-linux
 initrd  /initramfs-linux.img
-options root=UUID=\$ROOT_UUID rw quiet
+options root=UUID=$ROOT_UUID rw quiet
 ENTRY
 
-echo "[7/8] oturum açılışına kabuk ekleniyor..."
-mkdir -p /mnt/home/babel/.config/hypr
-cp /opt/babel/shell/hyprland.conf /mnt/home/babel/.config/hypr/hyprland.conf
-
-echo "[8/8] tamam. umount ve yeniden başlat:"
 umount -R /mnt
-echo "  → reboot yaz"
+echo "[8/8] tamam. Yeniden başlatın (reboot); 'babel' kullanıcısıyla giriş yapın."
+echo "  Samba paylaşımı için parola: sudo smbpasswd -a babel"
 `;
 
 const NFT_CONF = `#!/usr/sbin/nft -f
 # BabelOS varsayılan güvenlik duvarı — nftables (input drop, output accept).
-# Ağa açılan portlar: 22/tcp (sshd) + 445/tcp (smbd). Kurulum, DNS/DHCP
-# ve mevcut bağlantılar korunur. bkz. docs/NET-SERVICES.md.
+# Ağa açılan portlar: 22/tcp (sshd) + 445/tcp (smbd). DNS yanıtları ve diğer
+# giden bağlantılar conntrack ile kabul edilir; yalnız kaynak portuna güvenilmez.
 flush ruleset
 
 table inet filter {
@@ -1185,10 +1271,10 @@ table inet filter {
     iif "lo" accept
     ct state established,related accept
     ct state invalid drop
-    ip protocol icmp accept
-    ip6 nexthdr icmpv6 accept
-    udp sport { 53, 67 } accept
-    tcp sport 53 accept
+    # l4proto, uzantı başlıklı ICMPv6'yı da (ör. MLD sorguları) eşleştirir.
+    meta l4proto { icmp, icmpv6 } accept
+    udp sport 67 udp dport 68 accept
+    ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
     udp dport 5353 accept
     tcp dport { 22, 445 } accept
   }
@@ -1219,9 +1305,15 @@ v1 özellikleri:
   * Dosya bağlamı: messages yanında "files" — kök dizine kilitli,
     boyut sınırlı dosyalar system mesajı olarak enjekte edilir
 
+Erişim (yalnız bu kullanıcı):
+  * Yalnız loopback Host başlığı kabul edilir (DNS rebinding reddi).
+  * Web sayfaları (http/https Origin) reddedilir; yalnız file:// kabuğu (null).
+  * /health dışındaki her istek oturum belirteci ister (X-Babel-Token).
+    Belirteç $XDG_RUNTIME_DIR/babeld.token dosyasında, 0600 izinle tutulur.
+
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
+import argparse, ast, base64, hashlib, hmac, json, operator, os, secrets, stat, time, urllib.parse, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -1242,6 +1334,13 @@ MAX_FILE_BYTES = 32000
 MAX_FILES = 8
 MAX_TOOL_ROUNDS = 3
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+TOKEN = ""
+MAX_CHAT_BYTES = 1 << 20
+DRAIN_BYTES = 32 << 20  # boyutu aşan (kimliği doğrulanmış) istekte okunup atılan en çok gövde
+MAX_CONFIG_BYTES = 16 * 1024
+WS_MAX_MESSAGE = 1 << 20
+STORE_PROXY_HOSTS = ("apps.microsoft.com", "play.google.com", "chromewebstore.google.com",
+                     "github.com", "www.microsoft.com")
 
 
 def log(msg):
@@ -1491,15 +1590,49 @@ def stream_round(name, messages, tools, on_delta):
     raise ValueError("çevrimiçi olmayan sağlayıcı: " + str(name))
 
 
+# ------------------------------------------------------------------ güvenli aritmetik
+MATH_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+            ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow}
+
+
+def math_expression(text):
+    """Mesajın TAMAMI aritmetik ifadeyse onu döndürür; "notlar-2026.md" gibi metinler None."""
+    t = re.sub(r"^\\s*(?:hesapla|calculate|calc)\\b\\s*:?", "", text, flags=re.I)
+    t = re.sub(r"(?:=|\\?|kaç(?:\\s+eder)?)\\s*\\??\\s*$", "", t.strip(), flags=re.I).strip()
+    if not t or len(t) > 200 or not re.fullmatch(r"[0-9+\\-*/%().\\s]+", t):
+        return None
+    return t if re.search(r"[0-9)]\\s*[+\\-*/%]", t) else None
+
+
+def safe_math(expr):
+    """eval yok: yalnız sayılar ve temel operatörler; sonuç boyutu sınırlı."""
+    def ev(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = ev(node.operand)
+            return -v if isinstance(node.op, ast.USub) else v
+        if isinstance(node, ast.BinOp) and type(node.op) in MATH_OPS:
+            a, b = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Pow) and isinstance(a, int) and isinstance(b, int) and a.bit_length() * abs(b) > 4096:
+                raise ValueError("sonuç çok büyük")
+            r = MATH_OPS[type(node.op)](a, b)
+            if isinstance(r, int) and r.bit_length() > 4096:
+                raise ValueError("sonuç çok büyük")
+            return r
+        raise ValueError("desteklenmeyen ifade")
+    return ev(ast.parse(expr, mode="eval").body)
+
+
 def nucleus(messages):
     """Ağ yoksa bile çalışan deterministik motor; dosya araçlarını da yönetir."""
     last = next((m.get("content") or "" for m in reversed(messages) if m.get("role") == "user"), "")
-    try:
-        if any(ch in last for ch in "+-*/") and any(ch.isdigit() for ch in last):
-            expr = "".join(c for c in last if c in "0123456789+-*/(). ")
-            return str(eval(expr))  # yalnızca sayısal ifade
-    except Exception:
-        pass
+    expr = math_expression(last)
+    if expr:
+        try:
+            return str(safe_math(expr))
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as e:
+            return "Hesaplanamadı: " + str(e)
     low = last.lower().strip()
     if any(k in low for k in ("listele", "dosyaları göster", "klasörde ne var", "hangi dosya")):
         try:
@@ -1513,7 +1646,7 @@ def nucleus(messages):
         except Exception as e:
             return "Dosya okunamadı: " + str(e)
     if any(k in low for k in ("iso", "kurulum", "derle")):
-        return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.11.0-x86_64.iso\\n"
+        return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.12.0-x86_64.iso\\n"
                 "Kurulum devre dışı: gerçek disklerde kullanmayın.")
     if any(k in low for k in ("kod", "fonksiyon", "python", "javascript")):
         return ("def grupla(liste, anahtar):\\n"
@@ -1665,6 +1798,9 @@ def ws_serve(handler):
             buf += payload
         else:
             continue
+        if len(buf) > WS_MAX_MESSAGE:
+            ws_send(handler, 8, (1009).to_bytes(2, "big"))
+            return
         if not fin:
             continue
         try:
@@ -1815,7 +1951,7 @@ def list_quarantined():
         return []
     records = []
     for name in sorted(os.listdir(base)):
-        if not re.fullmatch(r"[0-9a-f]{32}\.json", name):
+        if not re.fullmatch(r"[0-9a-f]{32}\\.json", name):
             continue
         qid = name[:-5]
         try:
@@ -1936,6 +2072,42 @@ def restore_quarantined_file(qid):
         return None, str(exc)[:300]
 
 
+def operate_block_device(device, action):
+    """Mount/unmount one enumerated partition through the user's polkit-authorized UDisks session."""
+    if action not in ("mount", "unmount") or not isinstance(device, str) or len(device) > 256:
+        return None, "geçersiz işlem veya aygıt"
+    if not re.fullmatch(r"/dev/(?:sd[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|mmcblk[0-9]+p[0-9]+|vd[a-z]+[0-9]+)", device):
+        return None, "yalnız doğrudan bölüm aygıtı kabul edilir"
+    inventory, inventory_error = list_block_devices()
+    if inventory_error:
+        return None, inventory_error
+    partition = next((row for row in inventory["devices"] if row.get("path") == device and row.get("type") == "part"), None)
+    if not partition:
+        return None, "bölüm envanterde bulunamadı"
+    mounts = partition.get("mountpoints") or []
+    if action == "mount" and mounts:
+        return None, "bölüm zaten bağlı"
+    if action == "unmount" and not mounts:
+        return None, "bölüm bağlı değil"
+    if action == "unmount" and any(not (mount.startswith("/run/media/") or mount.startswith("/media/")) for mount in mounts):
+        return None, "yalnız çıkarılabilir medya bağlama noktaları BabelOS üzerinden ayrılabilir"
+    executable = shutil.which("udisksctl")
+    if not executable:
+        return None, "udisksctl kullanılamıyor"
+    args = [executable, action, "--block-device", device]
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, "UDisks işlemi başarısız veya zaman aşımına uğradı"
+    if proc.returncode != 0:
+        message = (proc.stderr or proc.stdout or "UDisks işlemi reddedildi").strip()[:300]
+        return None, message
+    if action == "mount":
+        match = re.search(r" at (/.+?)(?:[.]|$)", proc.stdout or "")
+        return {"state": "mounted", "device": device, "mountpoint": match.group(1) if match else None}, None
+    return {"state": "unmounted", "device": device}, None
+
+
 def list_block_devices():
     """Read-only inventory of disks and partitions; never mounts or modifies them."""
     executable = shutil.which("lsblk")
@@ -1993,32 +2165,153 @@ def list_block_devices():
         return None, "blok aygıt envanteri okunamadı"
 
 
+# ------------------------------------------------------------------ oturum belirteci
+def default_token_file():
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "babelos")
+    return os.path.join(base, "babeld.token")
+
+
+def load_or_create_token(path):
+    """Kullanıcıya özel belirteç (0600). Yeniden başlatmada aynı kalır; kabuk oturumu düşmez."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    uid = getattr(os, "getuid", None)
+    try:
+        st = os.lstat(path)
+        if stat.S_ISREG(st.st_mode) and (uid is None or (st.st_uid == uid() and not st.st_mode & 0o077)):
+            with open(path, encoding="ascii", errors="replace") as f:
+                token = f.read().strip()
+            if re.fullmatch(r"[0-9a-f]{64}", token):
+                return token
+    except FileNotFoundError:
+        pass
+    token = secrets.token_hex(32)
+    tmp = path + ".new"
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(token)
+    os.replace(tmp, path)
+    return token
+
+
+def allowed_host_headers(bind_host, port):
+    names = {"127.0.0.1", "localhost", "[::1]"}
+    if bind_host not in ("", "0.0.0.0", "::"):
+        names.add(bind_host.lower())
+    return {n + ":" + str(port) for n in names}
+
+
+# ------------------------------------------------------------------ mağaza proxy'si
+def store_proxy_error(url):
+    """https + whitelist değilse hata metni döndürür (yönlendirmeler dahil)."""
+    target = urllib.parse.urlsplit(url)
+    host = (target.hostname or "").lower()
+    if target.scheme != "https":
+        return "yalnızca https"
+    if not any(host == h or host.endswith("." + h) for h in STORE_PROXY_HOSTS):
+        return "whitelist dışı host: " + host
+    return None
+
+
+class AllowlistRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        error = store_proxy_error(newurl)
+        if error:
+            raise ValueError("yönlendirme reddedildi: " + error)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+STORE_OPENER = urllib.request.build_opener(AllowlistRedirect)
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "babeld/" + VERSION
+    timeout = 30  # yarım gönderilen istekler iş parçacığını sonsuza dek tutmasın
+
+    def end_headers(self):
+        # Yalnız yerel file:// kabuğu (Origin "null") yanıtı okuyabilir; "*" asla.
+        headers = getattr(self, "headers", None)
+        if headers is not None and headers.get("Origin") == "null":
+            self.send_header("Access-Control-Allow-Origin", "null")
+            self.send_header("Vary", "Origin")
+        super().end_headers()
 
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
+    def _reject(self, code, error, drain=None):
+        # Reddedilen isteğin gövdesi okunmazsa keep-alive akışında sonraki istek
+        # sanılır; istemci de yazarken bağlantı koparsa yanıtı göremez (EPIPE).
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        left = n if 0 < n <= (drain or MAX_CHAT_BYTES) else 0
+        while left:
+            chunk = self.rfile.read(min(left, 65536))
+            if not chunk:
+                break
+            left -= len(chunk)
+        self.close_connection = True
+        self._send(code, {"error": error})
+
+    def _admit(self):
+        """Host/Origin kapısı: DNS rebinding ve web sayfaları reddedilir."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host not in getattr(self.server, "allowed_hosts", ()):
+            self._reject(421, "geçersiz Host başlığı")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != "null":
+            self._reject(403, "web sayfalarından erişim kapalı")
+            return False
+        return True
+
+    def _token_ok(self, allow_query=False):
+        supplied = self.headers.get("X-Babel-Token") or ""
+        auth = self.headers.get("Authorization") or ""
+        if not supplied and auth.startswith("Bearer "):
+            supplied = auth[7:]
+        if not supplied and allow_query:
+            # Tarayıcı WebSocket API'si özel başlık gönderemez; yalnız akış ucunda.
+            supplied = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("token") or [""])[0]
+        return bool(TOKEN) and hmac.compare_digest(supplied.encode("utf-8", "replace"), TOKEN.encode())
+
     def do_OPTIONS(self):
+        if not self._admit():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Sec-WebSocket-Key, Sec-WebSocket-Version, Upgrade, Connection")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Babel-Token, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
+        if not self._admit():
+            return
         path = self.path.split("?")[0]
-        if path == "/v1/stream" and (self.headers.get("Upgrade") or "").lower() == "websocket":
+        websocket = path == "/v1/stream" and (self.headers.get("Upgrade") or "").lower() == "websocket"
+        if path != "/health" and not self._token_ok(allow_query=websocket):
+            self._reject(401, "yetkisiz: babeld oturum belirteci gerekli")
+            return
+        if websocket:
             if ws_handshake(self):
+                self.connection.settimeout(None)  # boşta duran akış kapanmasın
+                self.close_connection = True
                 try:
                     ws_serve(self)
                 except Exception as e:
@@ -2034,6 +2327,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(200, result)
         elif path == "/health":
+            if not self._token_ok():
+                self._send(200, {"ok": True, "version": VERSION})
+                return
             ok = False
             try:
                 http_json(OLLAMA_HOST + "/api/tags", timeout=2)
@@ -2108,28 +2404,18 @@ class Handler(BaseHTTPRequestHandler):
             # Mağaza katalog proxy'si (ISO tarafı — web demosundaki vite
             # middleware ile aynı semantik): whitelist dışına ve http'ye
             # karşı dürüst {ok:false} döner; ayna modu her zaman yedektir.
-            from urllib.parse import urlparse, parse_qs
-            import urllib.request as _u
-            import re as _re
-            qs = parse_qs(urlparse(self.path).query)
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             raw = (qs.get("url") or [""])[0]
             res = {"ok": False, "error": "url yok"}
             try:
-                tgt = urlparse(raw)
-                host = (tgt.hostname or "").lower()
-                allowed = any(host == h or host.endswith("." + h) for h in
-                              ("apps.microsoft.com", "play.google.com",
-                               "chromewebstore.google.com", "github.com",
-                               "www.microsoft.com"))
-                if tgt.scheme != "https":
-                    res = {"ok": False, "error": "yalnızca https"}
-                elif not allowed:
-                    res = {"ok": False, "error": "whitelist dışı host: " + host}
+                error = store_proxy_error(raw) if raw else "url yok"
+                if error:
+                    res = {"ok": False, "error": error}
                 else:
-                    req = _u.Request(raw, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
-                    with _u.urlopen(req, timeout=8) as resp:
+                    req = urllib.request.Request(raw, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
+                    with STORE_OPENER.open(req, timeout=8) as resp:
                         body = resp.read(200000).decode("utf-8", "replace")
-                        m = _re.search(r"<title[^>]*>([^<]{1,200})</title>", body, _re.I)
+                        m = re.search(r"<title[^>]*>([^<]{1,200})</title>", body, re.I)
                         res = {"ok": 200 <= resp.status < 300, "status": resp.status,
                                "title": (m.group(1).strip() if m else ""), "url": raw}
             except Exception as e:
@@ -2158,7 +2444,6 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     self.send_response(200)
                     self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
@@ -2168,13 +2453,44 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "bilinmeyen yol"})
 
     def do_POST(self):
+        if not self._admit():
+            return
+        if not self._token_ok():
+            self._reject(401, "yetkisiz: babeld oturum belirteci gerekli")
+            return
         path = self.path.split("?")[0]
-        if path in ("/api/runtime/clamav/quarantine", "/babelapi/runtime/clamav/quarantine"):
+        if path in ("/api/runtime/storage/mount", "/babelapi/runtime/storage/mount", "/api/runtime/storage/unmount", "/babelapi/runtime/storage/unmount"):
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+                    return
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            action = "mount" if path.endswith("/mount") else "unmount"
+            if not isinstance(payload, dict) or set(payload) != {"device", "confirm"} or payload.get("confirm") is not True:
+                self._send(400, {"error": "device ve açık confirm=true gerekli"})
+                return
+            result, error = operate_block_device(payload.get("device"), action)
+            if error:
+                self._send(409, {"error": error})
+            else:
+                self._send(200, result)
+            return
+
+        if path in ("/api/runtime/clamav/quarantine",  "/babelapi/runtime/clamav/quarantine"):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n <= 0 or n > 4096:
-                    self.close_connection = True
-                    self._send(413, {"error": "istek boyutu sınırı"})
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
                     return
                 raw = self.rfile.read(n)
                 if len(raw) != n:
@@ -2229,8 +2545,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n <= 0 or n > 1024:
-                    self.close_connection = True
-                    self._send(413, {"error": "istek boyutu sınırı"})
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
                     return
                 raw = self.rfile.read(n)
                 if len(raw) != n:
@@ -2261,8 +2576,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n <= 0 or n > 4096:
-                    self.close_connection = True
-                    self._send(413, {"error": "istek boyutu sınırı"})
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
                     return
                 raw = self.rfile.read(n)
                 if len(raw) != n:
@@ -2315,8 +2629,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n <= 0 or n > 20 * 1024 * 1024:
-                    self.close_connection = True
-                    self._send(413, {"error": "dosya 20 MiB sınırını aşıyor veya boş"})
+                    self._reject(413, "dosya 20 MiB sınırını aşıyor veya boş", DRAIN_BYTES)
                     return
                 raw = self.rfile.read(n)
                 if len(raw) != n:
@@ -2360,8 +2673,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n < 0 or n > 1024:
-                    self.close_connection = True
-                    self._send(413, {"error": "istek boyutu sınırı"})
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
                     return
                 raw = self.rfile.read(n)
             except Exception:
@@ -2390,22 +2702,40 @@ class Handler(BaseHTTPRequestHandler):
             self._send(202, {"id": task_id, "state": "authorizing"})
             return
 
-        n = int(self.headers.get("Content-Length", 0))
+        limits = {"/v1/chat": MAX_CHAT_BYTES, "/v1/config": MAX_CONFIG_BYTES}
+        if path not in limits:
+            self._reject(404, "bilinmeyen yol")
+            return
         try:
-            payload = json.loads(self.rfile.read(n).decode() or "{}")
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            n = -1
+        if n < 0 or n > limits[path]:
+            self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+            return
+        try:
+            payload = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
         except Exception:
             return self._send(400, {"error": "geçersiz JSON"})
-        if self.path.split("?")[0] == "/v1/chat":
-            res = answer(payload.get("messages", []), payload.get("files"), payload.get("tools", True))
-            self._send(200, res)
-        elif self.path.split("?")[0] == "/v1/config":
-            global OPENAI_BASE, OPENAI_KEY
-            OPENAI_BASE = payload.get("openaiBase", OPENAI_BASE)
-            OPENAI_KEY = payload.get("openaiKey", OPENAI_KEY)
-            MODEL.update(payload.get("models", {}))
-            self._send(200, {"ok": True})
-        else:
-            self._send(404, {"error": "bilinmeyen yol"})
+        if not isinstance(payload, dict):
+            return self._send(400, {"error": "JSON nesnesi gerekli"})
+        if path == "/v1/chat":
+            messages = payload.get("messages", [])
+            if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+                return self._send(400, {"error": "messages bir nesne listesi olmalı"})
+            self._send(200, answer(messages, payload.get("files"), payload.get("tools", True)))
+            return
+        global OPENAI_BASE, OPENAI_KEY
+        base = payload.get("openaiBase", OPENAI_BASE)
+        key = payload.get("openaiKey", OPENAI_KEY)
+        models = payload.get("models", {})
+        if (not isinstance(base, str) or (base and not base.startswith(("https://", "http://")))
+                or not isinstance(key, str) or not isinstance(models, dict)
+                or not all(isinstance(v, str) for v in models.values())):
+            return self._send(400, {"error": "geçersiz yapılandırma"})
+        OPENAI_BASE, OPENAI_KEY = base, key
+        MODEL.update(models)
+        self._send(200, {"ok": True})
 
     def log_message(self, *a):
         pass
@@ -2417,55 +2747,67 @@ if __name__ == "__main__":
     ap.add_argument("--root", default=os.environ.get("HOME", "/"))
     ap.add_argument("--openai-base", default="")
     ap.add_argument("--openai-key", default="")
+    ap.add_argument("--token-file", default=os.environ.get("BABELD_TOKEN_FILE") or default_token_file())
     args = ap.parse_args()
     OPENAI_BASE, OPENAI_KEY = args.openai_base, args.openai_key
     ROOT = os.path.realpath(os.path.expanduser(args.root))
-    host, _ = args.http.rsplit(":", 1)
-    srv = ThreadingHTTPServer((host, int(_)), Handler)
+    host, port = args.http.rsplit(":", 1)
+    srv = ThreadingHTTPServer((host, int(port)), Handler)
     actual = srv.server_address[1]
+    srv.allowed_hosts = allowed_host_headers(host, actual)
+    TOKEN = load_or_create_token(args.token_file)  # bind başarılıysa yaz
     log("babeld " + VERSION + " dinliyor: http://" + host + ":" + str(actual) + " kök=" + ROOT)
+    log("oturum belirteci: " + args.token_file)
     srv.serve_forever()
 `;
 
-const HYPRLAND = `# BabelOS Wayland kabuğu
-monitor=,preferred,auto,1
+const HYPRLAND = `-- BabelOS Wayland kabuğu (Hyprland ≥ 0.57, Lua yapılandırması).
+-- Sistem geneli dosya: /etc/xdg/hypr/hyprland.lua. Kişisel ayar için
+-- ~/.config/hypr/hyprland.lua olarak kopyalayıp düzenleyin.
 
-env = XDG_CURRENT_DESKTOP,BabelOS
-env = QT_QPA_PLATFORMTHEME,qt6ct
-# Flatpak user/system exports: Wofi can discover installed app .desktop entries.
-env = XDG_DATA_DIRS,$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 
-decoration {
-  rounding = 14
-  blur { enabled = true; size = 10; passes = 3 }
-}
+hl.env("XDG_CURRENT_DESKTOP", "BabelOS")
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+-- Flatpak user/system exports: Wofi can discover installed app .desktop entries.
+hl.env("XDG_DATA_DIRS", os.getenv("HOME") .. "/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share")
 
-general { gaps_in = 8; gaps_out = 14; border_size = 1; col.active_border = rgba(7c5cffee) rgba(00e5c0ee) 45deg }
+hl.config({
+  general = {
+    gaps_in = 8,
+    gaps_out = 14,
+    border_size = 1,
+    col = { active_border = { colors = { "rgba(7c5cffee)", "rgba(00e5c0ee)" }, angle = 45 } },
+  },
+  decoration = {
+    rounding = 14,
+    blur = { enabled = true, size = 10, passes = 3 },
+  },
+  input = {
+    kb_layout = "tr",
+    follow_mouse = 1,
+    -- Dokunmatik ekran/tablet (libinput): boş output = tüm monitörlerde etkin.
+    touchdevice = { output = "" },
+  },
+})
 
-input { kb_layout = tr; follow_mouse = 1 }
+-- babeld systemd kullanıcı hizmetidir (/etc/systemd/user/babeld.service);
+-- ağ hizmetleri sistem düzeyinde etkinleştirilir. Burada sudo kullanılmaz.
+hl.on("hyprland.start", function()
+  hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
+  hl.exec_cmd("systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service")
+  hl.exec_cmd("waybar")
+  -- Web kabuğu kiosk: babeld oturum belirteciyle, tam ekran (yapı testi: tests/kit.test.ts)
+  hl.exec_cmd("babel-shell --start-fullscreen --no-first-run --disable-session-crashed-bubble")
+end)
 
-# Dokunmatik ekran/tablet (libinput) — tüm monitörlerde etkin; dokunmatik
-# paneli olan cihazlarda (tablet, 2'si 1 arada) girişi doğrudan alır.
-input:touchdevice {
-  output =
-}
-
-exec-once = /usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
-exec-once = ollama serve
-exec-once = /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
-exec-once = sudo systemctl start NetworkManager nftables smbd sshd bluetooth
-exec-once = systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
-exec-once = waybar
-# Web kabuğu kiosk: app modu + tam ekran (yapı testi: tests/kit.test.ts)
-exec-once = chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen --no-first-run --disable-session-crashed-bubble
-
-bind = SUPER, Return, exec, foot
-bind = SUPER, E, exec, chromium --app=file:///opt/babel/web-demo/index.html --ozone-platform-hint=auto --start-fullscreen
-bind = SUPER, Q, killactive
-bind = SUPER, M, exit
-bind = SUPER, SPACE, exec, wofi --show drun
-bind = SUPER, V, togglefloating
-bind = SUPER, F, fullscreen
+hl.bind("SUPER + Return", hl.dsp.exec_cmd("foot"))
+hl.bind("SUPER + E", hl.dsp.exec_cmd("babel-shell --start-fullscreen"))
+hl.bind("SUPER + Q", hl.dsp.window.close())
+hl.bind("SUPER + M", hl.dsp.exit())
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("wofi --show drun"))
+hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
+hl.bind("SUPER + F", hl.dsp.window.fullscreen())
 `;
 
 const PAGES_YML = `name: Deploy BabelOS Web
@@ -2525,7 +2867,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["babelos-profile/**", "babeld/**", "build.sh"]
+    paths: ["babelos-profile/**", "babeld/**", "shell/**", "web/**", "build.sh"]
 
 jobs:
   iso:
@@ -2575,6 +2917,7 @@ const ARCH_MD = `# BabelOS Mimari
 
 ## Gerçek sistem
 - **babeld v1**: stdlib Python daemon, 127.0.0.1:1777 — HTTP + WebSocket akış (\`/v1/stream\`), salt-okunur araç çağrısı (list_dir / read_file, --root hapsi), @dosya bağlamı. Sağlayıcı sırası konfigüre edilebilir.
+- **Yerel erişim sınırı**: babeld oturumdaki kullanıcının \`systemd --user\` hizmetidir; \`/health\` dışındaki her istek \`$XDG_RUNTIME_DIR/babeld.token\` (0600) belirtecini ister, web sayfalarının (http/https kökenli) istekleri ve yabancı \`Host\` başlıkları reddedilir. Kabuk belirteci \`babel-shell\` ile, CLI dosyadan alır.
 - **Nucleus**: Ollama ve bulut yoksa devreye giren kural tabanlı motor; sistem asla ölü zekayla kalmaz.
 - **Ollama**: tamamen yerel ve ücretsiz; \`ollama pull llama3.2\` ile 2 GB model.
 `;
@@ -2592,7 +2935,23 @@ npm install && npm run build
 \`\`\`
 
 ## 2) Deneysel ISO ve kurulum
-Bu kitin ISO derlemesi ve önyüklemesi doğrulanmadı. Disk kurulum betiği güvenlik için devre dışıdır. Gerçek donanım veya disk üzerinde kullanmayın; yalnızca izole sanal makinede araştırın.
+Bu kit deneyseldir ve gerçek donanımda doğrulanmadı. Disk kurulum betiği güvenlik için varsayılan olarak devre dışıdır; yalnızca izole bir sanal makinede deneyin.
+
+Derleme (Arch Linux üzerinde; \`web/index.html\` = \`npm run build\` çıktısı):
+
+\`\`\`bash
+sudo ./build.sh      # out/babelos-*.iso
+\`\`\`
+
+Canlı ISO, tty1'de \`babel\` kullanıcısıyla otomatik oturum açar. Grafik sürücüsü uygunsa Hyprland ve BabelOS kabuğu başlar, değilse komut satırı açık kalır.
+
+İzole VM'de kurulum (hedef diskteki **tüm veriler silinir**):
+
+\`\`\`bash
+sudo BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda
+\`\`\`
+
+Betik paket depolarına erişimi diski silmeden önce denetler, \`babel\` kullanıcısının parolasını sorar ve yönetici işlemleri için parola ister (\`sudo\`). Kurulan sistemde tty1'de giriş yaptığınızda masaüstü başlar.
 
 ## 3) CI ile derleme
 Kitteki iş akışları deneysel şablonlardır; başarı veya ücretsiz kota garanti edilmez.
@@ -2608,10 +2967,10 @@ Kitteki iş akışları deneysel şablonlardır; başarı veya ücretsiz kota ga
   dokunmatik (\`libinput\`) ve ses (\`sof-firmware\`) ISO'da hazır kuruludur.
 - **Donanım raporu**: canlı ortamda \`babel-hwreport\` — lspci/lsusb/hwinfo/libinput
   çıktısını \`~/donanim-raporu.txt\` yazar (sürücü + dokunmatik aygıtlar dahil).
-- **NVIDIA**: \`babel-install /dev/sdX --nvidia\` özel sürücüyü kurar
-  (varsayılan: açık kaynak Nouveau).
-- **Tablet/dokunmatik**: Hyprland \`input:touchdevice\` ile tüm monitörlerde
-  dokunmatik girişi etkindir; ekran dönüşü tablet modunda \`hyprctl\` ile ayarlanır.
+- **NVIDIA**: \`babel-install /dev/sdX --nvidia\` NVIDIA'nın açık çekirdek modülünü
+  (\`nvidia-open\`, Turing ve sonrası) kurar; varsayılan: Nouveau.
+- **Tablet/dokunmatik**: Hyprland ayarında (\`/etc/xdg/hypr/hyprland.lua\`)
+  dokunmatik girişi tüm monitörlerde etkindir; ekran dönüşü \`hyprctl\` ile ayarlanır.
 `;
 
 const FREE_MD = `# Ücretsiz sağlayıcı rehberi
@@ -2650,7 +3009,130 @@ The first app install adds only the official Flathub user remote from \`https://
 Review declared permissions before launch: \`flatpak info --show-permissions org.mozilla.firefox\`. Flatpak sandboxing does not make every app harmless; review app permissions and the publisher/remote. The static GitHub Pages demo cannot install host packages or launch host processes. Windows EXE execution remains gated pending Wine sandbox review; Android apps require a separately validated Waydroid runtime.
 `;
 
+const BABEL_SHELL = `#!/usr/bin/env bash
+# BabelOS web kabuğunu babeld oturum belirteciyle açar. Belirteç komut
+# satırında (ps) görünmesin diye 0600 izinli bir başlatma sayfasıyla verilir.
+set -euo pipefail
+
+SHELL_URL="\${BABEL_SHELL_URL:-file:///opt/babel/web-demo/index.html}"
+RUNTIME="\${XDG_RUNTIME_DIR:-$HOME/.cache/babelos}"
+TOKEN_FILE="\${BABELD_TOKEN_FILE:-$RUNTIME/babeld.token}"
+BROWSER="\${BABEL_BROWSER:-chromium}"
+
+# Açılışta babeld belirteci henüz yazmamış olabilir (en çok 5 sn beklenir).
+for _ in $(seq 1 50); do
+  [ -s "$TOKEN_FILE" ] && break
+  sleep 0.1
+done
+
+url="$SHELL_URL"
+TOKEN=""
+if [ -r "$TOKEN_FILE" ]; then TOKEN="$(<"$TOKEN_FILE")"; fi
+if [[ "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
+  mkdir -p "$RUNTIME"
+  launch="$RUNTIME/babelos-launch.html"
+  rm -f "$launch"
+  (umask 077; printf '<!doctype html><meta charset="utf-8"><script>location.replace("%s#babeld-token=%s")</script>\\n' "$SHELL_URL" "$TOKEN" >"$launch")
+  url="file://$launch"
+else
+  echo "babel-shell: babeld oturum belirteci yok; yerel hizmet özellikleri kapalı." >&2
+fi
+exec "$BROWSER" --app="$url" --ozone-platform-hint=auto "$@"
+`;
+
+const SESSION_PROFILE = `# BabelOS: tty1'de giriş yapan kullanıcı için Wayland oturumunu başlatır.
+# Oturum açılamazsa (ör. GPU sürücüsü yok) komut satırı açık kalır; döngü olmaz.
+if [ "$(id -u)" -ne 0 ] && [ -z "\${WAYLAND_DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ] && command -v start-hyprland >/dev/null 2>&1; then
+  start-hyprland || echo "BabelOS: Wayland oturumu açılamadı; komut satırındasınız."
+fi
+`;
+
+const TMPFILES_CONF = `# Samba [public] paylaşım dizini (smb.conf).
+d /srv/samba/public 2775 babel babel -
+`;
+
+const LIVE_SHADOW = `root::14871::::::
+`;
+
+const LIVE_SYSUSERS = `# Yalnız canlı ISO: tty1'de otomatik giriş yapan kullanıcı (parolası kilitli).
+u babel 1000 "BabelOS Live" /home/babel /bin/bash
+m babel wheel
+`;
+
+const LIVE_TMPFILES = `d /home/babel 0750 babel babel -
+`;
+
+const LIVE_SUDOERS = `# Yalnız canlı ISO (parolasız kullanıcı). babel-install bunu diske kopyalamaz.
+babel ALL=(ALL:ALL) NOPASSWD: ALL
+`;
+
+const LIVE_AUTOLOGIN = `# Yalnız canlı ISO: tty1'de babel kullanıcısıyla otomatik giriş.
+[Service]
+ExecStart=
+ExecStart=-/usr/bin/agetty --noreset --noclear --autologin babel - \${TERM}
+`;
+
+const LIVE_PACMAN_INIT = `# Canlı ortamda pacstrap imza doğrulayabilsin diye her açılışta anahtarlık kurulur.
+[Unit]
+Description=BabelOS canlı ortam pacman anahtarlığı
+Requires=etc-pacman.d-gnupg.mount
+After=etc-pacman.d-gnupg.mount time-sync.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate
+
+[Install]
+WantedBy=multi-user.target
+`;
+
+const LIVE_GNUPG_MOUNT = `[Unit]
+Description=Geçici /etc/pacman.d/gnupg (yalnız canlı ortam)
+
+[Mount]
+What=tmpfs
+Where=/etc/pacman.d/gnupg
+Type=tmpfs
+Options=mode=0755,noswap
+`;
+
+const LIVE_MIRRORS_HOOK = `# remove from airootfs!
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = pacman-mirrorlist
+
+[Action]
+Description = BabelOS: HTTPS yansıları etkinleştiriliyor...
+When = PostTransaction
+Depends = sed
+Exec = /usr/bin/sed -E -i 's/^#(Server = https:)/\\1/' /etc/pacman.d/mirrorlist
+`;
+
+const LIVE_CLEANUP_HOOK = `# remove from airootfs!
+# Yalnız ISO derlemesinde gereken kancalar canlı ortamdaki pacstrap'e taşınmasın.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = BabelOS: ISO derleme kancaları kaldırılıyor...
+When = PostTransaction
+Depends = sh
+Depends = coreutils
+Depends = grep
+Exec = /bin/sh -c "rm -- $(grep -Frl 'remove from airootfs' /etc/pacman.d/hooks/)"
+`;
+
 export function buildKit(kbLayout = "tr"): KitFile[] {
+  // Lua dizgisine gömülür: yalnız XKB düzen kodu biçimi kabul edilir.
+  const layout = /^[a-z]{2,10}$/.test(kbLayout) ? kbLayout : "tr";
   return [
     { path: "README.md", content: README },
     { path: "Makefile", content: MAKEFILE },
@@ -2665,13 +3147,27 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/systemd/system/systemd-firstboot.service", content: FIRSTBOOT_SILENT },
     { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
-    { path: "babelos-profile/airootfs/etc/systemd/system/babeld.service", content: BABELD_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system-preset/00-babelos.preset", content: NETWORK_PRESET },
+    { path: "babelos-profile/airootfs/etc/systemd/user/babeld.service", content: BABELD_USER_SERVICE },
+    { path: "babelos-profile/airootfs/etc/profile.d/babel-session.sh", content: SESSION_PROFILE },
+    { path: "babelos-profile/airootfs/etc/tmpfiles.d/babelos.conf", content: TMPFILES_CONF },
+    // Yalnız canlı ISO (babel-install diske kopyalamaz): kullanıcı, otomatik giriş, pacman.
+    { path: "babelos-profile/airootfs/etc/shadow", content: LIVE_SHADOW },
+    { path: "babelos-profile/airootfs/etc/sysusers.d/babelos-live.conf", content: LIVE_SYSUSERS },
+    { path: "babelos-profile/airootfs/etc/tmpfiles.d/babelos-live.conf", content: LIVE_TMPFILES },
+    { path: "babelos-profile/airootfs/etc/sudoers.d/10-babelos-live", content: LIVE_SUDOERS },
+    { path: "babelos-profile/airootfs/etc/systemd/system/getty@tty1.service.d/autologin.conf", content: LIVE_AUTOLOGIN },
+    { path: "babelos-profile/airootfs/etc/systemd/system/pacman-init.service", content: LIVE_PACMAN_INIT },
+    { path: "babelos-profile/airootfs/etc/systemd/system/etc-pacman.d-gnupg.mount", content: LIVE_GNUPG_MOUNT },
+    { path: "babelos-profile/airootfs/etc/pacman.d/hooks/uncomment-mirrors.hook", content: LIVE_MIRRORS_HOOK },
+    { path: "babelos-profile/airootfs/etc/pacman.d/hooks/zzzz99-remove-custom-hooks-from-airootfs.hook", content: LIVE_CLEANUP_HOOK },
     { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.service", content: BABEL_GUARD_UPDATE_SERVICE },
     { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.timer", content: BABEL_GUARD_UPDATE_TIMER },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-guard", content: BABEL_GUARD },
     { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
     { path: "babelos-profile/airootfs/etc/nftables.conf", content: NFT_CONF },
     { path: "babelos-profile/airootfs/usr/local/bin/babel", content: BABEL_CLI },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-shell", content: BABEL_SHELL },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-install", content: INSTALL_SH },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-hwreport", content: HWREPORT },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-runtime-wine", content: WINE_RUNTIME },
@@ -2681,7 +3177,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babel-flatpak", content: BABEL_FLATPAK },
     { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
-    { path: "shell/hyprland.conf", content: HYPRLAND.replace(/kb_layout = \w+/, `kb_layout = ${kbLayout}`) },
+    { path: "shell/hyprland.lua", content: HYPRLAND.replace(/kb_layout = "[^"]*"/, `kb_layout = "${layout}"`) },
     { path: ".github/workflows/pages.yml", content: PAGES_YML },
     { path: ".github/workflows/iso.yml", content: ISO_YML },
     { path: "docs/ARCHITECTURE.md", content: ARCH_MD },

@@ -1,3 +1,5 @@
+import { BABELD_API, babeldFetch } from "./babeld";
+
 export interface HostDrive {
   name: string;
   path: string;
@@ -26,10 +28,22 @@ const DEMO_DRIVES: HostDrive[] = [
   { name: "BABELOS-USB", path: "E:", type: "part", size: 31_268_536_320, filesystem: "exfat", label: "USB (örnek)", model: "Removable demo (gerçek donanım değil)", mountpoints: [], removable: true, readOnly: false, used: null, available: null },
 ];
 
+export async function operateDrive(action: "mount" | "unmount", device: string): Promise<{ ok: boolean; mountpoint?: string; error?: string }> {
+  if (window.location.protocol !== "file:") return { ok: false, error: "Yerel disk işlemleri yalnız BabelOS masaüstünde kullanılabilir." };
+  try {
+    const response = await babeldFetch(`${BABELD_API}/runtime/storage/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device, confirm: true }), signal: AbortSignal.timeout(35_000),
+    });
+    const result = await response.json().catch(() => ({})) as { state?: string; mountpoint?: string; error?: string };
+    return response.ok ? { ok: true, mountpoint: result.mountpoint } : { ok: false, error: result.error || `HTTP ${response.status}` };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Yerel disk servisine erişilemiyor" }; }
+}
+
 export async function getDriveInventory(): Promise<DriveInventory> {
   if (window.location.protocol !== "file:") return { source: "demo", devices: DEMO_DRIVES };
   try {
-    const response = await fetch("http://127.0.0.1:1777/api/runtime/storage/devices", {
+    const response = await babeldFetch(`${BABELD_API}/runtime/storage/devices`, {
       signal: AbortSignal.timeout(6_000),
     });
     const data = await response.json().catch(() => ({})) as Partial<DriveInventory> & { error?: string };

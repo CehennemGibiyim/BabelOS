@@ -145,3 +145,23 @@ test("oversize download is treated as unavailable instead of being read into mem
     assert.equal(called, false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("download scan and quarantine requests carry the babeld session token", async () => {
+  const token = "cd".repeat(32);
+  const root = await mkdtemp(join(tmpdir(), "babel-download-token-"));
+  const file = join(root, "a.bin");
+  try {
+    await writeFile(file, "x");
+    const seen: Record<string, string>[] = [];
+    const fetchImpl = (async (_url: string, init: { headers: Record<string, string> }) => {
+      seen.push(init.headers);
+      return { status: 200, ok: true, json: async () => ({ state: "clean" }) };
+    }) as unknown as typeof fetch;
+    const scan = scanFile as (f: string, i: typeof fetch, base: string, readToken: () => string | null) => Promise<{ state: string }>;
+    assert.equal((await scan(file, fetchImpl, "http://127.0.0.1:1777/api", () => token)).state, "clean");
+    assert.equal((await scan(file, fetchImpl, "http://127.0.0.1:1777/api", () => null)).state, "clean");
+    assert.equal(seen[0]["X-Babel-Token"], token);
+    assert.equal("X-Babel-Token" in seen[1], false);
+    assert.equal(seen[1].Origin, "null");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
