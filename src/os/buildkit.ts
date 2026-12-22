@@ -1936,6 +1936,42 @@ def restore_quarantined_file(qid):
         return None, str(exc)[:300]
 
 
+def operate_block_device(device, action):
+    """Mount/unmount one enumerated partition through the user's polkit-authorized UDisks session."""
+    if action not in ("mount", "unmount") or not isinstance(device, str) or len(device) > 256:
+        return None, "geçersiz işlem veya aygıt"
+    if not re.fullmatch(r"/dev/(?:sd[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|mmcblk[0-9]+p[0-9]+|vd[a-z]+[0-9]+)", device):
+        return None, "yalnız doğrudan bölüm aygıtı kabul edilir"
+    inventory, inventory_error = list_block_devices()
+    if inventory_error:
+        return None, inventory_error
+    partition = next((row for row in inventory["devices"] if row.get("path") == device and row.get("type") == "part"), None)
+    if not partition:
+        return None, "bölüm envanterde bulunamadı"
+    mounts = partition.get("mountpoints") or []
+    if action == "mount" and mounts:
+        return None, "bölüm zaten bağlı"
+    if action == "unmount" and not mounts:
+        return None, "bölüm bağlı değil"
+    if action == "unmount" and any(not (mount.startswith("/run/media/") or mount.startswith("/media/")) for mount in mounts):
+        return None, "yalnız çıkarılabilir medya bağlama noktaları BabelOS üzerinden ayrılabilir"
+    executable = shutil.which("udisksctl")
+    if not executable:
+        return None, "udisksctl kullanılamıyor"
+    args = [executable, action, "--block-device", device]
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, "UDisks işlemi başarısız veya zaman aşımına uğradı"
+    if proc.returncode != 0:
+        message = (proc.stderr or proc.stdout or "UDisks işlemi reddedildi").strip()[:300]
+        return None, message
+    if action == "mount":
+        match = re.search(r" at (/.+?)(?:[.]|$)", proc.stdout or "")
+        return {"state": "mounted", "device": device, "mountpoint": match.group(1) if match else None}, None
+    return {"state": "unmounted", "device": device}, None
+
+
 def list_block_devices():
     """Read-only inventory of disks and partitions; never mounts or modifies them."""
     executable = shutil.which("lsblk")
@@ -2169,7 +2205,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path in ("/api/runtime/clamav/quarantine", "/babelapi/runtime/clamav/quarantine"):
+        if path in ("/api/runtime/storage/mount", "/babelapi/runtime/storage/mount", "/api/runtime/storage/unmount", "/babelapi/runtime/storage/unmount"):
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self.close_connection = True
+                    self._send(413, {"error": "istek boyutu sınırı"})
+                    return
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            action = "mount" if path.endswith("/mount") else "unmount"
+            if not isinstance(payload, dict) or set(payload) != {"device", "confirm"} or payload.get("confirm") is not True:
+                self._send(400, {"error": "device ve açık confirm=true gerekli"})
+                return
+            result, error = operate_block_device(payload.get("device"), action)
+            if error:
+                self._send(409, {"error": error})
+            else:
+                self._send(200, result)
+            return
+
+        if path in ("/api/runtime/clamav/quarantine",  "/babelapi/runtime/clamav/quarantine"):
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 if n <= 0 or n > 4096:

@@ -32,6 +32,9 @@ chmodSync(fakeClam, 0o755);
 const fakeLsblk = join(fakeBin, "lsblk");
 writeFileSync(fakeLsblk, "#!/bin/sh\nprintf '%s' '{\"blockdevices\":[{\"name\":\"sda\",\"path\":\"/dev/sda\",\"type\":\"disk\",\"size\":1000000,\"model\":\"Test disk\",\"rm\":false,\"ro\":false,\"children\":[{\"name\":\"sda1\",\"path\":\"/dev/sda1\",\"type\":\"part\",\"size\":900000,\"fstype\":\"ext4\",\"label\":\"Root\",\"mountpoints\":[\"/\"],\"rm\":false,\"ro\":false}]}]}';\n");
 chmodSync(fakeLsblk, 0o755);
+const fakeUdisksctl = join(fakeBin, "udisksctl");
+writeFileSync(fakeUdisksctl, "#!/bin/sh\ncase \"$1\" in mount) echo 'Mounted /dev/sdb1 at /run/media/test/USB.';; unmount) echo 'Unmounted /dev/sdb1.';; *) exit 2;; esac\n");
+chmodSync(fakeUdisksctl, 0o755);
 const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
 
@@ -50,6 +53,19 @@ b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 root = sys.argv[2]
 b.ROOT = os.path.realpath(root)
+
+# UDisks işlemleri: yalnız envanterdeki partition, kullanıcı medyasını ayırma ve kök mount koruması.
+b.list_block_devices = lambda: ({"source": "host", "devices": [{"path": "/dev/sdb1", "type": "part", "mountpoints": []}]}, None)
+result, error = b.operate_block_device("/dev/sdb1", "mount")
+assert error is None and result == {"state": "mounted", "device": "/dev/sdb1", "mountpoint": "/run/media/test/USB"}, (result, error)
+b.list_block_devices = lambda: ({"source": "host", "devices": [{"path": "/dev/sdb1", "type": "part", "mountpoints": ["/run/media/test/USB"]}]}, None)
+result, error = b.operate_block_device("/dev/sdb1", "unmount")
+assert error is None and result["state"] == "unmounted", (result, error)
+b.list_block_devices = lambda: ({"source": "host", "devices": [{"path": "/dev/sda1", "type": "part", "mountpoints": ["/"]}]}, None)
+result, error = b.operate_block_device("/dev/sda1", "unmount")
+assert result is None and "çıkarılabilir medya" in error, (result, error)
+result, error = b.operate_block_device("/dev/sda", "mount")
+assert result is None and "bölüm aygıtı" in error, (result, error)
 
 # yol hapsi: kök dışı erişim reddedilir
 try:
@@ -113,7 +129,7 @@ assert "ada lokantası" in out, out
 
 print("ALL UNIT OK")
 `;
-  const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8" });
+  const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
   assert.equal(r.status, 0, `birim testi başarısız:\n${r.stderr}\n${r.stdout}`);
   assert.match(r.stdout, /ALL UNIT OK/);
 });

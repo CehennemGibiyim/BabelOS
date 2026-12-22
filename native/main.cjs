@@ -22,7 +22,7 @@ const hostFiles = createHostFiles(dialog);
 for (const [method, fn] of Object.entries(hostFiles)) {
   ipcMain.handle(`babelos-host-files:${method}`, (event, ...args) => {
     if (event.senderFrame?.url !== shellURL) return { ok: false, error: 'unauthorized caller' };
-    return method === 'choose' ? fn(BrowserWindow.fromWebContents(event.sender)) : fn(...args);
+    return method === 'choose' ? fn(BrowserWindow.fromWebContents(event.sender), ...args) : fn(...args);
   });
 }
 
