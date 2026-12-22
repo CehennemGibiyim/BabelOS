@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  blockDeviceAction,
   collectBrowserHardware,
   collectHardwareReport,
   normalizeBabeldHardware,
+  type HardwareItem,
 } from "../src/os/hardware";
 
 const babeldSample = {
@@ -46,6 +48,9 @@ test("hardware: babeld envanteri bölümlere çevrilir", () => {
   assert.equal(block.items[0].name, "Samsung SSD");
   assert.match(block.items[0].detail ?? "", /\/dev\/sda/);
   assert.match(block.items[0].detail ?? "", /GB/);
+  assert.equal(block.items[0].devicePath, "/dev/sda");
+  assert.equal(block.items[0].deviceType, "disk");
+  assert.deepEqual(block.items[0].mountpoints, ["/"]);
 
   const network = sections[3];
   assert.equal(network.available, false);
@@ -144,4 +149,15 @@ test("hardware: birleşik rapor babeld + tarayıcıyı birleştirir", async () =
       globalThis.fetch = original;
     }
   });
+});
+
+test("hardware: blok aygıt işlemi sunucu kurallarını yansıtır", () => {
+  const item = (patch: Partial<HardwareItem>): HardwareItem => ({ name: "x", ...patch });
+  assert.equal(blockDeviceAction(item({ devicePath: "/dev/sdb1", deviceType: "part", mountpoints: [] })), "mount");
+  assert.equal(blockDeviceAction(item({ devicePath: "/dev/sdb1", deviceType: "part", mountpoints: ["/run/media/test/USB"] })), "unmount");
+  assert.equal(blockDeviceAction(item({ devicePath: "/dev/sda1", deviceType: "part", mountpoints: ["/"] })), null);
+  assert.equal(blockDeviceAction(item({ devicePath: "/dev/sda1", deviceType: "part", mountpoints: ["/home"] })), null);
+  assert.equal(blockDeviceAction(item({ devicePath: "/dev/sda", deviceType: "disk", mountpoints: [] })), null);
+  assert.equal(blockDeviceAction(item({ devicePath: "C:", deviceType: "part", mountpoints: [] })), null);
+  assert.equal(blockDeviceAction(item({})), null);
 });

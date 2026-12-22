@@ -29,7 +29,7 @@ BabelOS web kabuğudur.
 |---|---|---|
 | Dosya Gezgini | Var | Dosyalar uygulaması: sanal disk + host depolama, geri dönüşüm kutusu, özellikler |
 | Sürücü harfleri / ağ konumları | Yok | Samba sunucusu var; istemci tarafı ağ sürücüsü yol haritasında (LAN) |
-| Disk Yönetimi (bölüm oluşturma) | Yok | UDisks ile bağlama/ayırma var; bölüm oluşturma yok |
+| Disk Yönetimi (bölüm oluşturma) | Kısmi | Bağlama/ayırma var (Dosyalar + Aygıt Yöneticisi, UDisks üzerinden; yalnız çıkarılabilir medya ayrılabilir, sistem bölümleri korunur); bölüm oluşturma/silme/biçimlendirme bilerek yok — yıkıcı işlemler ayrı onaylı kapsam |
 | Host PDF önizleme | Yok | Yol haritasında |
 
 ## Sistem araçları

@@ -11,7 +11,8 @@ import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
 import { apiBase as runtimeApiBase, babeldFetch } from "../os/babeld";
 import { installReadyApp, READY_APPS } from "../os/forge";
-import { collectHardwareReport, type HardwareReport } from "../os/hardware";
+import { blockDeviceAction, collectHardwareReport, type HardwareReport } from "../os/hardware";
+import { operateDrive } from "../os/hostStorage";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
@@ -211,11 +212,31 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [audioDevs, setAudioDevs] = useState<{ kind: string; label: string }[] | null>(null);
   const [devices, setDevices] = useState<HardwareReport | null>(null);
   const [devicesLoading, setDevicesLoading] = useState(false);
+  const [deviceBusy, setDeviceBusy] = useState<string | null>(null);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
   const devicesTried = useRef(false);
 
   const refreshDevices = () => {
     setDevicesLoading(true);
     void collectHardwareReport().then(setDevices).finally(() => setDevicesLoading(false));
+  };
+
+  const runDeviceAction = async (path: string, action: "mount" | "unmount") => {
+    if (deviceBusy) return;
+    if (!confirm(t(action === "mount" ? "files.drives.mountConfirm" : "files.drives.unmountConfirm", { device: path }))) return;
+    setDeviceBusy(path);
+    setDeviceError(null);
+    try {
+      const result = await operateDrive(action, path);
+      if (!result.ok) {
+        setDeviceError(result.error || t("files.drives.operationFailed"));
+      } else {
+        useOS.getState().notify(t(action === "mount" ? "files.drives.mounted" : "files.drives.unmounted"), result.mountpoint || path, "💽", "ok");
+        refreshDevices();
+      }
+    } finally {
+      setDeviceBusy(null);
+    }
   };
 
   useEffect(() => {
@@ -490,6 +511,11 @@ export default function ControlPanel({ win }: { win: WindowState }) {
               <p className="text-[11.5px] text-white/55">
                 {devices ? (devices.fromBabeld ? t("cp.devices.sourceBabeld") : t("cp.devices.sourceBrowser")) : t("cp.devices.loading")}
               </p>
+              {deviceError && (
+                <p role="alert" className="mt-2 text-[12px] text-amber-200">
+                  {deviceError}
+                </p>
+              )}
               {devices && devices.sections.length === 0 && (
                 <p className="mt-2 text-[12px] text-white/60">{t("cp.devices.emptyAll")}</p>
               )}
@@ -500,12 +526,20 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                   <p className="text-[12px] text-white/55">{sec.available ? t("cp.devices.none") : t("cp.devices.unavailable")}</p>
                 ) : (
                   <ul className="space-y-1.5">
-                    {sec.items.map((it, i) => (
-                      <li key={i} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]">
-                        <span className="min-w-0 truncate text-white/85">{it.name}</span>
-                        {it.detail && <span className="ml-auto shrink-0 text-[10.5px] text-white/40">{it.detail}</span>}
-                      </li>
-                    ))}
+                    {sec.items.map((it, i) => {
+                      const action = sec.id === "block" ? blockDeviceAction(it) : null;
+                      return (
+                        <li key={i} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]">
+                          <span className="min-w-0 truncate text-white/85">{it.name}</span>
+                          {it.detail && <span className="ml-auto shrink-0 text-[10.5px] text-white/40">{it.detail}</span>}
+                          {action && it.devicePath && (
+                            <Btn size="sm" disabled={deviceBusy === it.devicePath} onClick={() => void runDeviceAction(it.devicePath!, action)}>
+                              {t(action === "mount" ? "files.drives.mount" : "files.drives.unmount")}
+                            </Btn>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Panel>
