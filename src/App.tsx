@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useOS } from "./os/store";
 import { DISK_KEY } from "./os/fs";
 import { Desktop } from "./ui/Desktop";
-import { BIOS, Boot, LanguageSelect, Login, Off } from "./ui/Boot";
+import { BIOS, Boot, LanguageSelect, Login, Off, SetupWizard } from "./ui/Boot";
 import { SleepScreen } from "./ui/SleepScreen";
 
 export default function App() {
@@ -38,6 +38,7 @@ export default function App() {
     const titles: Record<string, string> = {
       bios: "BabelOS · firmware",
       lang: "BabelOS · dil seçimi",
+      setup: "BabelOS · ilk kurulum",
       boot: "BabelOS · önyükleme",
       login: "BabelOS · oturum",
       desktop: "BabelOS · Canlı masaüstü",
@@ -50,6 +51,7 @@ export default function App() {
     <div className="h-full w-full overflow-hidden bg-void">
       {phase === "bios" && <BIOS />}
       {phase === "lang" && <LanguageSelect />}
+      {phase === "setup" && <SetupWizard />}
       {phase === "boot" && <Boot />}
       {phase === "login" && <Login />}
       {phase === "desktop" && <Desktop />}

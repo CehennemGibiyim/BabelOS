@@ -14,6 +14,7 @@ const customApps = () => {
 import { createDiskSession, seedDisk, writeFile, mkdir, remove as fsRemove, rename as fsRename, getNode, insertAt, parentOf, copyInto, moveInto, parseDiskBackup } from "./fs";
 import { layoutFor } from "./kbLayout";
 import type { AISettings, ChatMessage, FSNode, FsSnapshot, TrashItem, Notification, Phase, PowerMode, ProcessInfo, Settings, WindowState } from "./types";
+import { resolveOnboardingCompleted } from "./onboarding";
 
 interface LogEntry {
   at: number;
@@ -157,6 +158,7 @@ function saveSettings(settings: Settings) {
 function loadSettings(): Settings {
   const base: Settings = {
     user: "babel",
+    onboardingCompleted: false,
     wallpaper: "machine",
     accent: "#7c5cff",
     effects: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -200,6 +202,9 @@ function loadSettings(): Settings {
       const ai = { ...base.ai, ...(s.ai || {}) };
       if (!ai.openaiModel && s.ai?.provider === "openai") ai.openaiModel = s.ai.ollamaModel;
       const restored = { ...base, ...s, ai };
+      // Eski kurulum (alan yok) yükseltmede sihirbazı tekrar görmez; taze ama
+      // yarım kalmış kurulum (açık false) sihirbazı açılışta tekrar gösterir.
+      restored.onboardingCompleted = resolveOnboardingCompleted(s);
       if (ai.apiKey) saveSettings(restored);
       return restored;
     }
@@ -217,8 +222,17 @@ const diskSession = createDiskSession({
 });
 
 
+const initialSettings = loadSettings();
+// ISO/Chromium file:// kabuğu taze kurulumda açılış akışından (sihirbaz dahil)
+// başlar; Electron köprüsü olan native kabuk ve web demosu doğrudan masaüstüne gelir.
+const nativeShell = typeof window !== "undefined" && Boolean((window as Window & { babelNative?: unknown }).babelNative);
+const initialPhase: Phase =
+  location.hash === "#boot" || (location.protocol === "file:" && !nativeShell && !initialSettings.onboardingCompleted)
+    ? "bios"
+    : "desktop";
+
 export const useOS = create<OSState>((set, get) => ({
-  phase: location.hash === "#boot" ? "bios" : "desktop",
+  phase: initialPhase,
   powerMode: "shutdown",
   bootLines: [],
   windows: [],
@@ -236,7 +250,7 @@ export const useOS = create<OSState>((set, get) => ({
   diskConflict: false,
   diskStatus: diskSession.initial.state,
   damagedDiskRaw: diskSession.initial.raw,
-  settings: loadSettings(),
+  settings: initialSettings,
   nextPid: 100,
   topZ: 10,
   spotlight: false,

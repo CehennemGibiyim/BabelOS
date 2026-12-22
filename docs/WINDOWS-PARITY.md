@@ -18,6 +18,7 @@ BabelOS web kabuğudur.
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
 | Başlat menüsü ve arama | Kısmi | Uygulama başlatıcı + arama var; Windows'taki dizinli uygulama arama indeksi sınırlı |
+| İlk açılış sihirbazı (OOBE) | Kısmi | Açılış akışında (BIOS → dil → sihirbaz → boot → oturum) kullanıcı adı + yapay zekâ sağlayıcı/model seçimi; atlanabilir, bitince tekrar gösterilmez, mevcut kurulumlar yükseltmede zorlanmaz. API anahtarı sihirbazda istenmez, model indirme yapılmaz. Web demosu doğrudan masaüstünden açılır; ISO/Chromium file:// kabuğu taze kurulumda açılış akışından başlar |
 | Görev çubuğu / sistem tepsisi | Kısmi | Dock + menü çubuğu var; tray ikon alanı yok |
 | Pencere tutturma (snap) | Kısmi | Temel düzenler var; gelişmiş snap düzenleri yol haritasında |
 | Sanal masaüstleri | Kısmi | Hyprland çalışma alanları native tarafta var; web kabukta sınırlı |
