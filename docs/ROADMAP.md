@@ -1,6 +1,6 @@
 # BabelOS Yol Haritası
 
-> Durum: **v0.11.0 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
+> Durum: **v0.12.0 — Nebula** (web kabuğu + ISO kiti + babel-core dil motoru)
 >
 > Platform farkları ile web kabuğu/ISO/Electron kapsam ayrımı için güncel denetim: [`docs/OS-GAP-AUDIT.md`](./OS-GAP-AUDIT.md). Oradaki P0/P1/P2 sırasını izleyin; bu tarihsel roadmap'teki tamamlandı işaretleri güncel donanım doğrulaması anlamına gelmez.
 

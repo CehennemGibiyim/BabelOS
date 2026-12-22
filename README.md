@@ -26,9 +26,9 @@
 | **Windows kurulumu** (`*.exe`) | Releases → ilgili sürümdeki `*.exe`. Alternatif: Actions → **Experimental desktop packages** → Artifacts → `babelos-experimental-Windows` (7 gün) |
 | **Linux paketi** (`*.deb`) | Releases → ilgili sürümdeki `*.deb`. Alternatif: Artifacts → `babelos-experimental-Linux` (7 gün) |
 
-**Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.11.0` ↔ `0.11.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
+**Sürümleme:** sürümler `vX.Y.Z` git etiketiyle yayınlanır. Etiket push edilince `release.yml` ISO + `.deb` + `.exe` derler, `SHA256SUMS` üretir ve **tek bir GitHub Release**'e yükler. Etiket her zaman `package.json` `version` ile eşleşmek zorundadır (`v0.12.0` ↔ `0.12.0`) — uyuşmazlıkta workflow durur. Elle yayınlamak için **Release (ISO + masaüstü paketleri** workflow'unu `workflow_dispatch` ile çalıştırıp etiketi yazabilirsin.
 
-**Parçalı ISO:** GitHub release başına dosya limiti **2 GB**; BabelOS ISO'su bunu aştığı için `*.iso.part00`, `*.iso.part01`, … parçaları olarak yüklenir. Birleştirme:
+**Parçalı ISO:** GitHub release'te dosya limiti **2 GB**. ISO şu an yaklaşık 1,9 GB olduğundan tek dosyadır; sınırı aşarsa `*.iso.part00`, `*.iso.part01`, … parçaları olarak yüklenir. Birleştirme:
 
 ```bash
 cat babelos-*.iso.part* > babelos.iso          # parçalar sırayla (part00 → part01 → …)
@@ -41,7 +41,7 @@ sha256sum -c <(grep '\.iso$' SHA256SUMS)       # orijinal ISO özetiyle doğrula
 
 CI (`iso.yml`; main'de kit değişince, elle veya release sırasında) ISO'yu derler; BIOS serial boot smoke ve UEFI install smoke koşar: OVMF ile canlı açılış, ağ/port, babeld oturum belirteci ve Hyprland ayarı denetimleri, izole VM'de kurulum ve kurulan diskten EFI ile yeniden açılış (`.github/scripts/install-smoke.py`). Release bu adımlar geçmeden yayınlanmaz. Masaüstünün görüntüsü (GPU) ve gerçek donanım CI'da doğrulanmaz.
 
-**ISO boyutu:** CI her derlemede boyutu `::notice` olarak raporlar. `ollama-cuda` bilerek paket listesinde **değildir** — canlı ISO'da NVIDIA sürücüsü kurulu olmadığından CUDA zaten yüklenemez, GB'lerce ölü ağırlıktır; CPU-only `ollama` yeterlidir (kurulum betiği de yalnız `ollama` kurar). Buna rağmen ISO ~5 GB civarıysa parçalı release akışı (yukarıda) devrededir.
+**ISO boyutu:** CI her derlemede boyutu `::notice` olarak raporlar. `ollama-cuda` bilerek paket listesinde **değildir** — canlı ISO'da NVIDIA sürücüsü kurulu olmadığından CUDA zaten yüklenemez, GB'lerce ölü ağırlıktır; CPU-only `ollama` yeterlidir (kurulum betiği de yalnız `ollama` kurar). ISO 2 GB'yi aşarsa parçalı release akışı (yukarıda) devreye girer.
 
 ## Canlı masaüstü
 
