@@ -2290,6 +2290,109 @@ def _diag_run(args, timeout=2):
         return -1, ""
 
 
+def collect_hardware():
+    """Salt-okunur donanım envanteri (Aygıt Yöneticisi kaynağı).
+
+    Yalnız sabit komut adları çalışır; aygıt durumu asla değiştirilmez.
+    lspci/lsusb yoksa bölüm available=False döner, uydurma yapılmaz.
+    """
+    sections = {}
+
+    def _lines(args, timeout=3):
+        rc, out = _diag_run(args, timeout=timeout)
+        return rc, [ln for ln in out.splitlines() if ln.strip()] if rc == 0 else []
+
+    items = []
+    rc, lines = _lines(["lspci", "-nn"])
+    for ln in lines[:100]:
+        m = re.match(r"^(\\S+)\\s+(.+?):\\s+(.*)$", ln)
+        if m:
+            items.append({"address": m.group(1), "class": m.group(2).strip(), "name": m.group(3).strip()[:160]})
+        else:
+            items.append({"address": "", "class": "", "name": ln.strip()[:160]})
+    sections["pci"] = {"available": rc == 0, "source": "lspci -nn", "items": items}
+
+    items = []
+    rc, lines = _lines(["lsusb"])
+    for ln in lines[:50]:
+        m = re.match(r"^Bus\\s+(\\d+)\\s+Device\\s+(\\d+):\\s+ID\\s+([0-9a-fA-F:]+)\\s+(.*)$", ln)
+        if m:
+            items.append({"bus": m.group(1), "device": m.group(2), "id": m.group(3), "name": m.group(4).strip()[:160]})
+        else:
+            items.append({"bus": "", "device": "", "id": "", "name": ln.strip()[:160]})
+    sections["usb"] = {"available": rc == 0, "source": "lsusb", "items": items}
+
+    bitems = []
+    try:
+        result, error = list_block_devices()
+        if not error and result:
+            for dev in result.get("devices") or []:
+                bitems.append({"path": dev.get("path", ""), "type": dev.get("type", ""),
+                               "size": dev.get("size"), "model": dev.get("model", ""),
+                               "mountpoints": dev.get("mountpoints") or []})
+        sections["block"] = {"available": not error, "source": "lsblk", "items": bitems}
+    except Exception:
+        sections["block"] = {"available": False, "source": "lsblk", "items": []}
+
+    items = []
+    rc, lines = _lines(["ip", "-brief", "link"])
+    for ln in lines[:20]:
+        parts = ln.split()
+        if len(parts) >= 2:
+            mac = parts[2] if len(parts) > 2 and ":" in parts[2] else ""
+            items.append({"name": parts[0], "state": parts[1], "mac": mac})
+    sections["network"] = {"available": rc == 0, "source": "ip -brief link", "items": items}
+
+    aitems = []
+    for kind, args in (("sink", ["pactl", "list", "short", "sinks"]), ("source", ["pactl", "list", "short", "sources"])):
+        rc, lines = _lines(args)
+        for ln in lines[:20]:
+            cols = ln.split("\t") if "\t" in ln else ln.split()
+            if len(cols) >= 2:
+                aitems.append({"kind": kind, "name": cols[1][:120]})
+    if not aitems:
+        try:
+            with open("/proc/asound/cards", encoding="utf-8", errors="replace") as fh:
+                for ln in fh:
+                    ln = ln.strip()
+                    if ln and ln[0].isdigit():
+                        aitems.append({"kind": "card", "name": ln[:160]})
+        except OSError:
+            pass
+    sections["audio"] = {"available": bool(aitems), "source": "pactl//proc/asound/cards", "items": aitems}
+
+    bitems = []
+    rc, lines = _lines(["bluetoothctl", "show"])
+    for ln in lines[:40]:
+        s = ln.strip()
+        if s.startswith("Controller "):
+            rest = s[len("Controller "):]
+            addr = rest.split("(")[0].strip() if "(" in rest else rest.strip()
+            bitems.append({"name": "", "address": addr, "powered": ""})
+        elif s.startswith("Name:") and bitems:
+            bitems[-1]["name"] = s[5:].strip() or bitems[-1]["name"]
+        elif s.startswith("Powered:") and bitems:
+            bitems[-1]["powered"] = s[8:].strip()
+    sections["bluetooth"] = {"available": rc == 0, "source": "bluetoothctl show", "items": bitems}
+
+    iitems = []
+    try:
+        with open("/proc/bus/input/devices", encoding="utf-8", errors="replace") as fh:
+            for ln in fh:
+                if ln.startswith("N: Name="):
+                    iitems.append({"name": ln.strip()[8:].strip('"')[:120]})
+                if len(iitems) >= 25:
+                    break
+    except OSError:
+        pass
+    sections["input"] = {"available": bool(iitems), "source": "/proc/bus/input/devices", "items": iitems}
+
+    summary = ["%s: %d aygıt" % (k, len(v["items"])) for k, v in sections.items()]
+    return {"runtime": "babeld-hardware",
+            "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "sections": sections, "summary": summary}
+
+
 def collect_diagnostics():
     """Salt-okunur sistem anlık görüntüsü (AI sorun giderme bağlamı).
 
@@ -2576,6 +2679,9 @@ class Handler(BaseHTTPRequestHandler):
             # Salt-okunur sistem tanılaması: sabit komutlar, sır yok.
             # Belirteç kapısı yukarıda zaten uygulandı (/health dışında).
             self._send(200, collect_diagnostics())
+        elif path in ("/api/runtime/hardware", "/babelapi/runtime/hardware"):
+            # Salt-okunur donanım envanteri (Aygıt Yöneticisi); belirteç kapılı.
+            self._send(200, collect_hardware())
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import pkg from "../../package.json";
 import { useOS } from "../os/store";
 import { useCustom } from "../os/custom";
@@ -11,6 +11,7 @@ import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
 import { apiBase as runtimeApiBase, babeldFetch } from "../os/babeld";
 import { installReadyApp, READY_APPS } from "../os/forge";
+import { collectHardwareReport, type HardwareReport } from "../os/hardware";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
@@ -23,7 +24,16 @@ import type { WindowState } from "../os/types";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
+type Tab = "programs" | "system" | "devices" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
+
+const SECTION_ICONS: Record<string, string> = {
+  system: "🖥️", pci: "🧩", usb: "🔌", block: "💾", network: "🌐", audio: "🔊",
+  bluetooth: "🔵", input: "⌨️", media: "📷", gamepad: "🎮", connection: "📶",
+};
+
+function sectionTitleKey(id: string): string {
+  return id === "system" ? "cp.system" : `cp.hw.${id}`;
+}
 
 export function hardware(): { renderer: string } {
   try {
@@ -199,6 +209,21 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [net, setNet] = useState<{ ok: boolean; checked: boolean }>({ ok: navigator.onLine, checked: false });
   const [btResult, setBtResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [audioDevs, setAudioDevs] = useState<{ kind: string; label: string }[] | null>(null);
+  const [devices, setDevices] = useState<HardwareReport | null>(null);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const devicesTried = useRef(false);
+
+  const refreshDevices = () => {
+    setDevicesLoading(true);
+    void collectHardwareReport().then(setDevices).finally(() => setDevicesLoading(false));
+  };
+
+  useEffect(() => {
+    if (tab !== "devices" || devicesTried.current) return;
+    devicesTried.current = true;
+    refreshDevices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const extensions = useExtensions((s) => s.extensions);
   const trust = useTrust();
 
@@ -361,6 +386,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
         {([
           ["programs", t("cp.programs")],
           ["system", t("cp.system")],
+          ["devices", t("cp.devices")],
           ["appearance", t("cp.appearance")],
           ["ekran", t("cp.display")],
           ["a11y", t("cp.a11y")],
@@ -446,6 +472,45 @@ export default function ControlPanel({ win }: { win: WindowState }) {
               {t("cp.system.note")}
             </div>
           </Panel>
+        )}
+
+        {tab === "devices" && (
+          <div className="space-y-4" data-devices-panel>
+            <Panel
+              title={t("cp.devices")}
+              right={
+                <span className="flex items-center gap-2">
+                  {devices && <span className="text-[11px] text-white/50">{t("cp.hws.count", { n: devices.total })}</span>}
+                  <Btn variant="primary" onClick={refreshDevices} disabled={devicesLoading}>
+                    {devicesLoading ? t("cp.devices.loading") : t("cp.devices.refresh")}
+                  </Btn>
+                </span>
+              }
+            >
+              <p className="text-[11.5px] text-white/55">
+                {devices ? (devices.fromBabeld ? t("cp.devices.sourceBabeld") : t("cp.devices.sourceBrowser")) : t("cp.devices.loading")}
+              </p>
+              {devices && devices.sections.length === 0 && (
+                <p className="mt-2 text-[12px] text-white/60">{t("cp.devices.emptyAll")}</p>
+              )}
+            </Panel>
+            {devices?.sections.map((sec) => (
+              <Panel key={sec.id + sec.source} title={`${SECTION_ICONS[sec.id] ?? "🔧"} ${t(sectionTitleKey(sec.id))}`}>
+                {sec.items.length === 0 ? (
+                  <p className="text-[12px] text-white/55">{sec.available ? t("cp.devices.none") : t("cp.devices.unavailable")}</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {sec.items.map((it, i) => (
+                      <li key={i} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]">
+                        <span className="min-w-0 truncate text-white/85">{it.name}</span>
+                        {it.detail && <span className="ml-auto shrink-0 text-[10.5px] text-white/40">{it.detail}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            ))}
+          </div>
         )}
 
         {tab === "appearance" && (
