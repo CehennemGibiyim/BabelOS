@@ -57,6 +57,9 @@ jobs:
           shopt -s nullglob
           mkdir -p out
           find release-assets -type f \( -name "*.iso" -o -name "*.deb" -o -name "*.exe" \) -exec cp {} out/ \;
+          # GitHub, asset adındaki boşlukları noktaya çevirir ("BabelOS Setup 0.12.0.exe" →
+          # "BabelOS.Setup.0.12.0.exe"); SHA256SUMS indirilen adları listelemeli.
+          for f in out/*' '*; do mv "$f" "${f// /.}"; done
           ls -la out/
           compgen -G "out/*.iso" >/dev/null || {
             echo "::error title=Toplama başarısız::out/ içinde ISO yok — release-assets: $(find release-assets -type f | tr '\n' ' ')"
