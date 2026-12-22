@@ -2746,6 +2746,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0]
         if path in ("/api/runtime/storage/mount", "/babelapi/runtime/storage/mount", "/api/runtime/storage/unmount", "/babelapi/runtime/storage/unmount"):
+            # Gövde önce okunur: okunmamış gövdeli erken yanıtlar bağlantıyı zehirler (artakalan sonraki isteği bozar).
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+                    return
+                raw = self.rfile.read(length)
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
             if self.headers.get("Origin") != "null":
                 self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
                 return
@@ -2753,11 +2763,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(415, {"error": "application/json gerekli"})
                 return
             try:
-                length = int(self.headers.get("Content-Length", 0))
-                if length <= 0 or length > 1024:
-                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
-                    return
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                payload = json.loads(raw.decode("utf-8"))
             except Exception:
                 self._send(400, {"error": "geçersiz istek"})
                 return
