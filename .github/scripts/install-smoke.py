@@ -80,14 +80,14 @@ class Vm:
                 break
             self.buf.extend(chunk)
 
-    def dump(self, msg: str, since: int = 0) -> None:
+    def dump(self, msg: str, since: int = 0, level: str = "error") -> None:
         # GitHub bir açıklamayı 4 KB'de keser: seri çıktının sonu parçalara bölünür.
         text = ANSI.sub("", bytes(self.buf[max(since, len(self.buf) - 40000):]).decode("utf-8", "replace"))
         text = "".join(ch for ch in text if ch.isprintable() or ch == "\n")
         parts = [text[-10500:][i:i + 3500] for i in range(0, len(text[-10500:]), 3500)] or [""]  # adım başına en çok 10 açıklama
         for number, part in enumerate(parts, 1):
             escaped = part.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-            print(f"::error title=install-smoke {number}/{len(parts)}::{msg}%0A{escaped}", flush=True)
+            print(f"::{level} title=install-smoke {number}/{len(parts)}::{msg}%0A{escaped}", flush=True)
 
     def expect(self, pattern: bytes, timeout: int, label: str = "", from_start: bool = False) -> bytes:
         """Son eşleşmeden sonraki çıktıda (from_start: tüm çıktıda) deseni bekler."""
@@ -108,24 +108,29 @@ class Vm:
             time.sleep(1)
         self.fail(f"beklenen çıktı yok: {label or pattern!r} (timeout={timeout}s)")
 
-    def check(self, command: str, marker: str, timeout: int, label: str, diagnose: str = "") -> None:
+    def check(self, command: str, marker: str, timeout: int, label: str, diagnose: str = "",
+              advisory: bool = False) -> None:
         """Komutu koşar; çıkış durumu 0 değilse smoke başarısız olur.
 
         diagnose verilirse hata kaydedilir, tanı çıktısı basılır ve sonraki
         (yıkıcı olmayan) denetimler de koşulur; smoke sonunda yine başarısız olur.
+        advisory: sonuç yalnız bildirilir (notice/warning); smoke'u düşürmez.
         """
         head, tail = marker[:4], marker[4:]
         self.send(f"{command} && echo {head}''{tail}-OK || echo {head}''{tail}-FAIL\n".encode())
         result = self.expect(rf"{marker}-(OK|FAIL)".encode(), timeout, label)
         if not result.endswith(b"FAIL"):
+            if advisory:
+                print(f"::notice title=install-smoke::{label}: geçti", flush=True)
             return
         if not diagnose:
             self.fail(f"{label} başarısız")
         start = len(self.buf)
         self.send(f"clear; {{ {diagnose}; }} 2>&1; echo TANI''-{marker}\n".encode())
         self.expect(rf"TANI-{marker}".encode(), 120, f"{label} tanısı")
-        self.dump(f"{label} başarısız", since=start)
-        self.failures.append(label)
+        self.dump(f"{label} başarısız", since=start, level="warning" if advisory else "error")
+        if not advisory:
+            self.failures.append(label)
 
     def fail(self, msg: str):
         self.dump(msg)
@@ -188,10 +193,13 @@ def main() -> None:
     # Aşama 1b: canlı ISO'da ağ servisleri/portları ve donanım kullanıcı alanı
     # paket/ünitelerinin hazır oluşu. Gerçek aygıt bağlantısı doğrulanmaz
     # (bluetooth, aygıt yoksa koşul gereği başlamaz).
+    # Güvenlik duvarını açılışın kendisi yüklemiş olmalı: nftables burada elle başlatılmaz
+    # (oneshot birim; kuralları yükleyip "inactive" olur, bu yüzden kurallar denetlenir).
     vm.check(
-        "systemctl start nftables smb sshd NetworkManager bluetooth; "
+        "systemctl start smb sshd NetworkManager bluetooth; "
         "ss -lnt | grep -q ':22 ' && ss -lnt | grep -q ':445 ' && "
-        "systemctl is-active -q nftables && systemctl is-active -q NetworkManager && "
+        "systemctl is-enabled -q nftables && "
+        "systemctl is-active -q NetworkManager && ! systemctl is-active -q systemd-networkd && "
         "{ systemctl is-active -q bluetooth || test ! -d /sys/class/bluetooth; } && "
         "nft list chain inet filter input | grep -q 'policy drop' && "
         "nft list chain inet filter input | grep -Fq 'tcp dport { 22, 445 } accept' && "
@@ -200,7 +208,7 @@ def main() -> None:
         "test -f /usr/lib/systemd/user/pipewire-pulse.socket && "
         "test -f /usr/lib/systemd/user/wireplumber.service",
         "PORTSMOKE", 180, "port smoke (sshd 22 + smbd 445 + nftables)",
-        diagnose="systemctl is-active nftables smb sshd NetworkManager bluetooth; ss -lnt; "
+        diagnose="systemctl is-active nftables smb sshd NetworkManager bluetooth systemd-networkd; ss -lnt; "
         "nft list chain inet filter input; pacman -Q pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils; "
         "systemctl --failed --no-pager --plain; journalctl -u smb -u sshd -u nftables -n 25 --no-pager -o cat",
     )
@@ -210,11 +218,23 @@ def main() -> None:
         "for i in $(seq 60); do test -s /run/user/1000/babeld.token && break; sleep 2; done; "
         "curl -fsS http://127.0.0.1:1777/health >/dev/null && "
         "test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:1777/api/runtime/wine)\" = 401 && "
-        "test \"$(runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 babel '2+2')\" = 4",
+        "test \"$(runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 babel '2+2')\" = 4 && "
+        "! pgrep -u root -f /opt/babel/babeld/babeld.py >/dev/null",
         "BABELD", 240, "babel oturumu + babeld belirteci",
         diagnose="loginctl --no-pager; ls -la /run/user/1000 /home/babel; "
-        "systemctl --user -M babel@ status babeld --no-pager -n 20; curl -sS http://127.0.0.1:1777/health; echo; "
+        "systemctl --user -M babel@ status babeld --no-pager -n 20; pgrep -af babeld.py; curl -sS http://127.0.0.1:1777/health; echo; "
         "journalctl -b -n 30 --no-pager -o cat _UID=1000",
+    )
+    # Oturum açılışı kabuğu gerçekten başlatıyor mu. Uyarı düzeyinde: CI VM'inde GPU yok
+    # ve görüntü zaten doğrulanamıyor.
+    launcher = "app=file:///run/user/1000/babelos-launch.html"
+    vm.check(
+        f"for i in $(seq 60); do pgrep -u babel -f '{launcher}' >/dev/null && break; sleep 2; done; "
+        f"sleep 10; pgrep -u babel -x Hyprland >/dev/null && pgrep -u babel -f '{launcher}' >/dev/null",
+        "DESKTOP", 240, "Hyprland oturumu + web kabuğu süreci",
+        diagnose="ps -u babel -o args --no-headers | cut -c1-160 | head -30; "
+        "tail -n 40 /run/user/1000/hypr/*/hyprland.log; systemctl --failed --no-pager --plain",
+        advisory=True,
     )
     vm.check(
         "runuser -u babel -- env XDG_RUNTIME_DIR=/run/user/1000 "

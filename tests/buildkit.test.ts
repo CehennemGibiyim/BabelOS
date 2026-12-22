@@ -181,7 +181,10 @@ function dryRunInstall(disk: string, env: Record<string, string> = {}, args: str
   for (const name of ["sgdisk", "mkfs.fat", "mkfs.ext4", "mount", "umount", "udevadm", "cp", "systemctl", "nm-online"]) stub(name);
   stub("lsblk", `case "$*" in *TYPE*) echo disk ;; esac`);
   stub("blkid", "echo 1111-2222");
-  stub("pacman", `[ "\${FAIL_SYNC:-}" = 1 ] && exit 1 || exit 0`);
+  // pacman 7 indirmeyi 'alpm' kullanıcısıyla yapar (DownloadUser): --dbpath diğerlerine açık olmalı.
+  stub("pacman", `while [ $# -gt 0 ]; do [ "$1" = --dbpath ] && db="$2"; shift; done
+[ -z "\${db:-}" ] || [ $(( 0$(stat -c %a "$db") & 1 )) -eq 1 ] || { echo "core.db.part: Permission denied" >&2; exit 1; }
+[ "\${FAIL_SYNC:-}" = 1 ] && exit 1 || exit 0`);
   stub("pacstrap", `mkdir -p "$2/etc"`);
   stub("genfstab", "echo '# fstab'");
   stub("arch-chroot", `case "$*" in *chpasswd) cat >> "${log}" ;; esac`);

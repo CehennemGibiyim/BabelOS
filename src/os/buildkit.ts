@@ -445,19 +445,29 @@ const SMB_CONF = `# BabelOS Samba yapılandırması — ev paylaşımı (smbd)
    writable = yes
 `
 
-const BABELD_USER_SERVICE = `# Kullanıcı hizmeti: her oturum kendi babeld'ini kendi ev dizini ve kendi
-# oturum belirteciyle ($XDG_RUNTIME_DIR/babeld.token) çalıştırır.
+const BABELD_USER_SERVICE = `# Kullanıcı hizmeti: oturumdaki kullanıcının ev dizini ve kendi oturum
+# belirteciyle ($XDG_RUNTIME_DIR/babeld.token) çalışır.
 [Unit]
 Description=BabelOS yapay zeka daemon'u (babeld)
+# root/sistem oturumları 127.0.0.1:1777'yi kapmasın (masaüstü belirteçsiz kalırdı).
+ConditionUser=!@system
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 /opt/babel/babeld/babeld.py --http 127.0.0.1:1777
 Restart=on-failure
 RestartSec=2
+# Port başka bir kullanıcıdaysa günlüğü doldurmadan seyrekleşerek yeniden dene.
+RestartSteps=5
+RestartMaxDelaySec=60
 
 [Install]
 WantedBy=default.target
+`;
+
+const NETWORK_PRESET = `# Ağ NetworkManager'dadır. İlk açılış presetleri systemd-networkd'yi yanında açarsa
+# hiçbir arayüzü yönetmeyen wait-online zaman aşımına düşer.
+disable systemd-networkd*
 `;
 
 const BABELOS_UPDATE = `#!/usr/bin/env bash
@@ -1095,6 +1105,8 @@ const INSTALL_SH = `#!/usr/bin/env bash
 # BabelOS disk kurulumu — güvenlik kapağı: yalnız izole VM smoke (CI) için
 # BABELOS_ALLOW_INSTALL=1 ile açılır. Gerçek disklerde çalıştırmayın.
 set -euo pipefail
+# Kurulan dosya ve dizinler, çağıranın umask'ından bağımsız herkesçe okunabilir olsun.
+umask 022
 if [ "\${BABELOS_ALLOW_INSTALL:-}" != "1" ]; then
   echo "HATA: Deneysel kurulum devre dışı. Gerçek disklerde kullanmayın." >&2
   echo "      İzole VM smoke: BABELOS_ALLOW_INSTALL=1 BABELOS_CONFIRM_DISK=/dev/vda babel-install /dev/vda" >&2
@@ -1146,6 +1158,8 @@ systemctl start pacman-init.service
 if command -v nm-online >/dev/null; then nm-online -q -t 60 || echo "Uyarı: ağ henüz hazır görünmüyor." >&2; fi
 PROBE="$(mktemp -d)"
 mkdir -p "$PROBE/local"
+# pacman indirmeyi 'alpm' kullanıcısıyla yapar (DownloadUser): mktemp'in 0700 dizinine giremez.
+chmod 755 "$PROBE"
 pacman -Sy --dbpath "$PROBE" --logfile /dev/null || {
   rm -rf "$PROBE"
   echo "HATA: Paket depolarına erişilemiyor; disk değiştirilmedi." >&2
@@ -1200,6 +1214,7 @@ install -Dm755 /usr/local/libexec/babelos-wine-install /mnt/usr/local/libexec/ba
 for config in etc/nftables.conf etc/samba/smb.conf etc/hostname etc/locale.conf \\
   etc/xdg/hypr/hyprland.lua etc/profile.d/babel-session.sh \\
   etc/systemd/user/babeld.service etc/tmpfiles.d/babelos.conf \\
+  etc/systemd/system-preset/00-babelos.preset \\
   etc/systemd/system/babel-guard-update.service etc/systemd/system/babel-guard-update.timer; do
   install -Dm644 "/$config" "/mnt/$config"
 done
@@ -1256,8 +1271,8 @@ table inet filter {
     iif "lo" accept
     ct state established,related accept
     ct state invalid drop
-    ip protocol icmp accept
-    ip6 nexthdr icmpv6 accept
+    # l4proto, uzantı başlıklı ICMPv6'yı da (ör. MLD sorguları) eşleştirir.
+    meta l4proto { icmp, icmpv6 } accept
     udp sport 67 udp dport 68 accept
     ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
     udp dport 5353 accept
@@ -3132,6 +3147,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/systemd/system/systemd-firstboot.service", content: FIRSTBOOT_SILENT },
     { path: "babelos-profile/airootfs/etc/hostname", content: HOSTNAME_CONF },
     { path: "babelos-profile/airootfs/etc/locale.conf", content: LOCALE_CONF },
+    { path: "babelos-profile/airootfs/etc/systemd/system-preset/00-babelos.preset", content: NETWORK_PRESET },
     { path: "babelos-profile/airootfs/etc/systemd/user/babeld.service", content: BABELD_USER_SERVICE },
     { path: "babelos-profile/airootfs/etc/profile.d/babel-session.sh", content: SESSION_PROFILE },
     { path: "babelos-profile/airootfs/etc/tmpfiles.d/babelos.conf", content: TMPFILES_CONF },

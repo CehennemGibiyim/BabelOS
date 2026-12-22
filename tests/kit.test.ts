@@ -63,7 +63,7 @@ test("kit: kabuk dosyaları bash -n ile sözdizimsel doğrulamadan geçer", { sk
 test("ISO install smoke checks live network, Bluetooth and audio package/service readiness", () => {
   const smoke = readFileSync(join(process.cwd(), ".github/scripts/install-smoke.py"), "utf8");
   for (const expected of [
-    "systemctl start nftables smb sshd NetworkManager bluetooth",
+    "systemctl start smb sshd NetworkManager bluetooth",
     "systemctl is-active -q NetworkManager",
     "systemctl is-active -q bluetooth",
     "nft list chain inet filter input | grep -q 'policy drop'",
@@ -73,6 +73,7 @@ test("ISO install smoke checks live network, Bluetooth and audio package/service
     "/usr/lib/systemd/user/pipewire-pulse.socket",
     "/usr/lib/systemd/user/wireplumber.service",
   ]) assert.ok(smoke.includes(expected), `install smoke missing hardware stack assertion: ${expected}`);
+  assert.doesNotMatch(smoke, /systemctl start [^"]*nftables/, "güvenlik duvarını açılış yüklemeli");
 });
 
 test("Android runtime helper reports prerequisites and gates optional installation", () => {
@@ -208,10 +209,20 @@ test("kit: canlı ISO girişten masaüstüne ulaşır; canlı ayrıcalıklar dis
   assert.doesNotMatch(install, /NOPASSWD|sudoers\.d\/10-babelos-live|autologin|sysusers/);
 });
 
+test("kit: güvenlik duvarı ICMPv6'yı uzantı başlıklarıyla da kabul eder; ağ yalnız NetworkManager'da", () => {
+  const nft = airootfs("etc/nftables.conf");
+  assert.match(nft, /^flush ruleset$/m, "yeniden yükleme kuralları çoğaltmamalı");
+  assert.match(nft, /meta l4proto \{ icmp, icmpv6 \} accept/);
+  assert.doesNotMatch(nft, /ip6 nexthdr/);
+  assert.match(airootfs("etc/systemd/system-preset/00-babelos.preset"), /^disable systemd-networkd\*$/m);
+  assert.match(airootfs("usr/local/bin/babel-install"), /etc\/systemd\/system-preset\/00-babelos\.preset/);
+});
+
 test("kit: babeld kullanıcı başına bir kez, kullanıcı hizmeti olarak başlar", () => {
   const unit = airootfs("etc/systemd/user/babeld.service");
   assert.match(unit, /ExecStart=\/usr\/bin\/python3 \/opt\/babel\/babeld\/babeld\.py --http 127\.0\.0\.1:1777/);
   assert.match(unit, /WantedBy=default\.target/);
+  assert.match(unit, /^ConditionUser=!@system$/m, "root oturumu 1777 portunu kapmamalı");
   assert.doesNotMatch(unit, /^User=/m);
   assert.ok(!paths.includes("babelos-profile/airootfs/etc/systemd/system/babeld.service"));
 });
