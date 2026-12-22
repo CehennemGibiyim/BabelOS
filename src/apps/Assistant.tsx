@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen, providerLabel, speak, stopSpeaking, streamChat } from "../os/ai";
+import { buildDiagnosticPrompt, collectDiagnostics } from "../os/diagnostics";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import type { ChatMessage, WindowState } from "../os/types";
@@ -31,6 +32,7 @@ export function Assistant({ win }: { win: WindowState }) {
   const [input, setInput] = useState("");
   const [partial, setPartial] = useState("");
   const [busy, setBusy] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
   const [persona, setPersona] = useState<Persona>("genel");
   const [meta, setMeta] = useState<{ provider: string; model: string } | null>(null);
   const [listening, setListening] = useState(false);
@@ -62,7 +64,7 @@ export function Assistant({ win }: { win: WindowState }) {
     if (talkTimerRef.current) clearTimeout(talkTimerRef.current);
   }, []);
 
-  async function send(text: string) {
+  async function send(text: string, opts?: { context?: string; persona?: Persona }) {
     const q = text.trim();
     if (!q || busy) return;
     setInput("");
@@ -72,7 +74,11 @@ export function Assistant({ win }: { win: WindowState }) {
     setMsgs((m) => [...m, user]);
     try {
       const history = [...msgs, user].map((m) => ({ role: m.role, content: m.content }));
-      const full: ChatMessage[] = [{ role: "system", content: PERSONAS[persona] }, ...history.slice(-12)];
+      if (opts?.context && history.length) {
+        // Kısa görünen soru + yapay zekaya tam tanılama bağlamı.
+        history[history.length - 1] = { role: "user", content: `${q}\n\n${opts.context}` };
+      }
+      const full: ChatMessage[] = [{ role: "system", content: PERSONAS[opts?.persona ?? persona] }, ...history.slice(-12)];
       let acc = "";
       let providerName = "";
       let failure = "";
@@ -95,6 +101,18 @@ export function Assistant({ win }: { win: WindowState }) {
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function diagnoseAndAsk() {
+    if (busy || diagnosing) return;
+    setDiagnosing(true);
+    try {
+      const { local, remote } = await collectDiagnostics();
+      const q = t("asst.diagnose.q");
+      await send(q, { context: buildDiagnosticPrompt(q, local, remote), persona: "sistem" });
+    } finally {
+      setDiagnosing(false);
     }
   }
 
@@ -301,6 +319,13 @@ export function Assistant({ win }: { win: WindowState }) {
             className="hover:text-violet-300"
           >
             {t("asst.save")}
+          </button>
+          <button
+            onClick={() => void diagnoseAndAsk()}
+            disabled={busy || diagnosing}
+            className="hover:text-violet-300 disabled:opacity-40"
+          >
+            {diagnosing ? `◌ ${t("asst.diagnosing")}` : `🩺 ${t("asst.diagnose")}`}
           </button>
           <span>·</span>
           <span>{t("asst.offlineNote")}</span>

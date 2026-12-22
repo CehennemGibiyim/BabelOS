@@ -19,9 +19,9 @@ const COLORS: Record<LineKind, string> = {
 };
 
 // Explicit shell commands: help text contains multiple commands per line and is not a parser.
-const COMMANDS = ["help", "clear", "pwd", "ls", "cd", "cat", "echo", "write", "touch", "mkdir", "rm", "mv", "edit", "run", "node", "js", "ai", "ask", "forge", "img", "pkg", "installed", "open", "apps", "ps", "kill", "top", "df", "free", "uptime", "uname", "whoami", "date", "theme", "notify", "curl", "history", "neofetch", "sudo", "reboot", "verify", "iso", "docs"];
+const COMMANDS = ["help", "clear", "pwd", "ls", "cd", "cat", "echo", "write", "touch", "mkdir", "rm", "mv", "edit", "run", "node", "js", "ai", "ask", "diagnose", "forge", "img", "pkg", "installed", "open", "apps", "ps", "kill", "top", "df", "free", "uptime", "uname", "whoami", "date", "theme", "notify", "curl", "history", "neofetch", "sudo", "reboot", "verify", "iso", "docs"];
 
-const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js", 'forge "yapılacaklar uygulaması"', "ai BabelOS nedir", "ps", "df", "pkg install hava durumu", "verify"];
+const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js", 'forge "yapılacaklar uygulaması"', "ai BabelOS nedir", "ps", "df", "pkg install hava durumu", "verify", "diagnose"];
 
 export function Terminal({ win }: { win: WindowState }) {
   const { notify } = useOS();

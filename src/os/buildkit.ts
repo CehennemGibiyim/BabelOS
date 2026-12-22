@@ -190,6 +190,7 @@ file_permissions=(
   ["/usr/local/bin/babelos-update"]="root:root:755"
   ["/usr/local/bin/babel-wine"]="root:root:755"
   ["/usr/local/bin/babel-flatpak"]="root:root:755"
+  ["/usr/local/bin/babel-diagnose"]="root:root:755"
   ["/usr/local/bin/babel-guard"]="root:root:755"
   ["/usr/local/libexec/babelos-wine-install"]="root:root:755"
 )
@@ -962,16 +963,18 @@ TOKEN_FILE="\${BABELD_TOKEN_FILE:-\${XDG_RUNTIME_DIR:-$HOME/.cache/babelos}/babe
 
 FILES=()
 ARGS=()
+DIAGNOSE=0
 for a in "$@"; do
   case "$a" in
+    --diagnose) DIAGNOSE=1 ;;
     @*) FILES+=("\${a#@}") ;;
     *)   ARGS+=("$a") ;;
   esac
 done
 PROMPT="\${ARGS[*]:-}"
 
-if [ -z "$PROMPT" ]; then
-  echo 'babel — kullanım: babel [@dosya ...] istek'
+if [ -z "$PROMPT" ] && [ "$DIAGNOSE" = "0" ]; then
+  echo 'babel — kullanım: babel [@dosya ...] istek | babel --diagnose [istek]'
   exit 0
 fi
 
@@ -980,6 +983,21 @@ if [ -r "$TOKEN_FILE" ]; then TOKEN="$(<"$TOKEN_FILE")"; fi
 if [[ ! "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
   echo "babel: babeld oturum belirteci yok ($TOKEN_FILE). babeld çalışıyor mu? systemctl --user status babeld" >&2
   exit 1
+fi
+
+if [ "$DIAGNOSE" = "1" ]; then
+  DIAG="$(curl -sS --max-time 15 "$URL/v1/diagnostics" --config <(printf 'header = "X-Babel-Token: %s"\\n' "$TOKEN"))" || {
+    echo "babel: babeld tanılama verisi alınamadı ($URL)" >&2; exit 1; }
+  if [ -z "$PROMPT" ]; then
+    printf '%s' "$DIAG" | python3 -c 'import json, sys; d = json.load(sys.stdin); [print(x) for x in d.get("summary", [])]'
+    exit 0
+  fi
+  PROMPT="$(printf 'Sistem tanılaması (salt-okunur ölçüm JSON):
+%s
+
+Kullanıcının sorunu: %s
+
+Önce sorunu açıkla, sonra adım adım çözüm komutlarını ayrı kod bloklarında ver. Komutları kendin çalıştırma; yıkıcı olabilecek her adımda uyar.' "$DIAG" "$PROMPT")"
 fi
 
 PAYLOAD="$(python3 - "$PROMPT" \${FILES[@]+"\${FILES[@]}"} <<'PY'
@@ -1005,6 +1023,41 @@ if "error" in data:
     sys.exit("babel: " + str(data["error"]))
 print(data.get("text", ""))
 '
+`;
+
+const BABEL_DIAGNOSE = `#!/usr/bin/env bash
+# babel-diagnose — salt-okunur sistem tanılama raporu (AI sorun giderme bağlamı)
+# Kullanım: babel-diagnose [--json]
+# Önce çalışan babeld üzerinden dener; yanıt yoksa doğrudan ölçüm yapar.
+set -euo pipefail
+
+URL="\${BABEL_URL:-http://127.0.0.1:1777}"
+TOKEN_FILE="\${BABELD_TOKEN_FILE:-\${XDG_RUNTIME_DIR:-$HOME/.cache/babelos}/babeld.token}"
+JSON=0
+if [ "\${1:-}" = "--json" ]; then JSON=1; fi
+
+print_summary() {
+  python3 -c 'import json, sys; d = json.load(sys.stdin); [print(x) for x in d.get("summary", [])]'
+}
+
+TOKEN=""
+if [ -r "$TOKEN_FILE" ]; then TOKEN="$(<"$TOKEN_FILE")"; fi
+if [[ "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
+  if RESP="$(curl -sS --max-time 15 "$URL/v1/diagnostics" --config <(printf 'header = "X-Babel-Token: %s"\\n' "$TOKEN"))"; then
+    if [ "$JSON" = "1" ]; then
+      printf '%s\\n' "$RESP"
+    else
+      printf '%s' "$RESP" | print_summary
+    fi
+    exit 0
+  fi
+fi
+
+echo "babel-diagnose: babeld yanıt vermiyor, doğrudan ölçüm yapılıyor..." >&2
+if [ "$JSON" = "1" ]; then
+  exec python3 /opt/babel/babeld/babeld.py --diagnose
+fi
+python3 /opt/babel/babeld/babeld.py --diagnose | print_summary
 `;
 
 const HWREPORT = `#!/usr/bin/env bash
@@ -1207,7 +1260,7 @@ genfstab -U /mnt >> /mnt/etc/fstab
 echo "[4/8] BabelOS dosyaları kopyalanıyor..."
 mkdir -p /mnt/opt/babel
 cp -r /opt/babel/. /mnt/opt/babel/
-for tool in babel babel-shell babel-guard babel-hwreport babel-runtime-wine babel-runtime-android babelos-update babel-wine babel-flatpak; do
+for tool in babel babel-shell babel-guard babel-hwreport babel-runtime-wine babel-runtime-android babelos-update babel-wine babel-flatpak babel-diagnose; do
   install -Dm755 "/usr/local/bin/$tool" "/mnt/usr/local/bin/$tool"
 done
 install -Dm755 /usr/local/libexec/babelos-wine-install /mnt/usr/local/libexec/babelos-wine-install
@@ -2228,6 +2281,129 @@ STORE_OPENER = urllib.request.build_opener(AllowlistRedirect)
 
 
 # ------------------------------------------------------------------ HTTP
+def _diag_run(args, timeout=2):
+    """Sabit argüman listesiyle kısa süreli salt-okunur komut; (rc, metin) döner."""
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return -1, ""
+
+
+def collect_diagnostics():
+    """Salt-okunur sistem anlık görüntüsü (AI sorun giderme bağlamı).
+
+    Yalnız sabit komut adları ve argümanlar çalışır; shell yok, girdi yok.
+    Gizli bilgi (anahtar, belirteç) asla döndürülmez.
+    """
+    uname = os.uname() if hasattr(os, "uname") else None
+    uptime = None
+    try:
+        with open("/proc/uptime", encoding="utf-8") as fh:
+            uptime = round(float(fh.read().split()[0]))
+    except (OSError, ValueError, IndexError):
+        pass
+    load = None
+    try:
+        load = [round(float(x), 2) for x in os.getloadavg()]
+    except (AttributeError, OSError):
+        load = None
+    memory = {"totalBytes": None, "availableBytes": None}
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2:
+                    if parts[0] == "MemTotal:":
+                        memory["totalBytes"] = int(parts[1]) * 1024
+                    elif parts[0] == "MemAvailable:":
+                        memory["availableBytes"] = int(parts[1]) * 1024
+    except (OSError, ValueError):
+        pass
+    disks = {}
+    for label, path in (("root", "/"), ("home", ROOT)):
+        try:
+            du = shutil.disk_usage(path)
+            disks[label] = {"path": path, "totalBytes": du.total, "usedBytes": du.used,
+                            "freeBytes": du.free,
+                            "usedPercent": round(du.used * 100 / du.total, 1) if du.total else None}
+        except OSError:
+            continue
+    units = ["NetworkManager", "nftables", "sshd", "smb", "ollama", "bluetooth",
+             "systemd-timesyncd", "babel-guard-update.timer"]
+    services = {}
+
+    def _unit_state(args):
+        rc, out = _diag_run(args)
+        first = out.strip().splitlines()[0] if out.strip() else ""
+        if rc == 0 and first == "active":
+            return "active"
+        if first in ("inactive", "failed", "activating", "deactivating"):
+            return first
+        return "unknown"
+
+    for unit in units:
+        services[unit] = _unit_state(["systemctl", "is-active", unit])
+    services["babeld (kullanıcı)"] = _unit_state(["systemctl", "--user", "is-active", "babeld"])
+    failed = []
+    rc, out = _diag_run(["systemctl", "--failed", "--no-legend", "--plain"], timeout=3)
+    if rc == 0:
+        for line in out.splitlines():
+            line = line.strip()
+            if line:
+                failed.append(line[:200])
+            if len(failed) >= 20:
+                break
+    journal = []
+    rc, out = _diag_run(["journalctl", "-p", "err", "-n", "25", "--no-pager", "-o", "short-iso"], timeout=3)
+    if rc == 0:
+        journal = [ln[:240] for ln in out.splitlines() if ln.strip()][-25:]
+    rc, net = _diag_run(["ip", "-brief", "address"], timeout=2)
+    network = [ln.strip()[:160] for ln in net.splitlines() if ln.strip()][:12] if rc == 0 else []
+    ollama_models = []
+    ollama_alive = False
+    try:
+        tags = http_json(OLLAMA_HOST + "/api/tags", timeout=2)
+        ollama_alive = True
+        ollama_models = [m.get("name", "") for m in tags.get("models", []) if m.get("name")][:20]
+    except Exception:
+        pass
+    summary = []
+    if failed:
+        summary.append("Başarısız systemd birimleri (%d): %s" % (len(failed), ", ".join(f.split()[0] for f in failed[:8])))
+    else:
+        summary.append("Başarısız systemd birimi yok ya da sorgulanamadı.")
+    for unit in ("NetworkManager", "ollama", "babeld (kullanıcı)"):
+        state = services.get(unit, "unknown")
+        if state != "active":
+            summary.append("Kritik servis etkin değil: %s = %s" % (unit, state))
+    root_disk = disks.get("root")
+    if root_disk and root_disk["usedPercent"] is not None:
+        summary.append("Disk (/): %s dolu (boş %d bayt)." % (root_disk["usedPercent"], root_disk["freeBytes"]))
+        if root_disk["usedPercent"] >= 90:
+            summary.append("UYARI: Disk doluluk kritik seviyede; alan açmak gerekebilir.")
+    if memory["totalBytes"]:
+        summary.append("Bellek: toplam %d bayt, uygun %s bayt." % (memory["totalBytes"], memory["availableBytes"]))
+    summary.append("Ollama: %s%s" % ("çalışıyor" if ollama_alive else "yanıt vermiyor", ("; modeller: " + ", ".join(ollama_models)) if ollama_models else ""))
+    if journal:
+        summary.append("Son hata günlüğü: %d kayıt (journalctl -p err)." % len(journal))
+    return {
+        "runtime": "babeld", "version": VERSION,
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "system": {
+            "os": ((uname.sysname + " " + uname.release).strip() if uname else "unknown"),
+            "machine": (uname.machine if uname else "unknown"),
+            "uptimeSeconds": uptime, "loadAvg": load, "memory": memory,
+        },
+        "disk": disks, "services": services, "failedUnits": failed,
+        "journalErrors": journal, "network": network,
+        "ollama": {"alive": ollama_alive, "models": ollama_models, "host": OLLAMA_HOST},
+        "providers": {"order": PROVIDER_ORDER, "model": MODEL,
+                      "openaiBase": OPENAI_BASE, "openaiConfigured": bool(OPENAI_BASE and OPENAI_KEY)},
+        "logTail": LOG[-20:], "summary": summary,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "babeld/" + VERSION
@@ -2396,6 +2572,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"runtime": "wine", "available": shutil.which("pacman") is not None and installer,
                              "installed": installed,
                              "ready": all(installed.values())})
+        elif path in ("/v1/diagnostics", "/api/diagnostics", "/babelapi/diagnostics"):
+            # Salt-okunur sistem tanılaması: sabit komutlar, sır yok.
+            # Belirteç kapısı yukarıda zaten uygulandı (/health dışında).
+            self._send(200, collect_diagnostics())
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
@@ -2748,9 +2928,13 @@ if __name__ == "__main__":
     ap.add_argument("--openai-base", default="")
     ap.add_argument("--openai-key", default="")
     ap.add_argument("--token-file", default=os.environ.get("BABELD_TOKEN_FILE") or default_token_file())
+    ap.add_argument("--diagnose", action="store_true", help="salt-okunur tanılama JSON'u basıp çıkar")
     args = ap.parse_args()
     OPENAI_BASE, OPENAI_KEY = args.openai_base, args.openai_key
     ROOT = os.path.realpath(os.path.expanduser(args.root))
+    if args.diagnose:
+        print(json.dumps(collect_diagnostics(), ensure_ascii=False, indent=2))
+        raise SystemExit(0)
     host, port = args.http.rsplit(":", 1)
     srv = ThreadingHTTPServer((host, int(port)), Handler)
     actual = srv.server_address[1]
@@ -3175,6 +3359,7 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/usr/local/bin/babelos-update", content: BABELOS_UPDATE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-wine", content: BABEL_WINE },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-flatpak", content: BABEL_FLATPAK },
+    { path: "babelos-profile/airootfs/usr/local/bin/babel-diagnose", content: BABEL_DIAGNOSE },
     { path: "babelos-profile/airootfs/usr/local/libexec/babelos-wine-install", content: WINE_PRIVILEGED_INSTALL },
     { path: "babeld/babeld.py", content: BABELD_PY },
     { path: "shell/hyprland.lua", content: HYPRLAND.replace(/kb_layout = "[^"]*"/, `kb_layout = "${layout}"`) },

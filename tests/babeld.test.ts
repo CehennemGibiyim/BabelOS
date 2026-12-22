@@ -164,6 +164,19 @@ if os.name == "posix":
 assert b.allowed_host_headers("127.0.0.1", 1777) == {"127.0.0.1:1777", "localhost:1777", "[::1]:1777"}
 assert "evil.example:1777" not in b.allowed_host_headers("0.0.0.0", 1777)
 
+# Tanılama: salt-okunur özet üretilir, sır içermez, yapı sabittir
+b.OPENAI_KEY = "gizli-tanilama-anahtari-123"
+d = b.collect_diagnostics()
+assert d["runtime"] == "babeld" and d["version"]
+assert "gizli-tanilama-anahtari-123" not in json.dumps(d, ensure_ascii=False)
+assert d["providers"]["openaiConfigured"] is False  # taban adres yokken anahtar tek başına yeterli değil
+assert isinstance(d["summary"], list) and len(d["summary"]) >= 2
+assert all(isinstance(x, str) and x for x in d["summary"])
+for key in ("services", "failedUnits", "journalErrors", "network", "ollama", "disk", "system"):
+    assert key in d, key
+assert "NetworkManager" in d["services"] and "ollama" in d["services"]
+assert isinstance(d["ollama"]["alive"], bool)
+
 print("ALL UNIT OK")
 `;
   const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
@@ -369,6 +382,16 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     const bearer = await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(bearer.status, 200);
     assert.equal((await fetch(`${base}/log`)).status, 401);
+    // Tanılama ucu: belirteçsiz 401; belirteçle 200 ve özetli salt-okunur yanıt.
+    assert.equal((await fetch(`${base}/v1/diagnostics`)).status, 401);
+    const diagRes = await api(`${base}/v1/diagnostics`);
+    assert.equal(diagRes.status, 200);
+    const diag = (await diagRes.json()) as { runtime: string; summary: string[]; failedUnits: string[]; services: Record<string, string> };
+    assert.equal(diag.runtime, "babeld");
+    assert.ok(Array.isArray(diag.summary) && diag.summary.length > 0);
+    assert.ok(Array.isArray(diag.failedUnits));
+    assert.equal(typeof diag.services, "object");
+    assert.doesNotMatch(JSON.stringify(diag), /x-babel-token/i);
     assert.equal((await fetch(`${base}/api/runtime/clamav/quarantine`, { headers: { origin: "null" } })).status, 401);
     // DNS rebinding: saldırgan alan adı 127.0.0.1'e çözülse bile Host reddedilir.
     const rebind = await raw(port, "/health", { host: `attacker.example:${port}` });
