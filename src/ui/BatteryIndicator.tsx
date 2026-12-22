@@ -16,9 +16,8 @@ function getBattery(): Promise<BatteryManagerLike> | null {
   return nav.getBattery ? nav.getBattery() : null;
 }
 
-/** Tepsi pil göstergesi — Battery API varsa canlı (Chrome/Edge); yoksa hiç render edilmez (dürüst sessizlik). */
-export function BatteryIndicator() {
-  const t = useT();
+/** Pil durumu hook'u — Battery API yoksa null (dürüst sessizlik). */
+export function useBattery(): BatteryManagerLike | null {
   const [batt, setBatt] = useState<BatteryManagerLike | null>(null);
 
   useEffect(() => {
@@ -44,6 +43,13 @@ export function BatteryIndicator() {
     };
   }, []);
 
+  return batt;
+}
+
+/** Tepsi pil göstergesi — Battery API varsa canlı (Chrome/Edge); yoksa hiç render edilmez (dürüst sessizlik). */
+export function BatteryIndicator() {
+  const t = useT();
+  const batt = useBattery();
   if (!batt) return null;
   const pct = Math.round(batt.level * 100);
   const low = pct <= 15 && !batt.charging;

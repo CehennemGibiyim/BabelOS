@@ -150,6 +150,12 @@
 .tray-popup.language-popup { width: 280px; }
 .tray-popup.appearance-popup { width: 332px; max-width: 96vw; padding: 17px 18px 19px; }
 .tray-popup.power-popup { min-width: 182px; }
+.tray-cluster { display: inline-flex; align-items: center; gap: 6px; }
+.tray-clock { font-size: 12px; font-variant-numeric: tabular-nums; color: #e7e9f3; padding-inline: 2px; white-space: nowrap; }
+.tray-detail-popup { min-width: 244px; padding: 10px; }
+.tray-detail-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 2px; font-size: 12px; }
+.tray-detail-row > span { color: rgba(255, 255, 255, .55); }
+.tray-detail-row > b { font-weight: 600; color: #fff; text-align: end; }
 .menu-option, .popup-search {
   display: flex;
   align-items: center;

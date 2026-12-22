@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Check, ChevronDown, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
+  Check, ChevronDown, ChevronUp, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
   Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
 } from "lucide-react";
 import { CURATED, isLearned, learnLocale, LOCALES, needsTopUp, useT } from "../os/i18n";
 import { useOS } from "../os/store";
+import { apiBase, BABELD_API } from "../os/babeld";
 import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
-import { BatteryIndicator } from "./BatteryIndicator";
+import { BatteryIndicator, useBattery } from "./BatteryIndicator";
 
 function LanguageMenu({ close }: { close: () => void }) {
   const locale = useOS(s => s.settings.locale);
@@ -68,7 +69,66 @@ function ConnectionStatus() {
   );
 }
 
-type Panel = "view" | "system" | "language" | "power" | "notif" | "quick";
+type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tray";
+
+type DaemonState = "checking" | "up" | "down";
+
+/** babeld sağlık durumu: yalnız yerel kabukta yoklanır; web demosunda dürüstçe "web" sayılır. */
+function useBabeldStatus(): { local: boolean; daemon: DaemonState } {
+  const local = apiBase() === BABELD_API;
+  const [daemon, setDaemon] = useState<DaemonState>("checking");
+  useEffect(() => {
+    if (!local) return;
+    let cancelled = false;
+    const check = () => {
+      fetch(BABELD_API.replace(/\/api$/, "/health"), { signal: AbortSignal.timeout(2000) })
+        .then((r) => { if (!cancelled) setDaemon(r.ok ? "up" : "down"); })
+        .catch(() => { if (!cancelled) setDaemon("down"); });
+    };
+    check();
+    const id = setInterval(check, 30000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [local]);
+  return { local, daemon };
+}
+
+function BabeldStatus({ local, daemon }: { local: boolean; daemon: DaemonState }) {
+  const t = useT();
+  const word = local ? t(`mon.daemon.${daemon}`) : t("mon.daemon.web");
+  const dot = !local ? "bg-slate-400" : daemon === "up" ? "bg-emerald-400" : daemon === "down" ? "bg-red-400" : "bg-amber-300 animate-pulse";
+  return (
+    <span
+      className="tray-button pointer-events-none"
+      data-babeld-tray
+      data-state={local ? daemon : "web"}
+      title={`${t("mon.babeld")} · ${word}`}
+      aria-label={`${t("mon.babeld")} · ${word}`}
+    >
+      <span className={`size-2 rounded-full ${dot}`} />
+    </span>
+  );
+}
+
+/** Tepsi saati — yalnız saat:dakika; tam tarih ayrıntı baloncuğundadır. */
+function TrayClock() {
+  const locale = useOS((s) => s.settings.locale);
+  const clock24 = useOS((s) => s.settings.clock24);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = window.setTimeout(update, 60000 - (Date.now() % 60000));
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [now]);
+  return (
+    <time className="tray-clock" dateTime={now.toISOString()} dir="ltr">
+      {now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: clock24 ? "h23" : "h12" })}
+    </time>
+  );
+}
 
 export function MenuBar() {
   const t = useT();
@@ -84,6 +144,9 @@ export function MenuBar() {
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const close = () => setPanel(null);
   const toggle = (id: Panel) => setPanel(prev => prev === id ? null : id);
+  const babeld = useBabeldStatus();
+  const batt = useBattery();
+  const babeldWord = babeld.local ? t(`mon.daemon.${babeld.daemon}`) : t("mon.daemon.web");
   const launch = (id: string, tab?: string) => {
     close();
     openApp(id, tab ? { tab } : undefined);
@@ -260,8 +323,57 @@ export function MenuBar() {
             </div>
           </div>
         )}
-        <BatteryIndicator />
-        <ConnectionStatus />
+        <div className="bar-item">
+          <div className="tray-cluster" data-tray>
+            <button
+              className="tray-button tray-expand"
+              data-tray-toggle
+              title={t("tray.show")}
+              aria-label={t("tray.show")}
+              aria-expanded={panel === "tray"}
+              onClick={() => toggle("tray")}
+            >
+              <ChevronUp size={15} />
+            </button>
+            <BabeldStatus local={babeld.local} daemon={babeld.daemon} />
+            <BatteryIndicator />
+            <ConnectionStatus />
+            {settings.showClock && <TrayClock />}
+          </div>
+          {panel === "tray" && (
+            <div className="tray-popup tray-detail-popup" role="dialog" aria-label={t("tray.area")} data-tray-popover>
+              <div className="tray-detail-row" data-tray-babeld>
+                <span>{t("mon.babeld")}</span>
+                <b>{babeldWord}</b>
+              </div>
+              <div className="tray-detail-row">
+                <span>{t("tray.clock")}</span>
+                <b>
+                  {new Date().toLocaleString(locale, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: settings.clock24 ? "h23" : "h12",
+                  })}
+                </b>
+              </div>
+              <div className="tray-detail-row">
+                <span>{t("tray.battery")}</span>
+                <b>
+                  {batt
+                    ? `${Math.round(batt.level * 100)}% · ${batt.charging ? t("power.charging") : t("power.onBattery")}`
+                    : t("tray.batteryUnknown")}
+                </b>
+              </div>
+              <div className="tray-detail-row">
+                <span>{t("tray.network")}</span>
+                <b>{navigator.onLine ? t("menu.online") : t("menu.offline")}</b>
+              </div>
+            </div>
+          )}
+        </div>
         <button className="tray-button tray-settings" title={t("app.settings")} aria-label={t("app.settings")}
           onClick={() => launch("settings")}><Settings2 /></button>
         <span className="divider" />
