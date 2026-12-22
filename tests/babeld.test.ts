@@ -480,6 +480,16 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(storage.source, "host");
     assert.deepEqual(storage.devices.map(device => [device.name, device.type]), [["sda", "disk"], ["sda1", "part"]]);
     assert.deepEqual(storage.devices[1].mountpoints, ["/"]);
+    // Bağlama/ayırma ucu: köken + açık onay kapısı, sistem bölümü reddi (409).
+    const mountUrl = `http://127.0.0.1:${port}/api/runtime/storage/mount`;
+    const mountNoOrigin = await api(mountUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device: "/dev/sda1", confirm: true }) });
+    assert.equal(mountNoOrigin.status, 403);
+    const mountNoConfirm = await api(mountUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ device: "/dev/sda1" }) });
+    assert.equal(mountNoConfirm.status, 400);
+    const mountBusy = await api(mountUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ device: "/dev/sda1", confirm: true }) });
+    assert.equal(mountBusy.status, 409, "zaten bağlı bölüm yeniden bağlanamaz");
+    const rootUnmount = await api(`http://127.0.0.1:${port}/api/runtime/storage/unmount`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ device: "/dev/sda1", confirm: true }) });
+    assert.equal(rootUnmount.status, 409, "sistem bölümü BabelOS üzerinden ayrılamaz");
     const scanUrl = `http://127.0.0.1:${port}/api/runtime/clamav/scan`;
     const noOrigin = await api(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
     assert.equal(noOrigin.status, 403);

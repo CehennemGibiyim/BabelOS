@@ -21,5 +21,8 @@ test.describe("Aygıt Yöneticisi", () => {
     await expect(refresh).toBeVisible();
     await refresh.click();
     await expect(panel).toContainText(/\d+ aygıt/);
+
+    // Demo ortamında babeld yok: sahte blok aygıtlarına Bağla düğmesi sunulmaz.
+    await expect(panel.getByRole("button", { name: "Bağla" })).toHaveCount(0);
   });
 });

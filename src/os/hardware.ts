@@ -27,6 +27,10 @@ export type HardwareSectionId =
 export interface HardwareItem {
   name: string;
   detail?: string;
+  /** Yalnız blok aygıtlarında: bağlama/ayırma işlemleri için yapılandırılmış alanlar. */
+  devicePath?: string;
+  deviceType?: string;
+  mountpoints?: string[];
 }
 
 export interface HardwareSection {
@@ -99,6 +103,9 @@ export function normalizeBabeldHardware(data: unknown): HardwareSection[] {
         return {
           name: str(it.model) || str(it.path) || "Depolama aygıtı",
           detail: joinDetail(str(it.path), str(it.type), sizeText(it.size), mounts.join(", ")),
+          devicePath: str(it.path) || undefined,
+          deviceType: str(it.type) || undefined,
+          mountpoints: mounts,
         };
       }
       case "network":
@@ -118,6 +125,22 @@ export function normalizeBabeldHardware(data: unknown): HardwareSection[] {
   return order
     .filter((id) => id in secs)
     .map((id) => ({ id, source: "babeld" as const, available: availableOf(id), items: itemsOf(id).map((it) => mapItem(id, it)) }));
+}
+
+/**
+ * Blok aygıtında bağla/ayır düğmesi gösterilmeli mi?
+ * babeld `operate_block_device` kurallarının istemci yansıması:
+ * yalnız doğrudan bölüm aygıtı; ayırma yalnız çıkarılabilir medya
+ * bağlama noktalarında (/run/media, /media) — sistem bölümleri yok.
+ */
+export function blockDeviceAction(item: HardwareItem): "mount" | "unmount" | null {
+  if (!item.devicePath || item.deviceType !== "part") return null;
+  if (!/^\/dev\/(sd[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|mmcblk[0-9]+p[0-9]+|vd[a-z]+[0-9]+)$/.test(item.devicePath)) {
+    return null;
+  }
+  const mounts = item.mountpoints ?? [];
+  if (mounts.length === 0) return "mount";
+  return mounts.every((m) => m.startsWith("/run/media/") || m.startsWith("/media/")) ? "unmount" : null;
 }
 
 type NavExt = Navigator & {
