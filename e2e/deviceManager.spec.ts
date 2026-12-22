@@ -14,12 +14,12 @@ test.describe("Aygıt Yöneticisi", () => {
 
     const panel = page.locator("[data-devices-panel]");
     await expect(panel).toBeVisible();
-    await expect(panel.getByText(/Sistem/)).toBeVisible();
-    await expect(panel.getByText(/aygıt/)).toBeVisible();
+    await expect(panel).toContainText("Sistem");
+    await expect(panel).toContainText(/\d+ aygıt/);
 
     const refresh = page.getByRole("button", { name: "Yenile" });
     await expect(refresh).toBeVisible();
     await refresh.click();
-    await expect(panel.getByText(/aygıt/)).toBeVisible();
+    await expect(panel).toContainText(/\d+ aygıt/);
   });
 });
