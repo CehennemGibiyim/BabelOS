@@ -38,7 +38,7 @@ BabelOS web kabuğudur.
 |---|---|---|
 | Ayarlar / Denetim Masası | Var | Settings + ControlPanel uygulamaları |
 | Görev Yöneticisi | Kısmi | Monitor web kabuk süreçlerini izler; native tarafta `htop`/`foot` |
-| Aygıt Yöneticisi | Kısmi | `babel-hwreport` raporu var; grafik aygıt yöneticisi yok |
+| Aygıt Yöneticisi | Var | Denetim Masası'nda Aygıt Yöneticisi sekmesi: babeld donanım envanteri (PCI/USB/depolama/ağ/ses/Bluetooth/girdi) + tarayıcı aygıtları (kamera/mikrofon/kumanda/USB/HID); salt-okunur listeleme, durum değiştirmez |
 | Sistem Bilgisi (msinfo32) | Var | `babel-hwreport` + ControlPanel sistem paneli |
 | Olay Görüntüleyicisi | Kısmi | Tanılama özeti journal hatalarını toplar; GUI olay görüntüleyici yok |
 | Sorun giderme sihirbazları | Kısmi | Yeni: Asistan'da "Sistemi tanıla", uçbirimde `diagnose`, ISO'da `babel --diagnose` / `babel-diagnose`. Salt-okunur ölçüm → yapay zekâ adım adım çözüm önerir; komutları **çalıştırmaz** (kullanıcı onaylar) |
@@ -92,7 +92,7 @@ BabelOS web kabuğudur.
 - **P0 (güvenlik/doğruluk):** Wine güvenlik kapısı (MVP-3c NO-GO maddeleri),
   tanılama verisinde sır sızıntısı olmaması, simülasyonun gerçekmiş gibi
   sunulmaması.
-- **P1 (günlük kullanılabilirlik):** grafik aygıt yöneticisi, bölüm yönetimi,
-  yazıcı (CUPS), gerçek PTY uçbirim, fiziksel cihazda LAN/Wi-Fi sınaması.
+- **P1 (günlük kullanılabilirlik):** bölüm yönetimi, yazıcı (CUPS),
+  gerçek PTY uçbirim, fiziksel cihazda LAN/Wi-Fi sınaması.
 - **P2 (ekosistem):** Waydroid, native mağaza akışları (platform kurallarına
   uygun kaynaklarla), gelişmiş snap/tray/sistem tepsisi.

@@ -36,6 +36,12 @@ chmodSync(fakeLsblk, 0o755);
 const fakeUdisksctl = join(fakeBin, "udisksctl");
 writeFileSync(fakeUdisksctl, "#!/bin/sh\ncase \"$1\" in mount) echo 'Mounted /dev/sdb1 at /run/media/test/USB.';; unmount) echo 'Unmounted /dev/sdb1.';; *) exit 2;; esac\n");
 chmodSync(fakeUdisksctl, 0o755);
+const fakeLspci = join(fakeBin, "lspci");
+writeFileSync(fakeLspci, "#!/bin/sh\necho '00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics [8086:9a49]'\necho '05:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:06f0]'\n");
+chmodSync(fakeLspci, 0o755);
+const fakeLsusb = join(fakeBin, "lsusb");
+writeFileSync(fakeLsusb, "#!/bin/sh\necho 'Bus 001 Device 002: ID 046d:c52b Logitech, Inc. USB Receiver'\n");
+chmodSync(fakeLsusb, 0o755);
 const kit = buildKit();
 const script = kit.find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
@@ -176,6 +182,16 @@ for key in ("services", "failedUnits", "journalErrors", "network", "ollama", "di
     assert key in d, key
 assert "NetworkManager" in d["services"] and "ollama" in d["services"]
 assert isinstance(d["ollama"]["alive"], bool)
+
+# Donanım envanteri: sahte lspci/lsusb çıktısı ayrıştırılır, bölümler sabit yapıda
+h = b.collect_hardware()
+assert h["runtime"] == "babeld-hardware"
+assert h["sections"]["pci"]["available"] is True
+assert h["sections"]["pci"]["items"][0]["class"] == "VGA compatible controller [0300]"
+assert "UHD Graphics" in h["sections"]["pci"]["items"][0]["name"]
+assert h["sections"]["usb"]["items"][0]["id"] == "046d:c52b"
+assert "block" in h["sections"] and "network" in h["sections"]
+assert all(isinstance(v["items"], list) for v in h["sections"].values())
 
 print("ALL UNIT OK")
 `;
@@ -392,6 +408,14 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.ok(Array.isArray(diag.failedUnits));
     assert.equal(typeof diag.services, "object");
     assert.doesNotMatch(JSON.stringify(diag), /x-babel-token/i);
+    // Donanım envanteri ucu: belirteçsiz 401; belirteçle 200 ve bölümlü yanıt.
+    assert.equal((await fetch(`${base}/api/runtime/hardware`)).status, 401);
+    const hwRes = await api(`${base}/api/runtime/hardware`);
+    assert.equal(hwRes.status, 200);
+    const hw = (await hwRes.json()) as { runtime: string; sections: Record<string, { available: boolean; items: unknown[] }> };
+    assert.equal(hw.runtime, "babeld-hardware");
+    assert.ok("pci" in hw.sections && "block" in hw.sections);
+    assert.equal(typeof hw.sections.pci.available, "boolean");
     assert.equal((await fetch(`${base}/api/runtime/clamav/quarantine`, { headers: { origin: "null" } })).status, 401);
     // DNS rebinding: saldırgan alan adı 127.0.0.1'e çözülse bile Host reddedilir.
     const rebind = await raw(port, "/health", { host: `attacker.example:${port}` });
