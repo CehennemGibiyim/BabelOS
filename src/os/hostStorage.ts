@@ -1,3 +1,5 @@
+import { BABELD_API, babeldFetch } from "./babeld";
+
 export interface HostDrive {
   name: string;
   path: string;
@@ -29,7 +31,7 @@ const DEMO_DRIVES: HostDrive[] = [
 export async function operateDrive(action: "mount" | "unmount", device: string): Promise<{ ok: boolean; mountpoint?: string; error?: string }> {
   if (window.location.protocol !== "file:") return { ok: false, error: "Yerel disk işlemleri yalnız BabelOS masaüstünde kullanılabilir." };
   try {
-    const response = await fetch(`http://127.0.0.1:1777/api/runtime/storage/${action}`, {
+    const response = await babeldFetch(`${BABELD_API}/runtime/storage/${action}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ device, confirm: true }), signal: AbortSignal.timeout(35_000),
     });
@@ -41,7 +43,7 @@ export async function operateDrive(action: "mount" | "unmount", device: string):
 export async function getDriveInventory(): Promise<DriveInventory> {
   if (window.location.protocol !== "file:") return { source: "demo", devices: DEMO_DRIVES };
   try {
-    const response = await fetch("http://127.0.0.1:1777/api/runtime/storage/devices", {
+    const response = await babeldFetch(`${BABELD_API}/runtime/storage/devices`, {
       signal: AbortSignal.timeout(6_000),
     });
     const data = await response.json().catch(() => ({})) as Partial<DriveInventory> & { error?: string };

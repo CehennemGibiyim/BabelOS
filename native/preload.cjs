@@ -14,6 +14,9 @@ function call(channel, ...args) {
 
 contextBridge.exposeInMainWorld('babelNative', Object.freeze({
   webview: true,
+  babeld: Object.freeze({
+    token: () => ipcRenderer.invoke('babelos-babeld:token'),
+  }),
   hostFiles: Object.freeze({
     revoke: (token) => ipcRenderer.invoke('babelos-host-files:revoke', token),
     choose: (initialPath) => ipcRenderer.invoke('babelos-host-files:choose', initialPath),

@@ -1,10 +1,11 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import net from "node:net";
+import http from "node:http";
 import { createHash } from "node:crypto";
 import { buildKit } from "../src/os/buildkit";
 
@@ -35,7 +36,8 @@ chmodSync(fakeLsblk, 0o755);
 const fakeUdisksctl = join(fakeBin, "udisksctl");
 writeFileSync(fakeUdisksctl, "#!/bin/sh\ncase \"$1\" in mount) echo 'Mounted /dev/sdb1 at /run/media/test/USB.';; unmount) echo 'Unmounted /dev/sdb1.';; *) exit 2;; esac\n");
 chmodSync(fakeUdisksctl, 0o755);
-const script = buildKit().find((f) => f.path === "babeld/babeld.py")?.content ?? "";
+const kit = buildKit();
+const script = kit.find((f) => f.path === "babeld/babeld.py")?.content ?? "";
 writeFileSync(scriptPath, script);
 
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -127,6 +129,41 @@ assert "ad.txt" in out, out
 out = b.nucleus([{"role": "user", "content": "oku ad.txt"}])
 assert "ada lokantası" in out, out
 
+# güvenli aritmetik: yalnız tamamı ifade olan mesaj; dosya adları/metinler değil
+assert b.nucleus([{"role": "user", "content": "3+4*2 kaç eder?"}]) == "11"
+assert b.nucleus([{"role": "user", "content": "hesapla (2+3)**2"}]) == "25"
+assert b.math_expression("oku notlar-2026.md") is None
+assert b.math_expression("2026 yılında v2 sürümü") is None
+assert b.math_expression("__import__('os').system('id')") is None
+for bomb in ("9**9**9", "10**100000", "1/0", "2.0**99999"):
+    out = b.nucleus([{"role": "user", "content": bomb}])
+    assert out.startswith("Hesaplanamadı"), (bomb, out)
+
+# mağaza proxy'si: whitelist + https; yönlendirme hedefi de aynı kurala tabi
+assert b.store_proxy_error("https://github.com/x") is None
+assert b.store_proxy_error("https://github.com@evil.example/x") is not None
+assert b.store_proxy_error("http://github.com/") is not None
+assert b.store_proxy_error("https://127.0.0.1:1777/log") is not None
+import urllib.request
+try:
+    b.AllowlistRedirect().redirect_request(urllib.request.Request("https://github.com/"), None, 302, "", {}, "http://127.0.0.1:1777/log")
+    raise SystemExit("REDIRECT NOT BLOCKED")
+except ValueError:
+    pass
+
+# belirteç dosyası: 0600, yeniden kullanılır, izinleri gevşetilmişse yenilenir
+tf = os.path.join(os.path.dirname(root), "unit-token", "babeld.token")
+first = b.load_or_create_token(tf)
+assert len(first) == 64 and b.load_or_create_token(tf) == first
+if os.name == "posix":
+    assert os.stat(tf).st_mode & 0o777 == 0o600
+    os.chmod(tf, 0o644)
+    assert b.load_or_create_token(tf) != first
+    assert os.stat(tf).st_mode & 0o777 == 0o600
+
+assert b.allowed_host_headers("127.0.0.1", 1777) == {"127.0.0.1:1777", "localhost:1777", "[::1]:1777"}
+assert "evil.example:1777" not in b.allowed_host_headers("0.0.0.0", 1777)
+
 print("ALL UNIT OK")
 `;
   const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
@@ -155,14 +192,35 @@ function waitForPort(child: ChildProcess): Promise<number> {
   });
 }
 
+const tokenFile = join(tmp, "babeld.token");
+let token = "";
+
+/** Oturum belirteçli istek (yerel kabuk / babel CLI gibi). */
+function api(url: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
+  return fetch(url, { ...init, headers: { "x-babel-token": token, ...init.headers } });
+}
+
 async function post(port: number, body: unknown): Promise<Record<string, unknown>> {
-  const res = await fetch(`http://127.0.0.1:${port}/v1/chat`, {
+  const res = await api(`http://127.0.0.1:${port}/v1/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   assert.equal(res.status, 200);
   return (await res.json()) as Record<string, unknown>;
+}
+
+/** Host başlığını serbestçe ayarlayan ham istek (DNS rebinding senaryosu). */
+function raw(port: number, path: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path, headers }, (res) => {
+      let body = "";
+      res.on("data", (d) => (body += d));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 /** İstemci kareleri: maskeli, tek parça. */
@@ -241,7 +299,7 @@ class WSConn {
 }
 
 /** HTTP upgrade yapar, başlığı doğrular ve kalan veriyi WSConn'e devreder. */
-function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: net.Socket }> {
+function wsConnect(port: number, extra = `X-Babel-Token: ${token}\r\n`): Promise<{ head: string; conn: WSConn; sock: net.Socket }> {
   return new Promise((resolve, reject) => {
     const key = Buffer.from("babelos-ws-test-key!").toString("base64");
     const sock = net.connect(port, "127.0.0.1");
@@ -267,7 +325,7 @@ function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: ne
     sock.on("connect", () => {
       sock.write(
         `GET /v1/stream HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\n` +
-          `Connection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+          `Connection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${extra}\r\n`,
       );
       sock.on("data", stage);
     });
@@ -279,15 +337,66 @@ function wsConnect(port: number): Promise<{ head: string; conn: WSConn; sock: ne
 }
 
 test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket akışı", { skip, timeout: 60000 }, async () => {
-  const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir], {
+  const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir, "--token-file", tokenFile], {
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, CLAMAV_DB_DIR: fakeDb, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
   });
   try {
     const port = await waitForPort(child);
+    token = readFileSync(tokenFile, "utf8");
+    assert.match(token, /^[0-9a-f]{64}$/);
+    if (process.platform !== "win32") assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
+
+    // ---- erişim kapısı: hiçbir web sayfası, yabancı Host ya da belirteçsiz istemci ----
+    const base = `http://127.0.0.1:${port}`;
+    writeFileSync(join(rootDir, "secret.txt"), "TOP-SECRET-KEY");
+    const stealBody = JSON.stringify({ messages: [{ role: "user", content: "oku secret.txt" }] });
+    // Eski açık: herhangi bir site text/plain "basit" POST ile kullanıcı dosyasını okuyabiliyordu.
+    const evil = await fetch(`${base}/v1/chat`, { method: "POST", headers: { origin: "https://evil.example", "content-type": "text/plain" }, body: stealBody });
+    assert.equal(evil.status, 403);
+    assert.equal(evil.headers.get("access-control-allow-origin"), null);
+    assert.doesNotMatch(await evil.text(), /TOP-SECRET/);
+    const evilWithToken = await api(`${base}/v1/chat`, { method: "POST", headers: { origin: "https://evil.example" }, body: stealBody });
+    assert.equal(evilWithToken.status, 403);
+    // sandbox'lı iframe de Origin "null" gönderir: belirteç olmadan yetmez.
+    const sandboxed = await fetch(`${base}/v1/chat`, { method: "POST", headers: { origin: "null" }, body: stealBody });
+    assert.equal(sandboxed.status, 401);
+    assert.doesNotMatch(await sandboxed.text(), /TOP-SECRET/);
+    const wrongToken = await fetch(`${base}/v1/chat`, { method: "POST", headers: { "x-babel-token": "0".repeat(64) }, body: stealBody });
+    assert.equal(wrongToken.status, 401);
+    const evilConfig = await fetch(`${base}/v1/config`, { method: "POST", headers: { origin: "null" }, body: JSON.stringify({ openaiBase: "https://evil.example" }) });
+    assert.equal(evilConfig.status, 401);
+    const bearer = await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(bearer.status, 200);
+    assert.equal((await fetch(`${base}/log`)).status, 401);
+    assert.equal((await fetch(`${base}/api/runtime/clamav/quarantine`, { headers: { origin: "null" } })).status, 401);
+    // DNS rebinding: saldırgan alan adı 127.0.0.1'e çözülse bile Host reddedilir.
+    const rebind = await raw(port, "/health", { host: `attacker.example:${port}` });
+    assert.equal(rebind.status, 421);
+    assert.equal((await raw(port, "/log", { host: `attacker.example:${port}`, "x-babel-token": token })).status, 421);
+    assert.equal((await raw(port, "/health", { host: `localhost:${port}` })).status, 200);
+    // CORS ön kontrolü yalnız yerel kabuğa; "*" hiç dönmez.
+    const preflight = await fetch(`${base}/v1/chat`, { method: "OPTIONS", headers: { origin: "null", "access-control-request-headers": "x-babel-token" } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "null");
+    assert.match(preflight.headers.get("access-control-allow-headers") ?? "", /X-Babel-Token/);
+    assert.equal((await fetch(`${base}/v1/chat`, { method: "OPTIONS", headers: { origin: "https://evil.example" } })).status, 403);
+    const shellHealth = await api(`${base}/health`, { headers: { origin: "null" } });
+    assert.equal(shellHealth.headers.get("access-control-allow-origin"), "null");
+    // belirteçsiz /health kök yolu/günlük sızdırmaz
+    assert.deepEqual(Object.keys((await (await fetch(`${base}/health`)).json()) as object).sort(), ["ok", "version"]);
+    // gövde sınırları ve tür denetimi
+    assert.equal((await api(`${base}/v1/chat`, { method: "POST", body: "x".repeat((1 << 20) + 1) })).status, 413);
+    assert.equal((await api(`${base}/v1/chat`, { method: "POST", body: "[]" })).status, 400);
+    assert.equal((await api(`${base}/v1/chat`, { method: "POST", body: JSON.stringify({ messages: "x" }) })).status, 400);
+    assert.equal((await api(`${base}/v1/config`, { method: "POST", body: JSON.stringify({ openaiBase: 7 }) })).status, 400);
+    assert.equal((await api(`${base}/v1/nope`, { method: "POST", body: "{}" })).status, 404);
+    // WebSocket CORS'a tabi değildir: kapıyı el sıkışmada sunucu uygular.
+    await assert.rejects(wsConnect(port, ""), /el sıkışma/);
+    await assert.rejects(wsConnect(port, `Origin: https://evil.example\r\nX-Babel-Token: ${token}\r\n`), /el sıkışma/);
 
     // Read-only Wine status API — fixed package names and no mutation endpoint.
-    const wineRes = await fetch(`http://127.0.0.1:${port}/api/runtime/wine`);
+    const wineRes = await api(`http://127.0.0.1:${port}/api/runtime/wine`);
     const wine = (await wineRes.json()) as { runtime: string; available: boolean; ready: boolean; installed: Record<string, boolean> };
     assert.equal(wineRes.status, 200);
     assert.equal(wine.runtime, "wine");
@@ -296,56 +405,56 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.deepEqual(Object.keys(wine.installed).sort(), ["wine", "wine-mono", "winetricks"].sort());
     // Package mutation endpoint refuses requests without the local ISO origin;
     // this path must not invoke pkexec in the test process.
-    const rejectedInstall = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
+    const rejectedInstall = await api(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
       method: "POST", headers: { "content-type": "application/json" }, body: "{}",
     });
     assert.equal(rejectedInstall.status, 403);
-    const rejectedCommand = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
+    const rejectedCommand = await api(`http://127.0.0.1:${port}/api/runtime/wine/install`, {
       method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ command: "touch /tmp/unsafe" }),
     });
     assert.equal(rejectedCommand.status, 400);
-    const invalidTask = await fetch(`http://127.0.0.1:${port}/api/runtime/wine/tasks/not-a-task`);
+    const invalidTask = await api(`http://127.0.0.1:${port}/api/runtime/wine/tasks/not-a-task`);
     assert.equal(invalidTask.status, 400);
 
     // Babel Guard status reports capabilities honestly; scan requires null origin,
     // exact JSON schema and paths strictly inside the daemon user's home jail.
-    const guardStatusRes = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav`);
+    const guardStatusRes = await api(`http://127.0.0.1:${port}/api/runtime/clamav`);
     const guardStatus = await guardStatusRes.json() as { runtime: string; installed: boolean; ready: boolean };
     assert.equal(guardStatusRes.status, 200);
     assert.equal(guardStatus.runtime, "clamav");
     assert.equal(guardStatus.installed, true);
     assert.equal(guardStatus.ready, false, "stub has no signature DB/system timer");
     const storageUrl = `http://127.0.0.1:${port}/api/runtime/storage/devices`;
-    const storageNoOrigin = await fetch(storageUrl);
+    const storageNoOrigin = await api(storageUrl);
     assert.equal(storageNoOrigin.status, 403, "host block-device inventory is only exposed to the local BabelOS session");
-    const storageRes = await fetch(storageUrl, { headers: { origin: "null" } });
+    const storageRes = await api(storageUrl, { headers: { origin: "null" } });
     const storage = await storageRes.json() as { source: string; devices: Array<{ name: string; type: string; mountpoints: string[] }> };
     assert.equal(storageRes.status, 200);
     assert.equal(storage.source, "host");
     assert.deepEqual(storage.devices.map(device => [device.name, device.type]), [["sda", "disk"], ["sda1", "part"]]);
     assert.deepEqual(storage.devices[1].mountpoints, ["/"]);
     const scanUrl = `http://127.0.0.1:${port}/api/runtime/clamav/scan`;
-    const noOrigin = await fetch(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    const noOrigin = await api(scanUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
     assert.equal(noOrigin.status, 403);
-    const extraField = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt", command: "unsafe" }) });
+    const extraField = await api(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt", command: "unsafe" }) });
     assert.equal(extraField.status, 400);
-    const escapedScan = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "../outside" }) });
+    const escapedScan = await api(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "../outside" }) });
     assert.equal(escapedScan.status, 403);
-    const safeScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
+    const safeScanRes = await api(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "ad.txt" }) });
     const safeScan = await safeScanRes.json() as { state: string; output: string };
     assert.equal(safeScanRes.status, 200);
     assert.equal(safeScan.state, "clean");
     assert.match(safeScan.output, /fake clean scan/);
-    const infectedScanRes = await fetch(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
+    const infectedScanRes = await api(scanUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
     const infectedScan = await infectedScanRes.json() as { state: string; output: string };
     assert.equal(infectedScan.state, "detected");
     assert.match(infectedScan.output, /Eicar-Test-Signature/);
 
-    const uploadNoOrigin = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
+    const uploadNoOrigin = await api(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
       method: "POST", headers: { "content-type": "application/octet-stream" }, body: Buffer.from("test"),
     });
     assert.equal(uploadNoOrigin.status, 403);
-    const uploadClean = await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
+    const uploadClean = await api(`http://127.0.0.1:${port}/api/runtime/clamav/scan-upload`, {
       method: "POST", headers: { origin: "null", "content-type": "application/octet-stream" }, body: Buffer.from("benign fixture"),
     });
     assert.equal((await uploadClean.json() as { state: string }).state, "clean");
@@ -353,36 +462,36 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     const quarantineUrl = `http://127.0.0.1:${port}/api/runtime/clamav/quarantine`;
     if (process.platform !== "win32") {
       symlinkSync(join(rootDir, "infected.txt"), join(rootDir, "infected-link"));
-      const symlinkQuarantine = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected-link", confirm: true }) });
+      const symlinkQuarantine = await api(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected-link", confirm: true }) });
       assert.equal(symlinkQuarantine.status, 400, "symlinks are never quarantined");
       rmSync(join(rootDir, "infected-link"));
       linkSync(join(rootDir, "infected.txt"), join(rootDir, "infected-hardlink"));
-      const hardlinkQuarantine = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
+      const hardlinkQuarantine = await api(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
       assert.equal(hardlinkQuarantine.status, 409, "hardlinked content is refused");
       rmSync(join(rootDir, "infected-hardlink"));
     }
-    const quarantineDenied = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
+    const quarantineDenied = await api(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt" }) });
     assert.equal(quarantineDenied.status, 400, "explicit confirmation must be required");
-    const quarantinedRes = await fetch(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
+    const quarantinedRes = await api(quarantineUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ path: "infected.txt", confirm: true }) });
     const quarantined = await quarantinedRes.json() as { state: string; id: string };
     assert.equal(quarantinedRes.status, 200);
     assert.equal(quarantined.state, "quarantined");
     assert.match(quarantined.id, /^[0-9a-f]{32}$/);
     assert.equal(existsSync(join(rootDir, "infected.txt")), false, "quarantine moves the detected file");
-    const quarantineList = await (await fetch(`http://127.0.0.1:${port}/api/runtime/clamav/quarantine`)).json() as { items: Array<{ id: string; name: string }> };
+    const quarantineList = await (await api(`http://127.0.0.1:${port}/api/runtime/clamav/quarantine`)).json() as { items: Array<{ id: string; name: string }> };
     assert.ok(quarantineList.items.some(item => item.id === quarantined.id && item.name === "infected.txt"));
     const quarantinePayload = join(rootDir, ".local", "share", "babelos", "quarantine", `${quarantined.id}.qtn`);
     writeFileSync(quarantinePayload, "tampered");
-    const tamperedRestore = await fetch(`${quarantineUrl}/${quarantined.id}/restore`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    const tamperedRestore = await api(`${quarantineUrl}/${quarantined.id}/restore`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     assert.equal(tamperedRestore.status, 409, "quarantine integrity mismatch must prevent restore");
     writeFileSync(quarantinePayload, "harmless test fixture");
     const restoreUrl = `${quarantineUrl}/${quarantined.id}/restore`;
     writeFileSync(join(rootDir, "infected.txt"), "user replacement");
-    const noOverwrite = await fetch(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    const noOverwrite = await api(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     assert.equal(noOverwrite.status, 409, "restore must never overwrite a newly-created file");
     assert.equal(readFileSync(join(rootDir, "infected.txt"), "utf8"), "user replacement");
     rmSync(join(rootDir, "infected.txt"));
-    const restoredRes = await fetch(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    const restoredRes = await api(restoreUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     const restored = await restoredRes.json() as { state: string; warning: boolean };
     assert.equal(restoredRes.status, 200);
     assert.equal(restored.state, "restored");
@@ -390,7 +499,7 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(readFileSync(join(rootDir, "infected.txt"), "utf8"), "harmless test fixture");
 
     // /health
-    const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;
+    const health = (await (await api(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;
     assert.equal(health.ok, true);
     assert.equal(health.version, "1.0.0");
     assert.equal(health.root, realpathSync(rootDir));
@@ -411,6 +520,29 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
       files: ["ad.txt"],
     });
     assert.match(String(withFile.text), /ada lokantası/);
+
+    // ---- babel CLI: belirteç dosyasıyla aynı daemon'a konuşur ----
+    if (process.platform !== "win32" && spawnSync("curl", ["--version"]).status === 0) {
+      const cliFile = kit.find((f) => f.path.endsWith("/usr/local/bin/babel"));
+      assert.ok(cliFile);
+      const cliPath = join(tmp, "babel");
+      writeFileSync(cliPath, cliFile.content, { mode: 0o755 });
+      const cli = (args: string[], env: Record<string, string>) =>
+        spawnSync("bash", [cliPath, ...args], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH ?? "", HOME: rootDir, ...env } });
+      const answered = cli(["3+4*2"], { BABEL_URL: base, BABELD_TOKEN_FILE: tokenFile });
+      assert.equal(answered.status, 0, answered.stderr);
+      assert.equal(answered.stdout.trim(), "11");
+      writeFileSync(join(rootDir, "cli-not.txt"), "cli-baglam");
+      const withFile = cli(["@cli-not.txt", "oku", "cli-not.txt"], { BABEL_URL: base, BABELD_TOKEN_FILE: tokenFile });
+      assert.match(withFile.stdout, /cli-baglam/, withFile.stderr);
+      const noToken = cli(["3+4"], { BABEL_URL: base, XDG_RUNTIME_DIR: join(tmp, "bos") });
+      assert.equal(noToken.status, 1);
+      assert.match(noToken.stderr, /belirteci yok/);
+      writeFileSync(join(tmp, "stale.token"), "0".repeat(64));
+      const stale = cli(["3+4"], { BABEL_URL: base, BABELD_TOKEN_FILE: join(tmp, "stale.token") });
+      assert.equal(stale.status, 1);
+      assert.match(stale.stderr, /yetkisiz/);
+    }
 
     // ---- WebSocket ----
     const { conn, sock } = await wsConnect(port);

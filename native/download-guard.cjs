@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { babeldHeaders, readBabeldToken } = require('./babeld-token.cjs');
 
 const MAX_SCAN_BYTES = 20 * 1024 * 1024;
 const DEFAULT_API = 'http://127.0.0.1:1777/api';
@@ -21,14 +22,14 @@ function safeFilename(value) {
   return leaf.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 160) || 'download';
 }
 
-async function scanFile(file, fetchImpl, base) {
+async function scanFile(file, fetchImpl, base, readToken = readBabeldToken) {
   const stat = await fs.stat(file);
   if (stat.size > MAX_SCAN_BYTES) return { state: 'unavailable', reason: `Dosya 20 MiB tarama sınırını aşıyor (${stat.size} bayt).` };
   try {
     const content = await fs.readFile(file);
     const response = await fetchImpl(`${base}/runtime/clamav/scan-upload`, {
       method: 'POST',
-      headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' },
+      headers: { ...babeldHeaders(readToken), 'Content-Type': 'application/octet-stream' },
       body: content,
       signal: AbortSignal.timeout(30_000),
     });
@@ -43,7 +44,7 @@ async function scanFile(file, fetchImpl, base) {
   }
 }
 
-function createDownloadGuard({ session, app, BrowserWindow, dialog, shell, fetchImpl = globalThis.fetch, fsImpl = fs, api = apiBase() }) {
+function createDownloadGuard({ session, app, BrowserWindow, dialog, shell, fetchImpl = globalThis.fetch, fsImpl = fs, api = apiBase(), readToken = readBabeldToken }) {
   const pendingDir = path.join(app.getPath('downloads'), '.babelos-pending-downloads');
   async function chooseAndSave(file, filename, parent) {
     const testPath = process.env.NODE_ENV === 'test' ? process.env.BABELOS_TEST_DOWNLOAD_SAVE_PATH : null;
@@ -85,7 +86,7 @@ function createDownloadGuard({ session, app, BrowserWindow, dialog, shell, fetch
               return;
             }
             const parent = BrowserWindow.getAllWindows()[0] ?? null;
-            const result = await scanFile(stage, fetchImpl, api);
+            const result = await scanFile(stage, fetchImpl, api, readToken);
             if (result.state === 'clean') {
               await chooseAndSave(stage, filename, parent);
               return;
@@ -102,7 +103,7 @@ function createDownloadGuard({ session, app, BrowserWindow, dialog, shell, fetch
                 try {
                   const response = await fetchImpl(`${api}/runtime/clamav/quarantine`, {
                     method: 'POST',
-                    headers: { Origin: 'null', 'Content-Type': 'application/json' },
+                    headers: { ...babeldHeaders(readToken), 'Content-Type': 'application/json' },
                     body: JSON.stringify({ path: stage, confirm: true }),
                     signal: AbortSignal.timeout(30_000),
                   });

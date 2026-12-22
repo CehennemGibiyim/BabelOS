@@ -915,49 +915,53 @@ const BABEL_CLI = `#!/usr/bin/env bash
 set -euo pipefail
 
 URL="\${BABEL_URL:-http://127.0.0.1:1777}"
+TOKEN_FILE="\${BABELD_TOKEN_FILE:-\${XDG_RUNTIME_DIR:-$HOME/.cache/babelos}/babeld.token}"
 
 FILES=()
 ARGS=()
-for a in "\$@"; do
-  case "\$a" in
+for a in "$@"; do
+  case "$a" in
     @*) FILES+=("\${a#@}") ;;
-    *)   ARGS+=("\$a") ;;
+    *)   ARGS+=("$a") ;;
   esac
 done
 PROMPT="\${ARGS[*]:-}"
 
-if [ -z "\$PROMPT" ]; then
+if [ -z "$PROMPT" ]; then
   echo 'babel — kullanım: babel [@dosya ...] istek'
   exit 0
 fi
 
-PAYLOAD=""
-if command -v python3 >/dev/null 2>&1; then
-  PAYLOAD="\$(python3 - "\$PROMPT" "\${FILES[@]}" <<'PY'
+TOKEN=""
+if [ -r "$TOKEN_FILE" ]; then TOKEN="$(<"$TOKEN_FILE")"; fi
+if [[ ! "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "babel: babeld oturum belirteci yok ($TOKEN_FILE). babeld çalışıyor mu? systemctl --user status babeld" >&2
+  exit 1
+fi
+
+PAYLOAD="$(python3 - "$PROMPT" \${FILES[@]+"\${FILES[@]}"} <<'PY'
 import json, sys
 print(json.dumps({"messages": [{"role": "user", "content": sys.argv[1]}],
                   "files": sys.argv[2:], "stream": False, "tools": True}, ensure_ascii=False))
 PY
 )"
-elif command -v jq >/dev/null 2>&1; then
-  if [ "\${#FILES[@]}" -gt 0 ]; then
-    PAYLOAD="\$(jq -n --arg p "\$PROMPT" --args '{messages:[{role:"user",content:$p}],files:$ARGS.positional,stream:false,tools:true}' "\${FILES[@]}")"
-  else
-    PAYLOAD="\$(jq -n --arg p "\$PROMPT" '{messages:[{role:"user",content:$p}],files:[],stream:false,tools:true}')"
-  fi
-else
-  PAYLOAD="{\\"messages\\":[{\\"role\\":\\"user\\",\\"content\\":\\"}\$PROMPT\\"}],\\"files\\":[],\\"stream\\":false,\\"tools\\":true}"
-fi
 
-RESP="\$(curl -sN "\$URL/v1/chat" -H 'Content-Type: application/json' -d "\$PAYLOAD" || true)"
-if command -v python3 >/dev/null 2>&1; then
-  printf '%s' "\$RESP" | python3 -c 'import json, sys
+# Belirteç komut satırında (ps çıktısında) görünmesin: curl'e --config ile verilir.
+RESP="$(printf '%s' "$PAYLOAD" | curl -sS "$URL/v1/chat" -H 'Content-Type: application/json' \\
+  --config <(printf 'header = "X-Babel-Token: %s"\\n' "$TOKEN") --data-binary @-)" || {
+  echo "babel: babeld'e ulaşılamıyor: $URL" >&2
+  exit 1
+}
+printf '%s' "$RESP" | python3 -c '
+import json, sys
 try:
-    print(json.load(sys.stdin).get("text", ""))
-except Exception:
-    print("")' || true
-fi
-echo
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit("babel: babeld geçersiz yanıt verdi")
+if "error" in data:
+    sys.exit("babel: " + str(data["error"]))
+print(data.get("text", ""))
+'
 `;
 
 const HWREPORT = `#!/usr/bin/env bash
@@ -1219,9 +1223,15 @@ v1 özellikleri:
   * Dosya bağlamı: messages yanında "files" — kök dizine kilitli,
     boyut sınırlı dosyalar system mesajı olarak enjekte edilir
 
+Erişim (yalnız bu kullanıcı):
+  * Yalnız loopback Host başlığı kabul edilir (DNS rebinding reddi).
+  * Web sayfaları (http/https Origin) reddedilir; yalnız file:// kabuğu (null).
+  * /health dışındaki her istek oturum belirteci ister (X-Babel-Token).
+    Belirteç $XDG_RUNTIME_DIR/babeld.token dosyasında, 0600 izinle tutulur.
+
 Bağımlılık: sadece Python 3 standart kütüphanesi.
 """
-import argparse, base64, hashlib, json, os, time, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
+import argparse, ast, base64, hashlib, hmac, json, operator, os, secrets, stat, time, urllib.parse, urllib.request, urllib.error, subprocess, shutil, threading, uuid, re, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROVIDER_ORDER = ["ollama", "openai", "nucleus"]
@@ -1242,6 +1252,12 @@ MAX_FILE_BYTES = 32000
 MAX_FILES = 8
 MAX_TOOL_ROUNDS = 3
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+TOKEN = ""
+MAX_CHAT_BYTES = 1 << 20
+MAX_CONFIG_BYTES = 16 * 1024
+WS_MAX_MESSAGE = 1 << 20
+STORE_PROXY_HOSTS = ("apps.microsoft.com", "play.google.com", "chromewebstore.google.com",
+                     "github.com", "www.microsoft.com")
 
 
 def log(msg):
@@ -1491,15 +1507,49 @@ def stream_round(name, messages, tools, on_delta):
     raise ValueError("çevrimiçi olmayan sağlayıcı: " + str(name))
 
 
+# ------------------------------------------------------------------ güvenli aritmetik
+MATH_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+            ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow}
+
+
+def math_expression(text):
+    """Mesajın TAMAMI aritmetik ifadeyse onu döndürür; "notlar-2026.md" gibi metinler None."""
+    t = re.sub(r"^\\s*(?:hesapla|calculate|calc)\\b\\s*:?", "", text, flags=re.I)
+    t = re.sub(r"(?:=|\\?|kaç(?:\\s+eder)?)\\s*\\??\\s*$", "", t.strip(), flags=re.I).strip()
+    if not t or len(t) > 200 or not re.fullmatch(r"[0-9+\\-*/%().\\s]+", t):
+        return None
+    return t if re.search(r"[0-9)]\\s*[+\\-*/%]", t) else None
+
+
+def safe_math(expr):
+    """eval yok: yalnız sayılar ve temel operatörler; sonuç boyutu sınırlı."""
+    def ev(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = ev(node.operand)
+            return -v if isinstance(node.op, ast.USub) else v
+        if isinstance(node, ast.BinOp) and type(node.op) in MATH_OPS:
+            a, b = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Pow) and isinstance(a, int) and isinstance(b, int) and a.bit_length() * abs(b) > 4096:
+                raise ValueError("sonuç çok büyük")
+            r = MATH_OPS[type(node.op)](a, b)
+            if isinstance(r, int) and r.bit_length() > 4096:
+                raise ValueError("sonuç çok büyük")
+            return r
+        raise ValueError("desteklenmeyen ifade")
+    return ev(ast.parse(expr, mode="eval").body)
+
+
 def nucleus(messages):
     """Ağ yoksa bile çalışan deterministik motor; dosya araçlarını da yönetir."""
     last = next((m.get("content") or "" for m in reversed(messages) if m.get("role") == "user"), "")
-    try:
-        if any(ch in last for ch in "+-*/") and any(ch.isdigit() for ch in last):
-            expr = "".join(c for c in last if c in "0123456789+-*/(). ")
-            return str(eval(expr))  # yalnızca sayısal ifade
-    except Exception:
-        pass
+    expr = math_expression(last)
+    if expr:
+        try:
+            return str(safe_math(expr))
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as e:
+            return "Hesaplanamadı: " + str(e)
     low = last.lower().strip()
     if any(k in low for k in ("listele", "dosyaları göster", "klasörde ne var", "hangi dosya")):
         try:
@@ -1665,6 +1715,9 @@ def ws_serve(handler):
             buf += payload
         else:
             continue
+        if len(buf) > WS_MAX_MESSAGE:
+            ws_send(handler, 8, (1009).to_bytes(2, "big"))
+            return
         if not fin:
             continue
         try:
@@ -1815,7 +1868,7 @@ def list_quarantined():
         return []
     records = []
     for name in sorted(os.listdir(base)):
-        if not re.fullmatch(r"[0-9a-f]{32}\.json", name):
+        if not re.fullmatch(r"[0-9a-f]{32}\\.json", name):
             continue
         qid = name[:-5]
         try:
@@ -2029,32 +2082,148 @@ def list_block_devices():
         return None, "blok aygıt envanteri okunamadı"
 
 
+# ------------------------------------------------------------------ oturum belirteci
+def default_token_file():
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "babelos")
+    return os.path.join(base, "babeld.token")
+
+
+def load_or_create_token(path):
+    """Kullanıcıya özel belirteç (0600). Yeniden başlatmada aynı kalır; kabuk oturumu düşmez."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    uid = getattr(os, "getuid", None)
+    try:
+        st = os.lstat(path)
+        if stat.S_ISREG(st.st_mode) and (uid is None or (st.st_uid == uid() and not st.st_mode & 0o077)):
+            with open(path, encoding="ascii", errors="replace") as f:
+                token = f.read().strip()
+            if re.fullmatch(r"[0-9a-f]{64}", token):
+                return token
+    except FileNotFoundError:
+        pass
+    token = secrets.token_hex(32)
+    tmp = path + ".new"
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(token)
+    os.replace(tmp, path)
+    return token
+
+
+def allowed_host_headers(bind_host, port):
+    names = {"127.0.0.1", "localhost", "[::1]"}
+    if bind_host not in ("", "0.0.0.0", "::"):
+        names.add(bind_host.lower())
+    return {n + ":" + str(port) for n in names}
+
+
+# ------------------------------------------------------------------ mağaza proxy'si
+def store_proxy_error(url):
+    """https + whitelist değilse hata metni döndürür (yönlendirmeler dahil)."""
+    target = urllib.parse.urlsplit(url)
+    host = (target.hostname or "").lower()
+    if target.scheme != "https":
+        return "yalnızca https"
+    if not any(host == h or host.endswith("." + h) for h in STORE_PROXY_HOSTS):
+        return "whitelist dışı host: " + host
+    return None
+
+
+class AllowlistRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        error = store_proxy_error(newurl)
+        if error:
+            raise ValueError("yönlendirme reddedildi: " + error)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+STORE_OPENER = urllib.request.build_opener(AllowlistRedirect)
+
+
 # ------------------------------------------------------------------ HTTP
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "babeld/" + VERSION
+    timeout = 30  # yarım gönderilen istekler iş parçacığını sonsuza dek tutmasın
+
+    def end_headers(self):
+        # Yalnız yerel file:// kabuğu (Origin "null") yanıtı okuyabilir; "*" asla.
+        headers = getattr(self, "headers", None)
+        if headers is not None and headers.get("Origin") == "null":
+            self.send_header("Access-Control-Allow-Origin", "null")
+            self.send_header("Vary", "Origin")
+        super().end_headers()
 
     def _send(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
+    def _reject(self, code, error):
+        # Reddedilen isteğin gövdesi okunmazsa keep-alive akışında sonraki istek sanılır.
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if 0 < n <= MAX_CHAT_BYTES:
+            self.rfile.read(n)
+        self.close_connection = True
+        self._send(code, {"error": error})
+
+    def _admit(self):
+        """Host/Origin kapısı: DNS rebinding ve web sayfaları reddedilir."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host not in getattr(self.server, "allowed_hosts", ()):
+            self._reject(421, "geçersiz Host başlığı")
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != "null":
+            self._reject(403, "web sayfalarından erişim kapalı")
+            return False
+        return True
+
+    def _token_ok(self, allow_query=False):
+        supplied = self.headers.get("X-Babel-Token") or ""
+        auth = self.headers.get("Authorization") or ""
+        if not supplied and auth.startswith("Bearer "):
+            supplied = auth[7:]
+        if not supplied and allow_query:
+            # Tarayıcı WebSocket API'si özel başlık gönderemez; yalnız akış ucunda.
+            supplied = (urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("token") or [""])[0]
+        return bool(TOKEN) and hmac.compare_digest(supplied.encode("utf-8", "replace"), TOKEN.encode())
+
     def do_OPTIONS(self):
+        if not self._admit():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Sec-WebSocket-Key, Sec-WebSocket-Version, Upgrade, Connection")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Babel-Token, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
+        if not self._admit():
+            return
         path = self.path.split("?")[0]
-        if path == "/v1/stream" and (self.headers.get("Upgrade") or "").lower() == "websocket":
+        websocket = path == "/v1/stream" and (self.headers.get("Upgrade") or "").lower() == "websocket"
+        if path != "/health" and not self._token_ok(allow_query=websocket):
+            self._reject(401, "yetkisiz: babeld oturum belirteci gerekli")
+            return
+        if websocket:
             if ws_handshake(self):
+                self.connection.settimeout(None)  # boşta duran akış kapanmasın
+                self.close_connection = True
                 try:
                     ws_serve(self)
                 except Exception as e:
@@ -2070,6 +2239,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(200, result)
         elif path == "/health":
+            if not self._token_ok():
+                self._send(200, {"ok": True, "version": VERSION})
+                return
             ok = False
             try:
                 http_json(OLLAMA_HOST + "/api/tags", timeout=2)
@@ -2144,28 +2316,18 @@ class Handler(BaseHTTPRequestHandler):
             # Mağaza katalog proxy'si (ISO tarafı — web demosundaki vite
             # middleware ile aynı semantik): whitelist dışına ve http'ye
             # karşı dürüst {ok:false} döner; ayna modu her zaman yedektir.
-            from urllib.parse import urlparse, parse_qs
-            import urllib.request as _u
-            import re as _re
-            qs = parse_qs(urlparse(self.path).query)
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             raw = (qs.get("url") or [""])[0]
             res = {"ok": False, "error": "url yok"}
             try:
-                tgt = urlparse(raw)
-                host = (tgt.hostname or "").lower()
-                allowed = any(host == h or host.endswith("." + h) for h in
-                              ("apps.microsoft.com", "play.google.com",
-                               "chromewebstore.google.com", "github.com",
-                               "www.microsoft.com"))
-                if tgt.scheme != "https":
-                    res = {"ok": False, "error": "yalnızca https"}
-                elif not allowed:
-                    res = {"ok": False, "error": "whitelist dışı host: " + host}
+                error = store_proxy_error(raw) if raw else "url yok"
+                if error:
+                    res = {"ok": False, "error": error}
                 else:
-                    req = _u.Request(raw, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
-                    with _u.urlopen(req, timeout=8) as resp:
+                    req = urllib.request.Request(raw, headers={"user-agent": "BabelOS-Store-Proxy/1.0"})
+                    with STORE_OPENER.open(req, timeout=8) as resp:
                         body = resp.read(200000).decode("utf-8", "replace")
-                        m = _re.search(r"<title[^>]*>([^<]{1,200})</title>", body, _re.I)
+                        m = re.search(r"<title[^>]*>([^<]{1,200})</title>", body, re.I)
                         res = {"ok": 200 <= resp.status < 300, "status": resp.status,
                                "title": (m.group(1).strip() if m else ""), "url": raw}
             except Exception as e:
@@ -2194,7 +2356,6 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     self.send_response(200)
                     self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
@@ -2204,6 +2365,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "bilinmeyen yol"})
 
     def do_POST(self):
+        if not self._admit():
+            return
+        if not self._token_ok():
+            self._reject(401, "yetkisiz: babeld oturum belirteci gerekli")
+            return
         path = self.path.split("?")[0]
         if path in ("/api/runtime/storage/mount", "/babelapi/runtime/storage/mount", "/api/runtime/storage/unmount", "/babelapi/runtime/storage/unmount"):
             if self.headers.get("Origin") != "null":
@@ -2454,22 +2620,41 @@ class Handler(BaseHTTPRequestHandler):
             self._send(202, {"id": task_id, "state": "authorizing"})
             return
 
-        n = int(self.headers.get("Content-Length", 0))
+        limits = {"/v1/chat": MAX_CHAT_BYTES, "/v1/config": MAX_CONFIG_BYTES}
+        if path not in limits:
+            self._reject(404, "bilinmeyen yol")
+            return
         try:
-            payload = json.loads(self.rfile.read(n).decode() or "{}")
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            n = -1
+        if n < 0 or n > limits[path]:
+            self.close_connection = True
+            self._send(413, {"error": "istek boyutu sınırı"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
         except Exception:
             return self._send(400, {"error": "geçersiz JSON"})
-        if self.path.split("?")[0] == "/v1/chat":
-            res = answer(payload.get("messages", []), payload.get("files"), payload.get("tools", True))
-            self._send(200, res)
-        elif self.path.split("?")[0] == "/v1/config":
-            global OPENAI_BASE, OPENAI_KEY
-            OPENAI_BASE = payload.get("openaiBase", OPENAI_BASE)
-            OPENAI_KEY = payload.get("openaiKey", OPENAI_KEY)
-            MODEL.update(payload.get("models", {}))
-            self._send(200, {"ok": True})
-        else:
-            self._send(404, {"error": "bilinmeyen yol"})
+        if not isinstance(payload, dict):
+            return self._send(400, {"error": "JSON nesnesi gerekli"})
+        if path == "/v1/chat":
+            messages = payload.get("messages", [])
+            if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+                return self._send(400, {"error": "messages bir nesne listesi olmalı"})
+            self._send(200, answer(messages, payload.get("files"), payload.get("tools", True)))
+            return
+        global OPENAI_BASE, OPENAI_KEY
+        base = payload.get("openaiBase", OPENAI_BASE)
+        key = payload.get("openaiKey", OPENAI_KEY)
+        models = payload.get("models", {})
+        if (not isinstance(base, str) or (base and not base.startswith(("https://", "http://")))
+                or not isinstance(key, str) or not isinstance(models, dict)
+                or not all(isinstance(v, str) for v in models.values())):
+            return self._send(400, {"error": "geçersiz yapılandırma"})
+        OPENAI_BASE, OPENAI_KEY = base, key
+        MODEL.update(models)
+        self._send(200, {"ok": True})
 
     def log_message(self, *a):
         pass
@@ -2481,13 +2666,17 @@ if __name__ == "__main__":
     ap.add_argument("--root", default=os.environ.get("HOME", "/"))
     ap.add_argument("--openai-base", default="")
     ap.add_argument("--openai-key", default="")
+    ap.add_argument("--token-file", default=os.environ.get("BABELD_TOKEN_FILE") or default_token_file())
     args = ap.parse_args()
     OPENAI_BASE, OPENAI_KEY = args.openai_base, args.openai_key
     ROOT = os.path.realpath(os.path.expanduser(args.root))
-    host, _ = args.http.rsplit(":", 1)
-    srv = ThreadingHTTPServer((host, int(_)), Handler)
+    host, port = args.http.rsplit(":", 1)
+    srv = ThreadingHTTPServer((host, int(port)), Handler)
     actual = srv.server_address[1]
+    srv.allowed_hosts = allowed_host_headers(host, actual)
+    TOKEN = load_or_create_token(args.token_file)  # bind başarılıysa yaz
     log("babeld " + VERSION + " dinliyor: http://" + host + ":" + str(actual) + " kök=" + ROOT)
+    log("oturum belirteci: " + args.token_file)
     srv.serve_forever()
 `;
 
