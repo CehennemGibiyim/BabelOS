@@ -38,8 +38,10 @@ async function startGuardDaemon(root: string) {
   const fakeClamscan = join(binDir, 'clamscan');
   writeFileSync(fakeClamscan, '#!/bin/sh\n[ "$1" = --version ] && { echo "ClamAV test stub"; exit 0; }\ntarget=\nfor arg do [ -f "$arg" ] && target="$arg"; done\nprintf "%s\n" "$target" >> "$BABEL_TEST_CLAMSCAN_LOG"\nif [ -n "$target" ] && grep -q EICAR "$target"; then echo "Eicar-Test-Signature FOUND"; exit 1; fi\necho "fake clean scan"\nexit 0\n');
   chmodSync(fakeClamscan, 0o755);
+  // Belirteç gerçek ev dizinine yazılmasın; Electron da aynı dosyayı okur.
+  const tokenFile = join(root, 'babeld.token');
   const child = spawn('python3', [daemonPath, '--http', `127.0.0.1:${port}`, '--root', root], {
-    env: { ...process.env, CLAMAV_DB_DIR: dbDir, BABEL_TEST_CLAMSCAN_LOG: scanLog, PATH: `${binDir}:${process.env.PATH ?? ''}` },
+    env: { ...process.env, BABELD_TOKEN_FILE: tokenFile, CLAMAV_DB_DIR: dbDir, BABEL_TEST_CLAMSCAN_LOG: scanLog, PATH: `${binDir}:${process.env.PATH ?? ''}` },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let daemonLogs = '';
@@ -57,7 +59,8 @@ async function startGuardDaemon(root: string) {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   if (!ready) { child.kill('SIGTERM'); throw new Error(`babeld did not become ready: ${daemonLogs}`); }
-  return { child, api, scanLog };
+  const token = (await readFile(tokenFile, 'utf8')).trim();
+  return { child, api, scanLog, tokenFile, token };
 }
 
 test('desktop browser loads a frame-blocked website inside an isolated native guest', async () => {
@@ -79,6 +82,8 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
   let scanned: Buffer[] = [];
   let fallbackScanner: ReturnType<typeof createServer> | undefined;
   let scanApi: string;
+  const daemonEnv: Record<string, string> = {};
+  let auth: Record<string, string> = {};
   if (process.platform === 'win32') {
     scanLog = join(dir, 'clamscan-targets.log');
     writeFileSync(scanLog, '');
@@ -99,11 +104,13 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
     guardDaemon = daemon.child;
     scanApi = daemon.api;
     scanLog = daemon.scanLog;
+    daemonEnv.BABELD_TOKEN_FILE = daemon.tokenFile;
+    auth = { 'X-Babel-Token': daemon.token };
   }
   const dest = join(dir, 'sample.txt');
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const packagedExecutable = process.env.BABEL_PACKAGED_EXECUTABLE;
-  const env = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), NODE_ENV: 'test', BABELOS_CLAMAV_API: scanApi, BABELOS_TEST_DOWNLOAD_SAVE_PATH: dest };
+  const env = { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), NODE_ENV: 'test', BABELOS_CLAMAV_API: scanApi, BABELOS_TEST_DOWNLOAD_SAVE_PATH: dest, ...daemonEnv };
   let app: ElectronApplication;
   try {
     app = await electron.launch(packagedExecutable
@@ -195,19 +202,23 @@ test('desktop browser loads a frame-blocked website inside an isolated native gu
       const scanTargets = (await readFile(scanLog, 'utf8')).trim().split('\n').filter(Boolean);
       expect(scanTargets.length).toBeGreaterThan(scansBeforeDownload);
       expect(scanTargets.slice(scansBeforeDownload).some(target => target.startsWith('/tmp/babel-guard-'))).toBe(true);
-      const contractProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+      const unauthenticated = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
         method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('contract probe'),
+      });
+      expect(unauthenticated.status).toBe(401);
+      const contractProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
+        method: 'POST', headers: { ...auth, Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('contract probe'),
       });
       expect(contractProbe.status).toBe(200);
       expect(await contractProbe.json()).toMatchObject({ state: 'clean' });
       const detectedProbe = await fetch(`${scanApi}/runtime/clamav/scan-upload`, {
-        method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('EICAR harmless test fixture'),
+        method: 'POST', headers: { ...auth, Origin: 'null', 'Content-Type': 'application/octet-stream' }, body: Buffer.from('EICAR harmless test fixture'),
       });
       expect(detectedProbe.status).toBe(200);
       expect(await detectedProbe.json()).toMatchObject({ state: 'detected' });
       writeFileSync(join(dir, 'infected.txt'), 'EICAR harmless test fixture');
       const quarantineProbe = await fetch(`${scanApi}/runtime/clamav/quarantine`, {
-        method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json' },
+        method: 'POST', headers: { ...auth, Origin: 'null', 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: join(dir, 'infected.txt'), confirm: true }),
       });
       expect(quarantineProbe.status).toBe(200);
