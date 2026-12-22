@@ -63,3 +63,17 @@ test("native host folder grants list only selected tree and reject traversal and
     assert.equal((await bridge.list(grant.token!, "")).ok, false);
   } finally { await fs.rm(base, { recursive: true, force: true }); }
 });
+
+test("native host names may contain digits but never separators or NUL", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "babelos-host-names-"));
+  await fs.writeFile(path.join(root, "a.txt"), "x");
+  const bridge = createHostFiles({ showOpenDialog: async () => ({ canceled: false, filePaths: [root] }) });
+  try {
+    const { token } = await bridge.choose(null);
+    assert.equal((await bridge.createDirectory(token!, "", "2026")).ok, true);
+    assert.equal((await bridge.rename(token!, "a.txt", "rapor-2026 v10.txt")).ok, true);
+    assert.equal((await bridge.copyFile(token!, "rapor-2026 v10.txt", "0.txt")).ok, true);
+    for (const name of ["x/y", "x\\y", "x\0y", "..", "."]) assert.equal((await bridge.createDirectory(token!, "", name)).ok, false, JSON.stringify(name));
+    assert.equal((await bridge.list(token!, "2026\\..\\..")).ok, false);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

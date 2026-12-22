@@ -10,9 +10,9 @@ function createHostFiles(dialog) {
   const TRASH_DIR = '.babelos-recycle';
   async function resolveSafe(token, relative) {
     const root = roots.get(token);
-    if (!root || typeof relative !== 'string' || path.isAbsolute(relative) || relative.split(/[\\\\/]/).includes('..')) throw new Error('invalid grant or path');
+    if (!root || typeof relative !== 'string' || path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..')) throw new Error('invalid grant or path');
     let target = root;
-    for (const segment of relative.split(/[\\\\/]/).filter(Boolean)) {
+    for (const segment of relative.split(/[\\/]/).filter(Boolean)) {
       if (segment === TRASH_DIR) throw new Error('reserved recycle folder');
       target = path.join(target, segment);
       if ((await fs.lstat(target)).isSymbolicLink()) throw new Error('symbolic links are not followed');
@@ -30,7 +30,7 @@ function createHostFiles(dialog) {
     await fs.rename(tmp, path.join(dir, 'index.json'));
   }
   function validName(name) {
-    return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\\\/\\0]/.test(name);
+    return typeof name === 'string' && name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[\\/\0]/.test(name);
   }
   return {
     revoke(token) { trashRecords.delete(token); return { ok: roots.delete(token) }; },
@@ -47,7 +47,7 @@ function createHostFiles(dialog) {
       try {
         const raw = JSON.parse(await fs.readFile(path.join(roots.get(token), TRASH_DIR, 'index.json'), 'utf8'));
         if (Array.isArray(raw)) for (const [id, item] of raw) {
-          if (/^[0-9a-f-]{36}$/i.test(id) && item && typeof item.relative === 'string' && typeof item.name === 'string' && !item.relative.split(/[\\\\/]/).includes('..')) records.set(id, item);
+          if (/^[0-9a-f-]{36}$/i.test(id) && item && typeof item.relative === 'string' && typeof item.name === 'string' && !item.relative.split(/[\\/]/).includes('..')) records.set(id, item);
         }
       } catch { /* Missing or invalid index means no recoverable session records. */ }
       trashRecords.set(token, records);

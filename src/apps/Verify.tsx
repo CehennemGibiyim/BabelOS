@@ -87,7 +87,7 @@ export function Verify() {
         if (!os.writePath(p, payload)) throw new Error(t("verify.fs.err1"));
         const node = getNode(useOS.getState().fs, p);
         if (node?.content !== payload) throw new Error(t("verify.fs.err2"));
-        if (!os.deletePath(p)) throw new Error(t("verify.fs.err3", { path: p }));
+        if (!os.deletePaths([p], { trash: false })) throw new Error(t("verify.fs.err3", { path: p }));
         return t("verify.fs.ok", { path: p, bytes: payload.length });
       },
     },

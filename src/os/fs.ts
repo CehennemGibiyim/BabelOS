@@ -322,6 +322,8 @@ export function copyInto(root: FSNode, srcPath: string, destDir: string): { root
 
 /** Taşıma: kopyala + kaynak sil (aynı atomik kök üzerinde). */
 export function moveInto(root: FSNode, srcPath: string, destDir: string): { root: FSNode; ok: boolean; error?: string } {
+  // Zaten hedefteyse değişiklik yok (kopyala+sil, adı "ad - kopya" yapardı).
+  if (validPath(srcPath) && getNode(root, srcPath) && parentOf(srcPath) === normalize(destDir)) return { root, ok: true };
   const copied = copyInto(root, srcPath, destDir);
   if (!copied.ok) return copied;
   const removed = remove(copied.root, srcPath);
