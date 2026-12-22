@@ -98,6 +98,7 @@ function BabeldStatus({ local, daemon }: { local: boolean; daemon: DaemonState }
   const dot = !local ? "bg-slate-400" : daemon === "up" ? "bg-emerald-400" : daemon === "down" ? "bg-red-400" : "bg-amber-300 animate-pulse";
   return (
     <span
+      role="img"
       className="tray-button pointer-events-none"
       data-babeld-tray
       data-state={local ? daemon : "web"}
