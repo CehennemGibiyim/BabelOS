@@ -41,7 +41,7 @@ BabelOS web kabuğudur.
 | Görev Yöneticisi | Kısmi | Monitor: web demosunda kabuk süreçleri (örnek CPU/RAM); native/ISO'da babeld üzerinden gerçek ana bilgisayar süreçleri (PID/ad/kullanıcı/CPU%/RAM/durum, 3 sn yenileme) ve onaylı "Sonlandır" (SIGTERM — init, babeld ve üst süreçleri sunucuda korunur; yetki/koruma hataları satır içi gösterilir) |
 | Aygıt Yöneticisi | Var | Denetim Masası'nda Aygıt Yöneticisi sekmesi: babeld donanım envanteri (PCI/USB/depolama/ağ/ses/Bluetooth/girdi) + tarayıcı aygıtları (kamera/mikrofon/kumanda/USB/HID); salt-okunur listeleme, durum değiştirmez |
 | Sistem Bilgisi (msinfo32) | Var | `babel-hwreport` + ControlPanel sistem paneli |
-| Olay Görüntüleyicisi | Kısmi | Tanılama özeti journal hatalarını toplar; GUI olay görüntüleyici yok |
+| Olay Görüntüleyicisi | Var | Denetim Masası → Olay Görüntüleyicisi: babeld üzerinden systemd journal olayları (seviye çipleri + birim/ileti araması, en yeni üstte, salt-okunur); web demosunda dürüstçe "kullanılamaz" gösterilir, uydurma kayıt üretilmez |
 | Sorun giderme sihirbazları | Kısmi | Yeni: Asistan'da "Sistemi tanıla", uçbirimde `diagnose`, ISO'da `babel --diagnose` / `babel-diagnose`. Salt-okunur ölçüm → yapay zekâ adım adım çözüm önerir; komutları **çalıştırmaz** (kullanıcı onaylar) |
 
 ## Donanım, sürücü, çevre birimleri
