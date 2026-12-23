@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
 import { removeApp } from "../os/forge";
 import { useT } from "../os/i18n";
+import { buildFileEntries, fileOpenPath, searchEntries, type SearchEntry } from "../os/searchIndex";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 
@@ -184,11 +185,27 @@ export function Launcher({ quick }: { quick: boolean }) {
     ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name, desc: a.desc })),
   ];
   const results = all.filter(a => `${a.name} ${a.id}`.toLocaleLowerCase().includes(term));
+  const fsRoot = useOS(s => s.fs);
+  const fileEntries = useMemo(() => (quick && term ? buildFileEntries(fsRoot) : []), [quick, term, fsRoot]);
+  const searchHits = useMemo(() => {
+    if (!term || !quick) return null;
+    const entries: SearchEntry[] = [
+      ...fileEntries,
+      ...CP_SEARCH_TABS.map(tab => ({ kind: "setting" as const, id: tab.id, title: t(tab.key), hint: t("app.control") })),
+    ];
+    return searchEntries(entries, text.replace(/^[>!]\s*/, ""), { app: 0, file: 4, setting: 3 });
+  }, [term, quick, text, fileEntries, t]);
   const close = () => useOS.setState({ launcher: false, spotlight: false });
   const open = (id: string, seed?: string) => {
     openedApp.current = true;
     close();
     useOS.getState().openApp(id, seed ? { seed } : undefined);
+  };
+  const openSearchEntry = (entry: SearchEntry) => {
+    openedApp.current = true;
+    close();
+    if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
+    else useOS.getState().openApp("control", { tab: entry.id });
   };
   const submit = () => {
     if (results.length) open(results[0].id);
@@ -230,6 +247,30 @@ export function Launcher({ quick }: { quick: boolean }) {
               )}
             </div>
           ))}
+          {quick && (searchHits?.file.length ?? 0) > 0 && (
+            <div className="launcher-search-group" data-search-group="files">
+              <div className="start-section-label">{t("search.files.title")}</div>
+              {searchHits!.file.map(entry => (
+                <div key={entry.id} className="launcher-entry">
+                  <button className="launcher-app" onClick={() => openSearchEntry(entry)} title={entry.hint}>
+                    <Search size={16} aria-hidden="true" /><span>{entry.title}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {quick && (searchHits?.setting.length ?? 0) > 0 && (
+            <div className="launcher-search-group" data-search-group="settings">
+              <div className="start-section-label">{t("search.settings.title")}</div>
+              {searchHits!.setting.map(entry => (
+                <div key={entry.id} className="launcher-entry">
+                  <button className="launcher-app" onClick={() => openSearchEntry(entry)} title={entry.hint}>
+                    <span>{entry.title}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         {text && <button className="ask-result" onClick={() => open("assistant", text)}>
           <AppIcon id="assistant" /> <span className="truncate">{t("app.assistant")}: {text}</span><ArrowUpRight size={17} />
@@ -238,6 +279,25 @@ export function Launcher({ quick }: { quick: boolean }) {
     </div>
   );
 }
+/** Denetim Masası sekmeleri (arama indeksi). */
+const CP_SEARCH_TABS = [
+  { id: "programs", key: "cp.programs" },
+  { id: "system", key: "cp.system" },
+  { id: "appearance", key: "cp.appearance" },
+  { id: "ekran", key: "cp.screen" },
+  { id: "a11y", key: "cp.a11y" },
+  { id: "datetime", key: "cp.datetime" },
+  { id: "network", key: "cp.network" },
+  { id: "bt", key: "cp.bt" },
+  { id: "hws", key: "cp.hardware" },
+  { id: "power", key: "cp.power" },
+  { id: "recovery", key: "cp.recovery" },
+  { id: "sec", key: "cp.security" },
+  { id: "compat", key: "cp.compatibility" },
+  { id: "devices", key: "cp.devices" },
+  { id: "events", key: "cp.events" },
+] as const;
+
 /** Başlat menüsü: arama, sabit uygulamalar, tüm uygulamalar, kullanıcı ve güç.
  *  Dock'taki logo düğmesi açar; arka plan tıklaması veya Esc kapatır. */
 export function StartMenu() {
@@ -259,12 +319,29 @@ export function StartMenu() {
     ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name })),
   ];
   const term = q.trim().toLocaleLowerCase();
+  const fsRoot = useOS(s => s.fs);
+  const fileEntries = useMemo(() => buildFileEntries(fsRoot), [fsRoot]);
+  const searchResult = useMemo(() => {
+    if (!term) return null;
+    const entries: SearchEntry[] = [
+      ...all.map(a => ({ kind: "app" as const, id: a.id, title: a.name, hint: a.id })),
+      ...fileEntries,
+      ...CP_SEARCH_TABS.map(tab => ({ kind: "setting" as const, id: tab.id, title: t(tab.key), hint: t("app.control") })),
+    ];
+    return searchEntries(entries, q, { app: 6, file: 6, setting: 5 });
+  }, [term, q, all, fileEntries, t]);
   const shown = term
-    ? all.filter(a => a.name.toLocaleLowerCase().includes(term))
+    ? (searchResult?.app ?? []).map(a => ({ id: a.id, name: a.title }))
     : showAll
       ? [...all].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
       : pinned.map(id => ({ id, name: t(`app.${id}`) }));
   const open = (id: string) => { close(); useOS.getState().openApp(id); };
+  const openSearchEntry = (entry: SearchEntry) => {
+    close();
+    if (entry.kind === "app") useOS.getState().openApp(entry.id);
+    else if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
+    else useOS.getState().openApp("control", { tab: entry.id });
+  };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
     const os = useOS.getState();
@@ -303,8 +380,31 @@ export function StartMenu() {
               <span className="truncate">{app.name}</span>
             </button>
           ))}
-          {term && !shown.length && <div className="start-empty">{t("store.noMatch")}</div>}
+          {term && !shown.length && !(searchResult?.file.length || searchResult?.setting.length) && <div className="start-empty">{t("store.noMatch")}</div>}
         </div>
+        {term && (searchResult?.file.length ?? 0) > 0 && (
+          <div className="start-search-group" data-search-group="files">
+            <div className="start-section-label">{t("search.files.title")}</div>
+            {searchResult!.file.map(entry => (
+              <button key={entry.id} type="button" className="start-search-row" onClick={() => openSearchEntry(entry)}>
+                <Search size={14} aria-hidden="true" />
+                <span className="truncate">{entry.title}</span>
+                <span className="start-search-hint truncate">{entry.hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {term && (searchResult?.setting.length ?? 0) > 0 && (
+          <div className="start-search-group" data-search-group="settings">
+            <div className="start-section-label">{t("search.settings.title")}</div>
+            {searchResult!.setting.map(entry => (
+              <button key={entry.id} type="button" className="start-search-row" onClick={() => openSearchEntry(entry)}>
+                <span className="truncate">{entry.title}</span>
+                <span className="start-search-hint truncate">{entry.hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <button className="start-all" onClick={() => { close(); useOS.getState().setLauncher(true); }}>
           {t("menu.apps")} <ArrowUpRight size={14} aria-hidden="true" />
         </button>
