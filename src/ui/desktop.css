@@ -874,6 +874,14 @@
 .start-app .app-icon { width: 30px; height: 30px; }
 .start-app span { max-width: 100%; }
 .start-empty { grid-column: 1 / -1; text-align: center; color: #93a4c9; font-size: 12px; padding: 14px 0; }
+.start-search-group { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; max-height: 200px; }
+.start-search-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 9px;
+  background: transparent; border: 0; color: #dfe8fb; font-size: 12.5px; cursor: pointer; text-align: start;
+}
+.start-search-row:hover { background: #ffffff14; }
+.start-search-hint { color: #93a4c9; font-size: 11px; margin-inline-start: auto; }
+.launcher-search-group { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
 .start-all {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 8px 10px; border-radius: 12px;

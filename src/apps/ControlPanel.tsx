@@ -73,7 +73,7 @@ type GuardQuarantineItem = { id: string; name: string; storedAt: string; size: n
 export default function ControlPanel({ win }: { win: WindowState }) {
   const t = useT();
   const initial = String(win.props?.tab ?? "programs") as Tab;
-  const [tab, setTab] = useState<Tab>(["programs", "system", "appearance", "ekran", "a11y", "datetime", "network", "bt", "hws", "power", "recovery", "sec", "compat"].includes(initial) ? initial : "programs");
+  const [tab, setTab] = useState<Tab>(["programs", "system", "appearance", "ekran", "a11y", "datetime", "network", "bt", "hws", "power", "recovery", "sec", "compat", "devices", "events"].includes(initial) ? initial : "programs");
   const [wineRuntime, setWineRuntime] = useState<WineRuntime>({ state: "checking" });
   const [wineTask, setWineTask] = useState<WineTask | null>(null);
   const [wineInstallError, setWineInstallError] = useState("");
