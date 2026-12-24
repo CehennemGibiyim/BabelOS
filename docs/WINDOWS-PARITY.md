@@ -22,7 +22,7 @@ BabelOS web kabuğudur.
 | Görev çubuğu / sistem tepsisi | Kısmi | Dock + menü çubuğu ve sistem tepsisi kümesi var: babeld durum noktası (sağlık yoklaması), pil, bağlantı ve saat göstergeleri; ^ düğmesi ayrıntı baloncuğunu (babeld/saat/pil/ağ) açar |
 | Pencere tutturma (snap) | Kısmi | Temel düzenler var; gelişmiş snap düzenleri yol haritasında |
 | Sanal masaüstleri | Kısmi | Hyprland çalışma alanları native tarafta var; web kabukta sınırlı |
-| Sağ tık bağlam menüleri | Kısmi | Uygulama içi menüler var; sistem genelinde değil |
+| Sağ tık bağlam menüleri | Kısmi | Sistem geneli yüzeylerin çoğu kapsanıyor: masaüstü arka planı (görünüm/sıralama, yeni klasör/dosya, pano yapıştır), masaüstü kısayolu (Aç, Özellikler, kurulu uygulamada Kaldır), dock simgesi (Aç, pencereyi kapat) ve pencere başlık çubuğu sistem menüsü (küçült/büyüt/kapat). Sistem çubuğu göstergeleri ve uygulama içerik alanları kendi menülerine sahip olmadıkça tarayıcının varsayılan menüsüne düşer |
 
 ## Dosyalar ve disk
 

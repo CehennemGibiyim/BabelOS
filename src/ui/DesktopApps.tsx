@@ -74,6 +74,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
 export function Dock({ active }: { active?: string }) {
   const t = useT();
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [dockMenu, setDockMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const windows = useOS(s => s.windows);
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
@@ -101,6 +102,10 @@ export function Dock({ active }: { active?: string }) {
     return (
       <button key={id} className="dock-button" data-app={id} data-running={!!win}
         data-active={win && win.id === active} aria-label={name} onClick={activate}
+        onContextMenu={e => {
+          e.preventDefault(); e.stopPropagation();
+          setDockMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 248)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 170)) });
+        }}
         onMouseEnter={() => setPreviewId(id)} onMouseLeave={() => setPreviewId((p) => (p === id ? null : p))}
         onFocus={() => setPreviewId(id)} onBlur={() => setPreviewId((p) => (p === id ? null : p))}>
         <AppIcon id={id} />
@@ -158,6 +163,30 @@ export function Dock({ active }: { active?: string }) {
       <span className="dock-divider dock-utilities" />
       {utilities.map(icon)}
     </nav>
+    {dockMenu && (() => {
+      const menuId = dockMenu.id;
+      const wins = windows.filter(w => w.appId === menuId);
+      const menuName = menuId.startsWith("custom:") ? custom.find(a => `custom:${a.id}` === menuId)?.name : t(`app.${menuId}`);
+      const act = (fn: () => void) => () => { setDockMenu(null); fn(); };
+      return (
+        <div className="menu-dismiss" style={{ position: "fixed" }} onClick={() => setDockMenu(null)}
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setDockMenu(null); }}>
+          <div className="tray-popup context-popup" style={{ left: dockMenu.x, top: dockMenu.y }} onClick={e => e.stopPropagation()} role="menu" aria-label={menuName ?? menuId} data-dock-menu>
+            <button className="menu-option" role="menuitem" onClick={act(() => {
+              const os = useOS.getState();
+              const top = [...wins].sort((a, b) => b.z - a.z)[0];
+              if (!top) os.openApp(menuId); else os.focusWindow(top.id);
+            })}><AppIcon id={menuId} />{t("ctx.open")}</button>
+            {wins.length > 0 && (
+              <button className="menu-option" role="menuitem" onClick={act(() => {
+                const os = useOS.getState();
+                for (const w of wins) os.closeWindow(w.id);
+              })}><X size={16} />{t(wins.length > 1 ? "ctx.closeAllWindows" : "ctx.closeWindow")}</button>
+            )}
+          </div>
+        </div>
+      );
+    })()}
     </>
   );
 }
