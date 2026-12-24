@@ -44,7 +44,7 @@ test("masaüstü kısayolu sağ tık: Aç uygulamayı başlatır", async ({ page
   await shortcut.click({ button: "right" });
   const menu = page.locator(".context-popup");
   await expect(menu).toBeVisible();
-  await menu.getByRole("button", { name: "Aç" }).click();
+  await menu.getByRole("button", { name: "Aç", exact: true }).click();
   await expect(page.locator(".os-window", { hasText: "Terminal" }).last()).toBeVisible({ timeout: 15000 });
 });
 
@@ -57,7 +57,7 @@ test("dock simgesi sağ tık: Aç ve Pencereyi kapat", async ({ page }) => {
   await expect(dockMenu).toBeVisible();
   // Çalışmıyorken kapat öğesi yok.
   await expect(dockMenu.getByRole("menuitem", { name: "Pencereyi kapat" })).toHaveCount(0);
-  await dockMenu.getByRole("menuitem", { name: "Aç" }).click();
+  await dockMenu.getByRole("menuitem", { name: "Aç", exact: true }).click();
   await expect(page.locator(".os-window", { hasText: "Dosyalar" }).last()).toBeVisible({ timeout: 15000 });
 
   // Şimdi çalışıyor: Pencereyi kapat görünür ve pencereyi kapatır.
