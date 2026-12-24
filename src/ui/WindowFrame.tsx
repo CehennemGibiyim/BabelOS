@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -11,6 +11,7 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
   const { focusWindow, closeWindow, minimizeWindow, toggleMaximize, setBounds } = useOS();
   const t = useT();
   const title = win.appId.startsWith("custom:") ? win.title : t(`app.${win.appId}`);
+  const [winMenu, setWinMenu] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const resize = useRef<{ dir: Dir; x: number; y: number; w: number; h: number; ox: number; oy: number } | null>(null);
 
@@ -127,6 +128,11 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
         style={{ background: "linear-gradient(180deg,rgba(255,255,255,.055),transparent)" }}
         onPointerDown={onPointerDown}
         onDoubleClick={e => { if (!(e.target as Element).closest("button")) toggleMaximize(win.id); }}
+        onContextMenu={e => {
+          if ((e.target as Element).closest("button")) return;
+          e.preventDefault();
+          setWinMenu({ x: Math.max(8, Math.min(e.clientX, window.innerWidth - 248)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 190)) });
+        }}
       >
         <AppIcon id={win.appId} className="size-6" />
         <div className={`min-w-0 truncate text-[13px] font-medium ${active ? "text-white/90" : "text-white/60"}`}>{title}</div>
@@ -142,6 +148,19 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
           </button>
         </div>
       </div>
+
+      {/* sağ tık sistem menüsü — başlık çubuğu */}
+      {winMenu && (
+        <div className="menu-dismiss" style={{ position: "fixed" }} onClick={() => setWinMenu(null)}
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setWinMenu(null); }}>
+          <div className="tray-popup context-popup" style={{ left: winMenu.x, top: winMenu.y }} onClick={e => e.stopPropagation()} role="menu" aria-label={title} data-window-menu>
+            <button className="menu-option" role="menuitem" onClick={() => { setWinMenu(null); minimizeWindow(win.id); }}><Minus />{t("menu.minimize")}</button>
+            <button className="menu-option" role="menuitem" onClick={() => { setWinMenu(null); toggleMaximize(win.id); }}>{win.maximized ? <Copy /> : <Square />}{t(win.maximized ? "menu.restore" : "menu.maximize")}</button>
+            <hr />
+            <button className="menu-option" role="menuitem" onClick={() => { setWinMenu(null); closeWindow(win.id); }}><X />{t("menu.close")}</button>
+          </div>
+        </div>
+      )}
 
       {/* içerik */}
       <div className="relative min-h-0 flex-1 overflow-hidden">{children}</div>

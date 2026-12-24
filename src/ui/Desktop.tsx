@@ -1,9 +1,10 @@
 import { LIVE_SCENES, appMeta } from "../os/appmeta";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronRight, Eye, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Wallpaper as Picture, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, ClipboardPaste, Eye, FilePlus, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Trash2, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
 import { isRtl, useT } from "../os/i18n";
 import { useOS } from "../os/store";
+import { removeApp } from "../os/forge";
 import { checkUpdate } from "../os/update";
 import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
@@ -75,7 +76,9 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
 }) {
   const t = useT();
   const [folder, setFolder] = useState(false);
+  const [fileForm, setFileForm] = useState(false);
   const [submenu, setSubmenu] = useState<"view" | "sort" | null>(null);
+  const fsClipboard = useOS(s => s.fsClipboard);
   const playing = useOS(s => s.settings.effects);
   const showIcons = useOS(s => s.settings.showIcons);
   const iconSize = useOS(s => s.settings.iconSize ?? "medium");
@@ -134,6 +137,24 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
             <button aria-label={t("m.folder")}><ArrowRight size={17} /></button>
           </form>
         ) : <button className="menu-option" onClick={() => setFolder(true)}><FolderPlus />{t("m.folder")}</button>}
+        {fileForm ? (
+          <form className="popup-search" onSubmit={e => {
+            e.preventDefault();
+            const name = String(new FormData(e.currentTarget).get("name")).trim();
+            const path = "/home/babel";
+            if (name && name !== "." && name !== ".." && !name.includes("/") && useOS.getState().writePath(`${path}/${name}`, "")) launch("files", { path });
+          }}>
+            <input name="name" required autoFocus placeholder={t("ctx.newFile")} pattern="[^/]+" />
+            <button aria-label={t("ctx.newFile")}><ArrowRight size={17} /></button>
+          </form>
+        ) : <button className="menu-option" onClick={() => setFileForm(true)}><FilePlus />{t("ctx.newFile")}</button>}
+        {fsClipboard && (
+          <button className="menu-option" onClick={() => {
+            const pasted = useOS.getState().pasteInto("/home/babel");
+            close();
+            if (pasted) useOS.getState().notify(t("files.copied", { n: fsClipboard.paths.length }), "", "📋", "ok");
+          }}><ClipboardPaste />{t("files.paste")}</button>
+        )}
         <button className="menu-option" onClick={() => launch("control", { tab: "ekran" })}><Monitor />{t("desk.display")}</button>
         <button className="menu-option" onClick={() => launch("settings", { tab: "gorunum" })}><Picture />{t("desk.personalize")}</button>
         <button className="menu-option" onClick={() => launch("extensions")}><Plug />{t("desk.extensions")}</button>
@@ -146,7 +167,19 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
         </button>
         {targetApp && <>
           <hr />
+          <button className="menu-option" onClick={() => {
+            close();
+            if (targetApp.id === "computer") useOS.getState().openApp("files", { path: "/" });
+            else useOS.getState().openApp(targetApp.id);
+          }}><AppIcon id={targetApp.id} />{t("ctx.open")}</button>
           <button className="menu-option" data-menu-props onClick={() => { onProps(targetApp); close(); }}>{t("m.props")}</button>
+          {targetApp.id.startsWith("custom:") && (
+            <button className="menu-option" onClick={() => {
+              if (!window.confirm(t("ctx.uninstallConfirm", { name: targetApp.name }))) return;
+              close();
+              void removeApp(targetApp.id.slice(7));
+            }}><Trash2 />{t("ctx.uninstall")}</button>
+          )}
         </>}
       </div>
     </div>
