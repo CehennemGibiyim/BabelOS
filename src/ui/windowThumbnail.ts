@@ -20,6 +20,7 @@ export function prepareWindowClone(source: HTMLElement, title: string): HTMLElem
   clone.removeAttribute("id");
   clone.removeAttribute("inert");
   clone.removeAttribute("data-window-id");
+  clone.removeAttribute("data-app-id");
   clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
   clone.querySelectorAll("iframe, webview, video, canvas").forEach((el) => {
     const placeholder = document.createElement("div");

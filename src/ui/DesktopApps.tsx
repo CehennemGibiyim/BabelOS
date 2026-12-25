@@ -7,6 +7,8 @@ import { useT } from "../os/i18n";
 import { buildFileEntries, fileOpenPath, searchEntries, type SearchEntry } from "../os/searchIndex";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
+import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
+import type { WindowState } from "../os/types";
 
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
 const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
@@ -71,6 +73,35 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   );
 }
 
+/** Dock önizleme satırındaki canlı pencere küçük resmi (DOM klonu). */
+const DOCK_THUMB_W = 96;
+function DockWindowThumb({ win }: { win: WindowState }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const { id, title, w: ww, h: wh, minimized } = win;
+  useEffect(() => {
+    const host = ref.current;
+    if (!host || minimized) return;
+    const src = document.querySelector<HTMLElement>(`[data-window-id="${CSS.escape(id)}"]`);
+    if (!src) return;
+    const naturalW = src.clientWidth || ww;
+    const naturalH = src.clientHeight || wh;
+    const scale = thumbnailScale(DOCK_THUMB_W, naturalW);
+    if (!(scale > 0)) return;
+    const clone = prepareWindowClone(src, title);
+    clone.dataset.thumbFor = id;
+    const wrap = document.createElement("div");
+    wrap.className = "ws-thumb-scale";
+    wrap.style.width = `${naturalW}px`;
+    wrap.style.height = `${naturalH}px`;
+    wrap.style.transform = `scale(${scale})`;
+    wrap.appendChild(clone);
+    host.replaceChildren(wrap);
+    return () => { host.replaceChildren(); };
+  }, [id, title, ww, wh, minimized]);
+  if (minimized) return null;
+  return <span className="dock-preview-thumb" style={{ aspectRatio: `${ww} / ${wh}` }} aria-hidden="true" inert ref={ref} />;
+}
+
 export function Dock({ active, overviewOpen, onToggleOverview }: { active?: string; overviewOpen?: boolean; onToggleOverview?: () => void }) {
   const t = useT();
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -89,10 +120,20 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
     if (!extra.includes(id)) extra.push(id);
   }
 
+  /* Önizleme satırına tıklamak pencereye geçirir (dock düğmesinin
+     kendi tıklama davranışına karışmaz). */
+  const activatePreviewWindow = (w: WindowState) => {
+    const os = useOS.getState();
+    setPreviewId(null);
+    os.setActiveWorkspace(w.workspace ?? 1);
+    os.focusWindow(w.id);
+  };
+
   function icon(id: string) {
     const name = id.startsWith("custom:") ? custom.find(a => `custom:${a.id}` === id)?.name : t(`app.${id}`);
     const win = windows.filter(w => w.appId === id).sort((a, b) => b.z - a.z)[0];
     const activate = () => {
+      setPreviewId(null);
       const os = useOS.getState();
       if (!win) os.openApp(id);
       else if (win.id === active) os.minimizeWindow(win.id);
@@ -118,9 +159,15 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
             </div>
             <ul className="dock-preview-list">
               {openWins.map((w) => (
-                <li key={w.id} className={w.id === active ? "is-active" : undefined}>
+                <li key={w.id} className={w.id === active ? "is-active" : undefined}
+                  onClick={(e) => { e.stopPropagation(); activatePreviewWindow(w); }}>
+                  {w.minimized
+                    ? <span className="dock-preview-min-icon" aria-hidden="true">{w.icon}</span>
+                    : <DockWindowThumb win={w} />}
                   <span className="dock-preview-win-title">{w.title || name}</span>
-                  {w.id === active && <span className="dock-preview-badge">{t("dock.active")}</span>}
+                  {w.minimized
+                    ? <span className="dock-preview-badge">{t("overview.minimized")}</span>
+                    : w.id === active && <span className="dock-preview-badge">{t("dock.active")}</span>}
                 </li>
               ))}
             </ul>

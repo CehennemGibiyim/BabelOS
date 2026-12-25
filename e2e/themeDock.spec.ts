@@ -52,6 +52,10 @@ test.describe("Tema ve dock önizleme", () => {
     const filesBtn = page.locator('.dock-button[data-app="files"]');
     await expect(filesBtn).toHaveAttribute("data-running", "true");
 
+    // Tıklama önizlemeyi kapatır; uzaklaşıp yeniden gelince açılır.
+    const previewEarly = page.locator("[data-dock-preview]");
+    await expect(previewEarly).toHaveCount(0);
+    await page.locator(".desktop").hover({ position: { x: 12, y: 220 } });
     await filesBtn.hover();
     const preview = page.locator("[data-dock-preview]");
     await expect(preview).toBeVisible();

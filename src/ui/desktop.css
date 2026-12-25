@@ -767,7 +767,7 @@
   left: 50%;
   transform: translateX(-50%);
   min-width: 214px;
-  max-width: 280px;
+  max-width: 300px;
   padding: 8px;
   background: var(--pop-bg);
   border: 1px solid #cde2ff2a;
@@ -776,7 +776,7 @@
   backdrop-filter: blur(24px) saturate(1.3);
   z-index: 50;
   text-align: start;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .dock-preview-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px 8px; }
 .dock-preview-icon { width: 22px; height: 22px; }
@@ -793,7 +793,7 @@
   padding: 6px 8px;
 }
 .dock-preview-list li.is-active { background: #8b5cf638; color: #fff; }
-.dock-preview-win-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-preview-win-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-preview-badge {
   margin-inline-start: auto;
   flex-shrink: 0;
@@ -802,6 +802,10 @@
   padding: 1px 7px;
   border-radius: 99px;
 }
+.dock-preview-list li { cursor: pointer; }
+.dock-preview-list li:hover { background: #ffffff22; color: #fff; }
+.dock-preview-thumb { position: relative; display: block; flex: none; width: 96px; min-height: 34px; max-height: 64px; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.08); pointer-events: none; }
+.dock-preview-min-icon { flex: none; width: 96px; display: grid; place-items: center; font-size: 22px; }
 
 /* Çalışma alanı geçişi + dock çalışma alanı göstergesi */
 @keyframes wsIn {
