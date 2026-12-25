@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent as RDragEvent } from "react";
 import { X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -85,6 +85,31 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
     return () => hosts.forEach((h) => h.replaceChildren());
   }, [windows, cardW, size]);
 
+  /* Sürükle-taşı: pencere çipi ya da liste öğesi başka karta bırakılınca
+     pencere o masaüstüne taşınır (panel açık kalır). */
+  const moveToWorkspace = useOS((s) => s.moveToWorkspace);
+  const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const onItemDragStart = (e: RDragEvent, id: string) => {
+    e.dataTransfer.setData("application/x-babel-window", id);
+    e.dataTransfer.setData("text/plain", id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  const onCardDragOver = (e: RDragEvent, n: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropTarget(n);
+  };
+  const onCardDragLeave = (e: RDragEvent, n: number) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setDropTarget((cur) => (cur === n ? null : cur));
+  };
+  const onCardDrop = (e: RDragEvent, n: number) => {
+    e.preventDefault();
+    setDropTarget(null);
+    const id = e.dataTransfer.getData("application/x-babel-window") || e.dataTransfer.getData("text/plain");
+    if (id && windows.some((w) => w.id === id)) moveToWorkspace(id, n);
+  };
+
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
   const gotoWorkspace = (workspace: number) => { setActiveWorkspace(workspace); onClose(); };
 
@@ -101,7 +126,8 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
             const wins = windows.filter((w) => (w.workspace ?? 1) === n).sort((a, b) => b.z - a.z);
             const rects = new Map(workspaceCardRects(windows, n, size.vw, size.vh).map((r) => [r.id, r]));
             return (
-              <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}`} aria-label={t("dock.ws", { n })}>
+              <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}${dropTarget === n ? " is-drop" : ""}`} aria-label={t("dock.ws", { n })}
+                onDragOver={(e) => onCardDragOver(e, n)} onDragLeave={(e) => onCardDragLeave(e, n)} onDrop={(e) => onCardDrop(e, n)}>
                 <button type="button" className="ws-card-head" data-nav-target onClick={() => gotoWorkspace(n)}>
                   {t("dock.ws", { n })}
                   {n === activeWorkspace && <span className="ws-card-badge">{t("overview.current")}</span>}
@@ -112,7 +138,8 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                     const r = rects.get(w.id);
                     if (!r) return null;
                     return (
-                      <button key={w.id} type="button" data-ws-window={w.id} data-nav-target
+                      <button key={w.id} type="button" draggable data-ws-window={w.id} data-nav-target
+                        onDragStart={(e) => onItemDragStart(e, w.id)} onDragEnd={() => setDropTarget(null)}
                         className={`ws-chip${w.minimized ? " is-min" : ""}`}
                         style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
                         title={w.title} aria-label={w.title}
@@ -127,7 +154,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                   <ul className="ws-list">
                     {wins.map((w) => (
                       <li key={w.id}>
-                        <button type="button" onClick={() => gotoWindow(n, w.id)}>
+                        <button type="button" draggable onDragStart={(e) => onItemDragStart(e, w.id)} onDragEnd={() => setDropTarget(null)} onClick={() => gotoWindow(n, w.id)}>
                           <span aria-hidden="true">{w.icon}</span><span>{w.title}</span>
                           {w.minimized && <em>{t("overview.minimized")}</em>}
                         </button>
