@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeBabeldUpdate } from "../src/os/hostUpdate";
+import { markNotifiedCheckedAt, normalizeBabeldUpdate, readNotifiedCheckedAt, shouldNotifyUpdate, type HostUpdateReport } from "../src/os/hostUpdate";
 
 test("hostUpdate normalize: bozuk yükler kapalı rapora düşer", () => {
   for (const bad of [null, undefined, 42, "nope", [], true]) {
@@ -40,4 +40,31 @@ test("hostUpdate normalize: checkedAt 0/negatif/bool geçersiz", () => {
   assert.equal(normalizeBabeldUpdate({ available: true, checkedAt: 0 }).checkedAt, null);
   assert.equal(normalizeBabeldUpdate({ available: true, checkedAt: -5 }).checkedAt, null);
   assert.equal(normalizeBabeldUpdate({ available: true, checkedAt: true }).checkedAt, null);
+});
+
+function report(partial: Partial<HostUpdateReport>): HostUpdateReport {
+  return { available: true, checkedAt: 1798177328, upgradable: 3, timerEnabled: true, error: null, ...partial };
+}
+
+test("hostUpdate notify: yeni denetim + bekleyen paket bildirir", () => {
+  assert.equal(shouldNotifyUpdate(report({}), 0), true);
+  assert.equal(shouldNotifyUpdate(report({ checkedAt: 200 }), 100), true);
+});
+
+test("hostUpdate notify: aynı/eski denetim sessiz kalır", () => {
+  assert.equal(shouldNotifyUpdate(report({ checkedAt: 100 }), 100), false);
+  assert.equal(shouldNotifyUpdate(report({ checkedAt: 100 }), 200), false);
+});
+
+test("hostUpdate notify: paket yoksa ya da bilinmiyorsa bildirim yok", () => {
+  assert.equal(shouldNotifyUpdate(report({ upgradable: 0 }), 0), false);
+  assert.equal(shouldNotifyUpdate(report({ upgradable: null }), 0), false);
+  assert.equal(shouldNotifyUpdate(report({ checkedAt: null }), 0), false);
+  assert.equal(shouldNotifyUpdate(report({ available: false, error: "x" }), 0), false);
+});
+
+test("hostUpdate notified deposu: depolama yokken çökmez", () => {
+  assert.equal(typeof readNotifiedCheckedAt(), "number");
+  assert.ok(readNotifiedCheckedAt() >= 0);
+  markNotifiedCheckedAt(123);
 });

@@ -81,3 +81,26 @@ export async function runBabeldUpdateCheck(timeoutMs = 40000): Promise<{ ok: boo
     if (timer) clearTimeout(timer);
   }
 }
+
+/** Son bildirimde esas alınan denetim zamanı (yerel depolama anahtarı). */
+export const UPDATE_NOTIFIED_KEY = "babelos-update-notified-checkedAt";
+
+/**
+ * Masaüstü bildirimi kararı: denetim geçen seferden yeniyse ve bekleyen
+ * paket varsa bir kez bildirilir. Aynı denetim tekrarlandıkça sessiz kalır.
+ */
+export function shouldNotifyUpdate(report: HostUpdateReport, lastNotifiedCheckedAt: number): boolean {
+  return report.available
+    && report.checkedAt != null && report.checkedAt > lastNotifiedCheckedAt
+    && report.upgradable != null && report.upgradable > 0;
+}
+
+/** Bildirilen son denetim zamanı; depo yoksa/bozuksa 0. */
+export function readNotifiedCheckedAt(): number {
+  try { return Number(localStorage.getItem(UPDATE_NOTIFIED_KEY)) || 0; } catch { return 0; }
+}
+
+/** Denetim zamanını bildirildi olarak işaretler (depo yoksa sessizce geçer). */
+export function markNotifiedCheckedAt(checkedAt: number): void {
+  try { localStorage.setItem(UPDATE_NOTIFIED_KEY, String(checkedAt)); } catch { /* yoksay */ }
+}

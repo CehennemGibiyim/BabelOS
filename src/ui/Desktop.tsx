@@ -6,6 +6,8 @@ import { isRtl, useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { removeApp } from "../os/forge";
 import { checkUpdate } from "../os/update";
+import { apiBase as runtimeApiBase, BABELD_API } from "../os/babeld";
+import { fetchBabeldUpdate, markNotifiedCheckedAt, readNotifiedCheckedAt, shouldNotifyUpdate } from "../os/hostUpdate";
 import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
 import { APP_ICON_IDS, AppIcon } from "./AppIcon";
@@ -398,6 +400,36 @@ export function Desktop() {
       });
     }, 8000);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Ana bilgisayar paket bildirimi: zamanlanmış denetim yeni sonuç
+     ürettiyse ve bekleyen paket varsa denetim başına bir kez bildirir.
+     Yalnız yerel kabukta (babeld) çalışır; web demosunda sessizdir. */
+  useEffect(() => {
+    if (runtimeApiBase() !== BABELD_API) return;
+    let cancelled = false;
+    const poll = async () => {
+      const report = await fetchBabeldUpdate();
+      if (cancelled || !report.available || report.checkedAt == null) return;
+      const seen = readNotifiedCheckedAt();
+      if (shouldNotifyUpdate(report, seen)) {
+        markNotifiedCheckedAt(report.checkedAt);
+        notify(t("update.hostNotifyT"), t("update.hostNotifyB", { n: report.upgradable ?? 0 }), "⬆️", "info");
+      } else if (report.checkedAt > seen) {
+        markNotifiedCheckedAt(report.checkedAt);
+      }
+    };
+    const initial = window.setTimeout(() => void poll(), 4000);
+    const interval = window.setInterval(() => void poll(), 10 * 60 * 1000);
+    const onFocus = () => void poll();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

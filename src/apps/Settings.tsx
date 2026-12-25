@@ -9,7 +9,7 @@ import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "
 import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { checkUpdate, type UpdateInfo } from "../os/update";
-import { fetchBabeldUpdate, runBabeldUpdateCheck, type HostUpdateReport } from "../os/hostUpdate";
+import { fetchBabeldUpdate, markNotifiedCheckedAt, readNotifiedCheckedAt, runBabeldUpdateCheck, shouldNotifyUpdate, type HostUpdateReport } from "../os/hostUpdate";
 import { apiBase as runtimeApiBase, BABELD_API } from "../os/babeld";
 import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
@@ -96,7 +96,13 @@ export function Settings({ win }: { win: WindowState }) {
     try {
       const r = await runBabeldUpdateCheck();
       if (!r.ok) setHostError(r.error || "error");
-      else if (r.report) setHostUpd(r.report);
+      else if (r.report) {
+        setHostUpd(r.report);
+        if (shouldNotifyUpdate(r.report, readNotifiedCheckedAt())) {
+          markNotifiedCheckedAt(r.report.checkedAt!);
+          notify(t("update.hostNotifyT"), t("update.hostNotifyB", { n: r.report.upgradable ?? 0 }), "⬆️", "info");
+        }
+      }
     } finally {
       setHostChecking(false);
     }
