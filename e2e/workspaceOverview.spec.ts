@@ -96,4 +96,43 @@ test.describe("Masaüstüne genel bakış", () => {
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
+
+  test("pencere çipi başka karta sürüklenince pencere taşınır", async ({ page }) => {
+    await page.goto("./");
+
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "2", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    await page.locator("[data-overview-button]").click();
+    const overview = page.locator("[data-workspace-overview]");
+    await expect(overview).toBeVisible();
+    const card1 = page.locator('[data-ws-card="1"]');
+    const card2 = page.locator('[data-ws-card="2"]');
+    const chip = card1.locator('[data-ws-window][title="Dosyalar"]');
+    await expect(chip).toHaveCount(1);
+
+    // Dosyalar çipini ws2 kartına sürükle: panel açık kalır, çip taşınır.
+    await chip.dragTo(card2.locator(".ws-screen"));
+    await expect(overview).toBeVisible();
+    await expect(card1.locator('[data-ws-window][title="Dosyalar"]')).toHaveCount(0);
+    await expect(card2.locator('[data-ws-window][title="Dosyalar"]')).toHaveCount(1);
+
+    // Kapat: etkin masaüstü hâlâ ws1, Dosyalar gizli; ws2'de görünür.
+    await page.keyboard.press("Escape");
+    await expect(overview).toBeHidden();
+    await expect(files).toBeHidden();
+    await page.locator(".dock-ws-dot", { hasText: "2" }).click();
+    await expect(files).toBeVisible();
+
+    // Temizlik.
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await page.locator(".dock-ws-dot", { hasText: "1" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
 });
