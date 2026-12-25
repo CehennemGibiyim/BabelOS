@@ -43,6 +43,41 @@ const journalFixtureLines = [
 ];
 writeFileSync(fakeJournalctl, "#!/bin/sh\n" + journalFixtureLines.map((row) => `printf '%s\\n' '${JSON.stringify(row)}'`).join("\n") + "\nprintf '%s\\n' 'bozuk satır'\n");
 chmodSync(fakeJournalctl, 0o755);
+const fakeBluetoothctl = join(fakeBin, "bluetoothctl");
+writeFileSync(fakeBluetoothctl, [
+  "#!/bin/sh",
+  "case \"$1\" in",
+  "show) echo 'Controller AA:BB:CC:DD:EE:FF (public)'; echo 'Name: test-host'; echo 'Powered: yes'; echo 'Discoverable: no'; echo 'Pairable: yes';;",
+  "devices) echo 'Device 11:22:33:44:55:66 Kulaklık'; echo 'Device 77:88:99:AA:BB:CC Fare';;",
+  "info) case \"$2\" in 11:22:33:44:55:66) echo 'Name: Kulaklık'; echo 'Paired: yes'; echo 'Connected: yes'; echo 'Icon: audio-headset';; *) echo 'Name: Fare'; echo 'Paired: yes'; echo 'Connected: no'; echo 'Icon: input-mouse';; esac;;",
+  "power) echo \"power $2\";;",
+  "connect) echo \"connected $2\";;",
+  "disconnect) echo \"disconnected $2\";;",
+  "*) echo unknown >&2; exit 1;;",
+  "esac",
+].join("\n") + "\n");
+chmodSync(fakeBluetoothctl, 0o755);
+const fakePactl = join(fakeBin, "pactl");
+writeFileSync(fakePactl, [
+  "#!/bin/sh",
+  "case \"$*\" in",
+  "\"info\") echo 'Server String: test'; echo 'Default Sink: alsa_output.test'; echo 'Default Source: alsa_input.test';;",
+  "\"list short sinks\") echo '42 alsa_output.test module-alsa RUNNING'; echo '43 alsa_output.usb module-usb IDLE';;",
+  "\"list short sources\") echo '7 alsa_input.test module-alsa RUNNING';;",
+  "\"get-sink-volume \"*) echo 'Volume: front-left: 42598 / 65% / -11.32 dB';;",
+  "\"get-source-volume \"*) echo 'Volume: front-left: 32768 / 50% / -18.06 dB';;",
+  "\"get-sink-mute \"*) echo 'Mute: no';;",
+  "\"get-source-mute \"*) echo 'Mute: yes';;",
+  "\"set-sink-volume \"*) echo \"vol $*\";;",
+  "\"set-source-volume \"*) echo \"vol $*\";;",
+  "\"set-sink-mute \"*) echo \"mute $*\";;",
+  "\"set-source-mute \"*) echo \"mute $*\";;",
+  "\"set-default-sink \"*) echo \"def $*\";;",
+  "\"set-default-source \"*) echo \"def $*\";;",
+  "*) echo \"unknown pactl $*\" >&2; exit 1;;",
+  "esac",
+].join("\n") + "\n");
+chmodSync(fakePactl, 0o755);
 const fakeLspci = join(fakeBin, "lspci");
 writeFileSync(fakeLspci, "#!/bin/sh\necho '00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics [8086:9a49]'\necho '05:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:06f0]'\n");
 chmodSync(fakeLspci, 0o755);
@@ -224,6 +259,38 @@ assert ev["events"][0]["level"] == "warn" and ev["events"][0]["unit"] == "sshd",
 assert ev["events"][1]["level"] == "err" and ev["events"][1]["unit"] == "babeld.service", ev["events"][1]
 assert ev["events"][1]["ts"] == 1700000000000, ev["events"][1]
 assert all(e["message"] for e in ev["events"])
+
+# Bluetooth envanteri: sahte bluetoothctl çıktısı ayrıştırılır; eylemler üyelik denetimli
+bt = b.collect_bluetooth()
+assert bt["available"] is True and bt["error"] is None, bt
+assert bt["controller"]["powered"] is True and bt["controller"]["name"] == "test-host", bt["controller"]
+assert bt["controller"]["address"] == "AA:BB:CC:DD:EE:FF"
+addrs = {d["address"]: d for d in bt["devices"]}
+assert addrs["11:22:33:44:55:66"]["connected"] is True and addrs["11:22:33:44:55:66"]["paired"] is True, addrs
+assert addrs["77:88:99:AA:BB:CC"]["connected"] is False
+result, error = b.bluetooth_power(True)
+assert error is None and result["power"] is True, (result, error)
+result, error = b.bluetooth_connect("11:22:33:44:55:66", False)
+assert error is None and result["connected"] is False, (result, error)
+result, error = b.bluetooth_connect("geçersiz", True)
+assert error and "geçersiz" in error, (result, error)
+result, error = b.bluetooth_connect("00:11:22:33:44:55", True)
+assert error and "bilinmeyen" in error, (result, error)
+
+# Ses envanteri: sahte pactl çıktısı ayrıştırılır; eylemler üyelik denetimli
+au = b.collect_audio()
+assert au["available"] is True and au["error"] is None, au
+assert au["defaultSink"] == "alsa_output.test" and au["defaultSource"] == "alsa_input.test", au
+assert au["sinks"][0]["volume"] == 65 and au["sinks"][0]["muted"] is False, au["sinks"]
+assert au["sources"][0]["muted"] is True
+result, error = b.audio_volume("sink", "alsa_output.test", 80)
+assert error is None and result["volume"] == 80, (result, error)
+result, error = b.audio_volume("sink", "yok-boyle-aygit", 10)
+assert error and "bilinmeyen" in error, (result, error)
+result, error = b.audio_mute("source", "alsa_input.test", False)
+assert error is None and result["muted"] is False, (result, error)
+result, error = b.audio_default("sink", "alsa_output.usb")
+assert error is None, (result, error)
 
 print("ALL UNIT OK")
 `;
@@ -468,6 +535,38 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(killGhost.status, 409, "olmayan süreç 409 dönmeli");
     const killBadPid = await api(killUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ pid: "1", confirm: true }) });
     assert.equal(killBadPid.status, 400);
+    // Bluetooth envanteri ucu: belirteçsiz 401; belirteçle 200 ve ayrıştırılmış liste.
+    assert.equal((await fetch(`${base}/api/runtime/bluetooth`)).status, 401);
+    const btRes = await api(`${base}/api/runtime/bluetooth`);
+    assert.equal(btRes.status, 200);
+    const btPayload = (await btRes.json()) as { available: boolean; controller: { powered: boolean; name: string } | null; devices: Array<{ address: string; connected: boolean }> };
+    assert.equal(btPayload.available, true);
+    assert.equal(btPayload.controller?.powered, true);
+    assert.ok(btPayload.devices.length >= 2 && btPayload.devices.every(d => d.address.includes(":")));
+    // Ses envanteri ucu: belirteçsiz 401; belirteçle 200 ve varsayılanlar.
+    assert.equal((await fetch(`${base}/api/runtime/audio`)).status, 401);
+    const auRes = await api(`${base}/api/runtime/audio`);
+    assert.equal(auRes.status, 200);
+    const auPayload = (await auRes.json()) as { available: boolean; defaultSink: string; sinks: Array<{ name: string; volume: number | null }> };
+    assert.equal(auPayload.available, true);
+    assert.equal(auPayload.defaultSink, "alsa_output.test");
+    assert.equal(auPayload.sinks[0].volume, 65);
+    // Bluetooth/ses eylemleri: köken kapısı, onay kapısı, biçim ve üyelik doğrulaması.
+    const btPowerUrl = `${base}/api/runtime/bluetooth/power`;
+    assert.equal((await api(btPowerUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ power: true, confirm: true }) })).status, 403);
+    assert.equal((await api(btPowerUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ power: true }) })).status, 400);
+    const btPowerOk = await api(btPowerUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ power: false, confirm: true }) });
+    assert.equal(btPowerOk.status, 200);
+    const btConnBad = await api(`${base}/api/runtime/bluetooth/connect`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ address: "geçersiz", connect: true, confirm: true }) });
+    assert.equal(btConnBad.status, 409);
+    const volUrl = `${base}/api/runtime/audio/volume`;
+    assert.equal((await api(volUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ kind: "sink", name: "alsa_output.test", volume: 999, confirm: true }) })).status, 400);
+    assert.equal((await api(volUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ kind: "sink", name: "yok-aygit", volume: 50, confirm: true }) })).status, 409);
+    const volOk = await api(volUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ kind: "sink", name: "alsa_output.test", volume: 80, confirm: true }) });
+    assert.equal(volOk.status, 200);
+    // Kötü gövdeli POST'lar sonrası bağlantı zehirlenmedi: sonraki GET hâlâ çalışır.
+    const btAfter = await api(`${base}/api/runtime/bluetooth`);
+    assert.equal(btAfter.status, 200);
     // Olaylar ucu: belirteçsiz 401; belirteçle her koşulda 200 ve dürüst available alanı.
     assert.equal((await fetch(`${base}/api/runtime/events`)).status, 401);
     const evRes = await api(`${base}/api/runtime/events`);

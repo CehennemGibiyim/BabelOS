@@ -2481,6 +2481,190 @@ def collect_events(limit=250):
     return {"available": True, "events": events[:limit], "error": None, "total": len(events)}
 
 
+BT_MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+
+
+def collect_bluetooth():
+    """Salt-okunur ana bilgisayar Bluetooth durumu (Denetim Masası BT sekmesi).
+
+    Yalnız sabit bluetoothctl alt komutları çalışır; bluetoothctl yoksa
+    available=False — uydurma aygıt üretilmez.
+    """
+    rc, out = _diag_run(["bluetoothctl", "show"], timeout=3)
+    if rc == -1:
+        return {"available": False, "controller": None, "devices": [], "error": "bluetoothctl kullanılamıyor"}
+    if rc != 0:
+        first = next((ln.strip() for ln in out.splitlines() if ln.strip()), "Bluetooth denetleyicisi okunamadı")
+        return {"available": False, "controller": None, "devices": [], "error": first[:200]}
+    controller = {"address": "", "name": "", "powered": False, "discoverable": False, "pairable": False}
+    for ln in out.splitlines():
+        s = ln.strip()
+        if s.startswith("Controller "):
+            rest = s[len("Controller "):]
+            controller["address"] = (rest.split("(")[0].strip() if "(" in rest else rest.strip())[:32]
+        elif s.startswith("Name:"):
+            controller["name"] = s[5:].strip()[:80]
+        elif s.startswith("Powered:"):
+            controller["powered"] = s[8:].strip().lower() == "yes"
+        elif s.startswith("Discoverable:"):
+            controller["discoverable"] = s[len("Discoverable:"):].strip().lower() == "yes"
+        elif s.startswith("Pairable:"):
+            controller["pairable"] = s[len("Pairable:"):].strip().lower() == "yes"
+    devices = []
+    rc2, out2 = _diag_run(["bluetoothctl", "devices"], timeout=3)
+    if rc2 == 0:
+        for ln in out2.splitlines()[:12]:
+            s = ln.strip()
+            if s.startswith("Device "):
+                s = s[len("Device "):]
+            parts = s.split(None, 1)
+            if not parts or not BT_MAC_RE.match(parts[0]):
+                continue
+            addr = parts[0].upper()
+            info = {"address": addr, "name": (parts[1].strip()[:80] if len(parts) > 1 else ""), "paired": False, "connected": False, "icon": ""}
+            rc3, out3 = _diag_run(["bluetoothctl", "info", addr], timeout=3)
+            if rc3 == 0:
+                for il in out3.splitlines():
+                    t = il.strip()
+                    if t.startswith("Name:"):
+                        info["name"] = t[5:].strip()[:80] or info["name"]
+                    elif t.startswith("Paired:"):
+                        info["paired"] = t[7:].strip().lower() == "yes"
+                    elif t.startswith("Connected:"):
+                        info["connected"] = t[10:].strip().lower() == "yes"
+                    elif t.startswith("Icon:"):
+                        info["icon"] = t[5:].strip()[:40]
+            devices.append(info)
+    return {"available": True, "controller": controller, "devices": devices, "error": None}
+
+
+def _pactl_names(kind):
+    rc, out = _diag_run(["pactl", "list", "short", kind], timeout=3)
+    names = []
+    if rc == 0:
+        for ln in out.splitlines()[:20]:
+            cols = ln.split()
+            if len(cols) >= 2:
+                names.append(cols[1][:160])
+    return names
+
+
+def _volume_pct(text):
+    i = (text or "").find("%")
+    if i < 0:
+        return None
+    j = i - 1
+    while j >= 0 and text[j].isdigit():
+        j -= 1
+    digs = text[j + 1:i]
+    return int(digs) if digs else None
+
+
+def _pactl_volume(kind, name):
+    rc, out = _diag_run(["pactl", "get-" + kind + "-volume", name], timeout=3)
+    return _volume_pct(out) if rc == 0 else None
+
+
+def _pactl_muted(kind, name):
+    rc, out = _diag_run(["pactl", "get-" + kind + "-mute", name], timeout=3)
+    t = (out or "").strip().lower() if rc == 0 else ""
+    if t.endswith("yes"):
+        return True
+    if t.endswith("no"):
+        return False
+    return None
+
+
+def collect_audio():
+    """Salt-okunur ana bilgisayar ses durumu (Denetim Masası Ses sekmesi).
+
+    pactl yoksa available=False — uydurma aygıt/ses düzeyi üretilmez.
+    """
+    rc, out = _diag_run(["pactl", "info"], timeout=3)
+    if rc == -1:
+        return {"available": False, "defaultSink": "", "defaultSource": "", "sinks": [], "sources": [], "error": "pactl kullanılamıyor"}
+    if rc != 0:
+        first = next((ln.strip() for ln in out.splitlines() if ln.strip()), "ses bilgisi okunamadı")
+        return {"available": False, "defaultSink": "", "defaultSource": "", "sinks": [], "sources": [], "error": first[:200]}
+    default_sink = ""
+    default_source = ""
+    for ln in out.splitlines():
+        s = ln.strip()
+        if s.startswith("Default Sink:"):
+            default_sink = s[len("Default Sink:"):].strip()[:160]
+        elif s.startswith("Default Source:"):
+            default_source = s[len("Default Source:"):].strip()[:160]
+
+    def endpoints(kind):
+        rows = []
+        for name in _pactl_names(kind + "s")[:8]:
+            rows.append({"name": name, "volume": _pactl_volume(kind, name), "muted": _pactl_muted(kind, name)})
+        return rows
+
+    return {"available": True, "defaultSink": default_sink, "defaultSource": default_source,
+            "sinks": endpoints("sink"), "sources": endpoints("source"), "error": None}
+
+
+def _action_error(rc, out, fallback):
+    if rc == -1:
+        return "komut kullanılamıyor"
+    first = next((ln.strip() for ln in out.splitlines() if ln.strip()), fallback)
+    return first[:200]
+
+
+def bluetooth_power(on):
+    rc, out = _diag_run(["bluetoothctl", "power", "on" if on else "off"], timeout=5)
+    if rc != 0:
+        return None, _action_error(rc, out, "Bluetooth gücü değiştirilemedi")
+    return {"ok": True, "power": bool(on)}, None
+
+
+def bluetooth_connect(address, connect):
+    if not isinstance(address, str) or not BT_MAC_RE.match(address):
+        return None, "geçersiz Bluetooth adresi"
+    addr = address.upper()
+    known = collect_bluetooth()
+    if not known["available"]:
+        return None, known["error"] or "Bluetooth kullanılamıyor"
+    if not any(d["address"] == addr for d in known["devices"]):
+        return None, "bilinmeyen aygıt"
+    rc, out = _diag_run(["bluetoothctl", "connect" if connect else "disconnect", addr], timeout=10)
+    if rc != 0:
+        return None, _action_error(rc, out, "bağlantı kurulamadı")
+    return {"ok": True, "address": addr, "connected": bool(connect)}, None
+
+
+def _audio_member(kind, name):
+    return isinstance(name, str) and name in _pactl_names(kind + "s")
+
+
+def audio_volume(kind, name, volume):
+    if kind not in ("sink", "source") or not _audio_member(kind, name):
+        return None, "bilinmeyen ses aygıtı"
+    rc, out = _diag_run(["pactl", "set-" + kind + "-volume", name, str(volume) + "%"], timeout=3)
+    if rc != 0:
+        return None, _action_error(rc, out, "ses düzeyi ayarlanamadı")
+    return {"ok": True, "kind": kind, "name": name, "volume": volume}, None
+
+
+def audio_mute(kind, name, muted):
+    if kind not in ("sink", "source") or not _audio_member(kind, name):
+        return None, "bilinmeyen ses aygıtı"
+    rc, out = _diag_run(["pactl", "set-" + kind + "-mute", name, "1" if muted else "0"], timeout=3)
+    if rc != 0:
+        return None, _action_error(rc, out, "sessiz durumu ayarlanamadı")
+    return {"ok": True, "kind": kind, "name": name, "muted": bool(muted)}, None
+
+
+def audio_default(kind, name):
+    if kind not in ("sink", "source") or not _audio_member(kind, name):
+        return None, "bilinmeyen ses aygıtı"
+    rc, out = _diag_run(["pactl", "set-default-" + kind, name], timeout=3)
+    if rc != 0:
+        return None, _action_error(rc, out, "varsayılan aygıt ayarlanamadı")
+    return {"ok": True, "kind": kind, "name": name}, None
+
+
 def collect_hardware():
     """Salt-okunur donanım envanteri (Aygıt Yöneticisi kaynağı).
 
@@ -2883,6 +3067,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/runtime/events", "/babelapi/runtime/events"):
             # Salt-okunur systemd journal olayları (Olay Görüntüleyicisi); belirteç kapılı.
             self._send(200, collect_events())
+        elif path in ("/api/runtime/bluetooth", "/babelapi/runtime/bluetooth"):
+            # Salt-okunur ana bilgisayar Bluetooth durumu (Denetim Masası BT sekmesi); belirteç kapılı.
+            self._send(200, collect_bluetooth())
+        elif path in ("/api/runtime/audio", "/babelapi/runtime/audio"):
+            # Salt-okunur ana bilgisayar ses durumu (Denetim Masası Ses sekmesi); belirteç kapılı.
+            self._send(200, collect_audio())
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
@@ -2973,6 +3163,68 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "device ve açık confirm=true gerekli"})
                 return
             result, error = operate_block_device(payload.get("device"), action)
+            if error:
+                self._send(409, {"error": error})
+            else:
+                self._send(200, result)
+            return
+
+        if path in ("/api/runtime/bluetooth/power", "/babelapi/runtime/bluetooth/power",
+                    "/api/runtime/bluetooth/connect", "/babelapi/runtime/bluetooth/connect",
+                    "/api/runtime/audio/volume", "/babelapi/runtime/audio/volume",
+                    "/api/runtime/audio/mute", "/babelapi/runtime/audio/mute",
+                    "/api/runtime/audio/default", "/babelapi/runtime/audio/default"):
+            # Gövde önce okunur: okunmamış gövdeli erken yanıtlar bağlantıyı zehirler.
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+                    return
+                raw = self.rfile.read(length)
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or payload.get("confirm") is not True:
+                self._send(400, {"error": "açık confirm=true gerekli"})
+                return
+            route = path.replace("/babelapi/", "/api/", 1)
+            if route.endswith("/bluetooth/power"):
+                if set(payload) != {"power", "confirm"} or not isinstance(payload.get("power"), bool):
+                    self._send(400, {"error": "power true/false gerekli"})
+                    return
+                result, error = bluetooth_power(payload["power"])
+            elif route.endswith("/bluetooth/connect"):
+                if set(payload) != {"address", "connect", "confirm"} or not isinstance(payload.get("address"), str) or not isinstance(payload.get("connect"), bool):
+                    self._send(400, {"error": "address ve connect gerekli"})
+                    return
+                result, error = bluetooth_connect(payload["address"], payload["connect"])
+            elif route.endswith("/audio/volume"):
+                vol = payload.get("volume")
+                if set(payload) != {"kind", "name", "volume", "confirm"} or payload.get("kind") not in ("sink", "source") or not isinstance(payload.get("name"), str) or isinstance(vol, bool) or not isinstance(vol, int) or vol < 0 or vol > 150:
+                    self._send(400, {"error": "kind, name ve 0-150 arası volume gerekli"})
+                    return
+                result, error = audio_volume(payload["kind"], payload["name"], vol)
+            elif route.endswith("/audio/mute"):
+                if set(payload) != {"kind", "name", "muted", "confirm"} or payload.get("kind") not in ("sink", "source") or not isinstance(payload.get("name"), str) or not isinstance(payload.get("muted"), bool):
+                    self._send(400, {"error": "kind, name ve muted gerekli"})
+                    return
+                result, error = audio_mute(payload["kind"], payload["name"], payload["muted"])
+            else:
+                if set(payload) != {"kind", "name", "confirm"} or payload.get("kind") not in ("sink", "source") or not isinstance(payload.get("name"), str):
+                    self._send(400, {"error": "kind ve name gerekli"})
+                    return
+                result, error = audio_default(payload["kind"], payload["name"])
             if error:
                 self._send(409, {"error": error})
             else:

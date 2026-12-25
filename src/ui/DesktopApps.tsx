@@ -318,6 +318,7 @@ const CP_SEARCH_TABS = [
   { id: "datetime", key: "cp.datetime" },
   { id: "network", key: "cp.network" },
   { id: "bt", key: "cp.bt" },
+  { id: "ses", key: "cp.sound" },
   { id: "hws", key: "cp.hardware" },
   { id: "power", key: "cp.power" },
   { id: "recovery", key: "cp.recovery" },

@@ -49,7 +49,7 @@ BabelOS web kabuğudur.
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
 | Sürücü kurulumu/güncelleme | Kısmi | Kurulumda `--nvidia` seçimi; otomatik sürücü güncelleme yok |
-| Bluetooth / ses ayarları | Kısmi | Servisler etkin (bluez, PipeWire); ayar yüzeyi sınırlı |
+| Bluetooth / ses ayarları | Kısmi | Denetim Masası'nda Bluetooth ve Ses sekmeleri: babeld üzerinden denetleyici durumu/gücü, kayıtlı aygıtlar (bağlan/bağlantıyı kes) + pactl ile çıkış/giriş aygıtları, ses düzeyi, sessiz ve varsayılan seçimi (sabit komutlar, üyelik denetimli). Web Bluetooth eşleştirme düğmesi tarayıcı tarafında kalır; eşleştirme (pairing) ve keşif taraması bilerek yok — kullanıcı onayı gerektiren akış bir eşleştirme ajanını (agent) ister. Web demosunda dürüst yok notu gösterilir |
 | Yazıcı paylaşımı | Yok | Samba dosya paylaşımı var; CUPS yazıcı köprüsü talebe bağlı yol haritasında |
 
 ## Uygulama ekosistemi
