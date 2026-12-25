@@ -133,6 +133,7 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
     const name = id.startsWith("custom:") ? custom.find(a => `custom:${a.id}` === id)?.name : t(`app.${id}`);
     const win = windows.filter(w => w.appId === id).sort((a, b) => b.z - a.z)[0];
     const activate = () => {
+      setPreviewId(null);
       const os = useOS.getState();
       if (!win) os.openApp(id);
       else if (win.id === active) os.minimizeWindow(win.id);
