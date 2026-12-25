@@ -70,6 +70,7 @@ test("hostUpdate notified deposu: depolama yokken çökmez", () => {
 });
 
 test("hostUpdate normalize: frequency ayrıştırması", () => {
+  assert.equal(normalizeBabeldUpdate({ available: true, frequency: "6h" }).frequency, "6h");
   assert.equal(normalizeBabeldUpdate({ available: true, frequency: "weekly" }).frequency, "weekly");
   assert.equal(normalizeBabeldUpdate({ available: true, frequency: "off" }).frequency, "off");
   assert.equal(normalizeBabeldUpdate({ available: true, frequency: "daily" }).frequency, "daily");
