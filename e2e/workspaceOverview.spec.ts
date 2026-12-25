@@ -209,7 +209,8 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(settings).toBeVisible();
     await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");
 
-    // Temizlik.
+    // Temizlik: Enter Ayarlar'ı öne getirdi; Dosyalar'ı dock'tan öne alıp kapat.
+    await page.locator('.dock-button[data-app="files"]').click();
     await files.getByRole("button", { name: "Kapat" }).click();
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
