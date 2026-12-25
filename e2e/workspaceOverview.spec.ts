@@ -26,7 +26,12 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(overview).toBeVisible();
     const card1 = page.locator('[data-ws-card="1"]');
     const card2 = page.locator('[data-ws-card="2"]');
-    await expect(card1.locator("[data-ws-window]", { hasText: "Dosyalar" })).toHaveCount(1);
+    // Çip aria-label ile bulunur: klon metinleri hasText'i yanıltır.
+    const chip = card1.locator('[data-ws-window][title="Dosyalar"]');
+    await expect(chip).toHaveCount(1);
+    // Canlı küçük resim: pencerenin DOM klonu çipin içinde ölçeklenir.
+    await expect(chip.locator("[data-thumb-for]")).toHaveCount(1);
+    await expect(chip.locator(".ws-thumb-scale")).toHaveCount(1);
     await expect(card2).toContainText("Boş masaüstü");
 
     // Boş karta tıkla: ws2'ye geçilir, panel kapanır, Dosyalar gizlenir.
@@ -38,7 +43,7 @@ test.describe("Masaüstüne genel bakış", () => {
     // Tekrar açıp Dosyalar kartına tıkla: ws1 + odak geri gelir.
     await page.locator("[data-overview-button]").click();
     await expect(overview).toBeVisible();
-    await page.locator('[data-ws-card="1"]').locator("[data-ws-window]", { hasText: "Dosyalar" }).click();
+    await page.locator('[data-ws-card="1"]').locator('[data-ws-window][title="Dosyalar"]').click();
     await expect(overview).toBeHidden();
     await expect(files).toBeVisible();
     await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");

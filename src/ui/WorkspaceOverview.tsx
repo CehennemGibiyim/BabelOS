@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { workspaceCardRects } from "../os/workspaceCards";
+import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
  * Masaüstüne genel bakış (sanal masaüstü önizlemesi): her çalışma alanı
@@ -27,6 +28,44 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  /* Canlı küçük resimler: kart genişliği ölçülür, her pencerenin DOM'u
+     çipine ölçekli klonlanır. Küçültülmüş pencereler klonlanmaz (dikdörtgen
+     + başlık yeterli); kaynak düğüm bulunamazsa da aynı yedek görünür. */
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const thumbRefs = useRef(new Map<string, HTMLSpanElement>());
+  const [cardW, setCardW] = useState(0);
+  useEffect(() => {
+    const screen = cardsRef.current?.querySelector<HTMLElement>(".ws-screen");
+    if (screen) setCardW(screen.clientWidth);
+  }, []);
+  useEffect(() => {
+    if (!cardW) return;
+    const hosts: HTMLSpanElement[] = [];
+    for (const w of windows) {
+      if (w.minimized) continue;
+      const host = thumbRefs.current.get(w.id);
+      const src = document.querySelector<HTMLElement>(`[data-window-id="${CSS.escape(w.id)}"]`);
+      if (!host || !src) continue;
+      const rect = workspaceCardRects([w], w.workspace ?? 1, size.vw, size.vh)[0];
+      if (!rect) continue;
+      const naturalW = src.clientWidth || w.w;
+      const naturalH = src.clientHeight || w.h;
+      const scale = thumbnailScale((rect.width / 100) * cardW, naturalW);
+      if (!(scale > 0)) continue;
+      const clone = prepareWindowClone(src, w.title);
+      clone.dataset.thumbFor = w.id;
+      const wrap = document.createElement("div");
+      wrap.className = "ws-thumb-scale";
+      wrap.style.width = `${naturalW}px`;
+      wrap.style.height = `${naturalH}px`;
+      wrap.style.transform = `scale(${scale})`;
+      wrap.appendChild(clone);
+      host.replaceChildren(wrap);
+      hosts.push(host);
+    }
+    return () => hosts.forEach((h) => h.replaceChildren());
+  }, [windows, cardW, size]);
+
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
   const gotoWorkspace = (workspace: number) => { setActiveWorkspace(workspace); onClose(); };
 
@@ -38,7 +77,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
           <button type="button" className="ws-overview-close" aria-label={t("overview.close")} onClick={onClose}><X size={16} /></button>
         </header>
         <p className="ws-overview-hint">{t("overview.hint")}</p>
-        <div className="ws-cards">
+        <div className="ws-cards" ref={cardsRef}>
           {Array.from({ length: count }, (_, i) => i + 1).map((n) => {
             const wins = windows.filter((w) => (w.workspace ?? 1) === n).sort((a, b) => b.z - a.z);
             const rects = new Map(workspaceCardRects(windows, n, size.vw, size.vh).map((r) => [r.id, r]));
@@ -59,6 +98,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                         style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
                         title={w.title} aria-label={w.title}
                         onClick={(e) => { e.stopPropagation(); gotoWindow(n, w.id); }}>
+                        <span className="ws-thumb" aria-hidden="true" inert ref={(el) => { if (el) thumbRefs.current.set(w.id, el); else thumbRefs.current.delete(w.id); }} />
                         <span className="ws-chip-label">{w.icon} {w.title}{w.minimized ? ` ${t("overview.minimized")}` : ""}</span>
                       </button>
                     );
