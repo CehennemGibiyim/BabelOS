@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import "./settingsWindows.css";
 import { Accessibility, Bluetooth, Blocks, Gamepad2, Globe2, Languages, Monitor, Paintbrush, Search, Shield, Smartphone, UserRound, RefreshCw, type LucideIcon } from "lucide-react";
 import { chatOnce, getPuter, listOllamaModels, ollamaAlive, providerLabel } from "../os/ai";
@@ -10,6 +10,7 @@ import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { checkUpdate, type UpdateInfo } from "../os/update";
 import { fetchBabeldUpdate, markNotifiedCheckedAt, readNotifiedCheckedAt, runBabeldUpdateCheck, setBabeldUpdateFrequency, shouldNotifyUpdate, type HostUpdateReport, type UpdateFrequency } from "../os/hostUpdate";
+import { filterSettingsSearch, settingsTextMatches } from "../os/settingsSearch";
 import { apiBase as runtimeApiBase, BABELD_API } from "../os/babeld";
 import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
@@ -59,11 +60,47 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: "update", titleKey: "win.settings.update", descKey: "win.settings.update.d", Icon: RefreshCw, tab: "update" },
 ];
 
+/** Arama dizini: panel/alan başlığı -> sekme + hedef panel kimliği (data-settings-target). */
+type SettingsSearchMeta = { id: string; tab: Tab; labelKey: string; keywords: string };
+const SETTINGS_SEARCH_INDEX: SettingsSearchMeta[] = [
+  { id: "theme", tab: "gorunum", labelKey: "set.theme.panel", keywords: "tema görünüm karanlık dark açık light koyu" },
+  { id: "accent", tab: "gorunum", labelKey: "set.accent.title", keywords: "vurgu renk accent color" },
+  { id: "taskbar", tab: "gorunum", labelKey: "set.taskbar.title", keywords: "görev çubuğu taskbar dock hizalama gizle" },
+  { id: "workspaces", tab: "gorunum", labelKey: "set.ws.panel", keywords: "masaüstü çalışma alanı workspace sanal çoklu" },
+  { id: "shortcuts", tab: "gorunum", labelKey: "set.shortcuts.title", keywords: "kısayol masaüstü shortcuts simgeleri" },
+  { id: "icons", tab: "gorunum", labelKey: "set.icons.title", keywords: "simge ikon icons uygulama simgeleri" },
+  { id: "language", tab: "gorunum", labelKey: "set.lang", keywords: "dil language çeviri locale arayüz dili" },
+  { id: "user", tab: "kullanici", labelKey: "set.user.panel", keywords: "kullanıcı user isim ad" },
+  { id: "keyboard", tab: "kullanici", labelKey: "set.kb.label", keywords: "klavye keyboard düzen layout tuş" },
+  { id: "ai", tab: "ai", labelKey: "set.ai.panel", keywords: "yapay zeka ai sağlayıcı provider ollama openai puter" },
+  { id: "models", tab: "ai", labelKey: "set.ai.models.panel", keywords: "model modeller endpoints uç nokta ollama" },
+  { id: "storage", tab: "depo", labelKey: "set.disk.panel", keywords: "depolama disk storage yedek backup kalıcı" },
+  { id: "app-install", tab: "uygulamalar", labelKey: "set.app.panel", keywords: "uygulama kur install paket package bapp ekle" },
+  { id: "signing", tab: "uygulamalar", labelKey: "set.sign.panel", keywords: "imza yayıncı güven anahtar key sign trust" },
+  { id: "ready-apps", tab: "uygulamalar", labelKey: "set.ready.panel", keywords: "hazır uygulamalar ready örnek mağaza" },
+  { id: "installed-apps", tab: "uygulamalar", labelKey: "set.apps.panel", keywords: "kurulu uygulamalar installed kaldır uninstall" },
+  { id: "update", tab: "update", labelKey: "set.update.panel", keywords: "güncelleme update sürüm version yükseltme" },
+  { id: "host-update", tab: "update", labelKey: "set.update.hostTitle", keywords: "ana bilgisayar host paket packages zamanlanmış timer sıklık frequency denetim" },
+  { id: "about", tab: "hakkinda", labelKey: "win.settings.system", keywords: "hakkında about sürüm version sistem system künye nebula" },
+];
+const SETTINGS_TAB_LABEL_KEYS: Record<Tab, string> = {
+  home: "win.settings.title",
+  gorunum: "set.tab.view",
+  ai: "set.tab.ai",
+  uygulamalar: "set.tab.apps",
+  kullanici: "set.tab.user",
+  depo: "set.tab.storage",
+  update: "set.tab.update",
+  hakkinda: "set.tab.about",
+};
+
 export function Settings({ win }: { win: WindowState }) {
   const t = useT();
   const { settings, patchAI, patchSettings, hardReset, notify, setFs } = useOS();
   const [tab, setTab] = useState<Tab>((win.props?.tab as Tab) ?? "home");
   const [homeQuery, setHomeQuery] = useState("");
+  const [pendingJump, setPendingJump] = useState<{ tab: Tab; id: string } | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [upd, setUpd] = useState<{ status: "idle" | "checking" | "latest" | "available" | "offline"; info?: UpdateInfo }>({ status: "idle" });
 
   async function runUpdateCheck() {
@@ -210,6 +247,42 @@ export function Settings({ win }: { win: WindowState }) {
     setTesting(false);
   };
 
+  /* Ayarlar araması: eşleşen panel/alanları çöz; tıklamada doğru sekmeye + panele atla. */
+  const searchResults = filterSettingsSearch(
+    SETTINGS_SEARCH_INDEX.map((e) => ({ ...e, label: e.id === "installed-apps" ? t(e.labelKey, { count: customApps.length }) : t(e.labelKey) })),
+    homeQuery,
+  );
+  const jumpToEntry = (entry: (typeof searchResults)[number]) => {
+    setPendingJump({ tab: entry.tab, id: entry.id });
+    setTab(entry.tab);
+    setHomeQuery("");
+  };
+  useEffect(() => {
+    if (!pendingJump || pendingJump.tab !== tab) return;
+    const target = document.querySelector<HTMLElement>(`[data-settings-target="${pendingJump.id}"]`);
+    setPendingJump(null);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.add("settings-jump-flash");
+    window.setTimeout(() => target.classList.remove("settings-jump-flash"), 1700);
+  }, [pendingJump, tab]);
+  const searchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && searchResults[0]) { e.preventDefault(); jumpToEntry(searchResults[0]); }
+    else if (e.key === "Escape") setHomeQuery("");
+  };
+  const renderSearchResults = (dropdown: boolean) => (homeQuery.trim() ? (
+    <div className={`win-settings-results${dropdown ? " is-dropdown" : ""}`} data-settings-results role="listbox" aria-label={t("win.settings.search.results")}>
+      <div className="win-settings-results-title">{t("win.settings.search.results")}</div>
+      {searchResults.length === 0 ? (
+        <div className="win-settings-results-none">{t("win.settings.search.none")}</div>
+      ) : searchResults.map((e) => (
+        <button key={e.id} type="button" data-settings-result={e.id} onMouseDown={(ev) => ev.preventDefault()} onClick={() => jumpToEntry(e)}>
+          <span>{e.label}</span><small>{t(SETTINGS_TAB_LABEL_KEYS[e.tab])}</small>
+        </button>
+      ))}
+    </div>
+  ) : null);
+
   const chooseCategory = (category: SettingsCategory) => {
     if (category.tab) { setTab(category.tab); return; }
     if (category.control) { useOS.getState().openApp("control", { tab: category.control }); return; }
@@ -222,9 +295,10 @@ export function Settings({ win }: { win: WindowState }) {
       {tab === "home" ? (
         <section className="win-settings-home" aria-label={t("win.settings.title")}>
           <h1>{t("win.settings.title")}</h1>
-          <label className="win-settings-search"><Search aria-hidden="true" size={18} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} /></label>
+          <label className="win-settings-search"><Search aria-hidden="true" size={18} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} onKeyDown={searchKeyDown} /></label>
+          {renderSearchResults(false)}
           <div className="win-settings-grid">
-            {SETTINGS_CATEGORIES.filter(({ titleKey, descKey }) => `${t(titleKey)} ${t(descKey)}`.toLocaleLowerCase().includes(homeQuery.toLocaleLowerCase())).map(({ id, titleKey, descKey, Icon, ...rest }) => (
+            {SETTINGS_CATEGORIES.filter(({ titleKey, descKey }) => settingsTextMatches(`${t(titleKey)} ${t(descKey)}`, homeQuery)).map(({ id, titleKey, descKey, Icon, ...rest }) => (
               <button key={id} className="win-settings-category" onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
                 <Icon aria-hidden="true" className="win-settings-icon" strokeWidth={1.7} />
                 <span><b>{t(titleKey)}</b><small>{t(descKey)}</small></span>
@@ -237,23 +311,23 @@ export function Settings({ win }: { win: WindowState }) {
           <header className="win-settings-detail-head">
             <button aria-label={t("win.settings.back")} onClick={() => setTab("home")}><span aria-hidden="true">←</span> {t("win.settings.back")}</button>
             <h1>{t("win.settings.title")}</h1>
-            <label className="win-settings-search"><Search aria-hidden="true" size={17} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} /></label>
+            <div className="win-settings-search-wrap"><label className="win-settings-search"><Search aria-hidden="true" size={17} /><input aria-label={t("win.settings.search")} placeholder={t("win.settings.search")} value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)} onKeyDown={searchKeyDown} onFocus={() => setSearchFocused(true)} onBlur={() => window.setTimeout(() => setSearchFocused(false), 140)} /></label>{searchFocused && renderSearchResults(true)}</div>
           </header>
           <div className="win-settings-detail">
             <nav className="win-settings-side" aria-label={t("win.settings.categories")}>
-              {SETTINGS_CATEGORIES.filter(c => (c.tab || c.control) && `${t(c.titleKey)} ${t(c.descKey)}`.toLocaleLowerCase().includes(homeQuery.toLocaleLowerCase())).map(({ id, titleKey, descKey, Icon, ...rest }) => (
+              {SETTINGS_CATEGORIES.filter(c => (c.tab || c.control) && settingsTextMatches(`${t(c.titleKey)} ${t(c.descKey)}`, homeQuery)).map(({ id, titleKey, descKey, Icon, ...rest }) => (
                 <button key={id} aria-label={t(titleKey)} onClick={() => chooseCategory({ id, titleKey, descKey, Icon, ...rest })}>
                   <Icon aria-hidden="true" size={17} /><span>{t(titleKey)}</span>
                 </button>
               ))}
-              <button aria-label={t("set.tab.ai")} onClick={() => setTab("ai")}><Shield size={17}/><span>{t("set.tab.ai")}</span></button>
-              <button aria-label={t("set.tab.storage")} onClick={() => setTab("depo")}><Monitor size={17}/><span>{t("set.tab.storage")}</span></button>
+              {settingsTextMatches(t("set.tab.ai"), homeQuery) && <button aria-label={t("set.tab.ai")} onClick={() => setTab("ai")}><Shield size={17}/><span>{t("set.tab.ai")}</span></button>}
+              {settingsTextMatches(t("set.tab.storage"), homeQuery) && <button aria-label={t("set.tab.storage")} onClick={() => setTab("depo")}><Monitor size={17}/><span>{t("set.tab.storage")}</span></button>}
             </nav>
             <main className="win-settings-content">
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {tab === "ai" && (
           <>
-            <Panel title={t("set.ai.panel")}>
+            <div data-settings-target="ai"><Panel title={t("set.ai.panel")}>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
                   { id: "auto", title: t("set.prov.auto.t"), desc: t("set.prov.auto.d") },
@@ -289,9 +363,9 @@ export function Settings({ win }: { win: WindowState }) {
                 <span><b>{t("set.ai.localOnly")}</b><span className="mt-1 block text-white/45">{t("set.ai.localOnlyHint")}</span></span>
               </label>
               {test && <pre className="mt-3 whitespace-pre-wrap rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3 font-mono text-[11.5px] text-emerald-100/80">{test}</pre>}
-            </Panel>
+            </Panel></div>
 
-            <Panel title={t("set.ai.models.panel")}>
+            <div data-settings-target="models"><Panel title={t("set.ai.models.panel")}>
               <div className="grid gap-3 sm:grid-cols-2">
                 {settings.ai.provider === "puter" && <Field label={t("set.f.puterModel")} value={settings.ai.puterModel} onChange={(v) => patchAI({ puterModel: v })} mono />}
                 {settings.ai.provider === "ollama" && (
@@ -325,13 +399,13 @@ export function Settings({ win }: { win: WindowState }) {
                 </label>
               </div>
               <p className="mt-3 text-[11.5px] leading-relaxed text-white/35">{t("set.ai.footer")}</p>
-            </Panel>
+            </Panel></div>
           </>
         )}
 
         {tab === "gorunum" && (
           <div className="grid items-start gap-7 p-1 md:grid-cols-[1.3fr_1fr]">
-            <Panel title={t("set.theme.panel")}>
+            <div data-settings-target="theme"><Panel title={t("set.theme.panel")}>
               <Segmented
                 value={settings.theme}
                 onChange={(v) => patchSettings({ theme: v })}
@@ -342,8 +416,8 @@ export function Settings({ win }: { win: WindowState }) {
                 ]}
               />
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.theme.note")}</p>
-            </Panel>
-            <Panel title={t("set.accent.title")}>
+            </Panel></div>
+            <div data-settings-target="accent"><Panel title={t("set.accent.title")}>
               <div role="group" aria-label={t("set.accent.title")} className="flex flex-wrap gap-2">
                 {ACCENT_COLORS.map(({ value, labelKey }) => <button key={value} type="button" title={t(labelKey)} aria-label={t(labelKey)} aria-pressed={settings.accent === value}
                   onClick={() => patchSettings({ accent: value })}
@@ -358,8 +432,8 @@ export function Settings({ win }: { win: WindowState }) {
                   onChange={e => patchSettings({ accent: e.target.value })} className="size-9 cursor-pointer rounded-md border border-white/20 bg-transparent p-0.5" />
               </label>
               <p className="mt-3 text-[11px] leading-relaxed text-white/55">{t("set.accent.hint")}</p>
-            </Panel>
-            <Panel title={t("set.taskbar.title")}>
+            </Panel></div>
+            <div data-settings-target="taskbar"><Panel title={t("set.taskbar.title")}>
               <Segmented
                 value={settings.dockAlignment ?? "center"}
                 onChange={(v) => patchSettings({ dockAlignment: v as "left" | "center" })}
@@ -374,17 +448,17 @@ export function Settings({ win }: { win: WindowState }) {
                   onChange={e => patchSettings({ dockAutoHide: e.target.checked })} />
               </label>
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.taskbar.hint")}</p>
-            </Panel>
-            <Panel title={t("set.ws.panel")}>
+            </Panel></div>
+            <div data-settings-target="workspaces"><Panel title={t("set.ws.panel")}>
               <Segmented
                 value={String(settings.workspaces ?? 1)}
                 onChange={(v) => patchSettings({ workspaces: Number(v) })}
                 options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
               />
               <p className="mt-2.5 text-[11px] leading-relaxed text-white/55">{t("set.ws.note")}</p>
-            </Panel>
+            </Panel></div>
             <Appearance />
-            <Panel title={t("set.shortcuts.title")}>
+            <div data-settings-target="shortcuts"><Panel title={t("set.shortcuts.title")}>
               <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.shortcuts.hint")}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
@@ -401,8 +475,8 @@ export function Settings({ win }: { win: WindowState }) {
                   </label>;
                 })}
               </div>
-            </Panel>
-            <Panel title={t("set.icons.title")}>
+            </Panel></div>
+            <div data-settings-target="icons"><Panel title={t("set.icons.title")}>
               <p className="mb-3 text-[11px] leading-relaxed text-white/55">{t("set.icons.hint")}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {APPS.map(app => {
@@ -421,8 +495,8 @@ export function Settings({ win }: { win: WindowState }) {
                   </label>;
                 })}
               </div>
-            </Panel>
-            <label className="block">
+            </Panel></div>
+            <div data-settings-target="language"><label className="block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.lang")}</span>
               <select
                 value={settings.locale}
@@ -436,14 +510,14 @@ export function Settings({ win }: { win: WindowState }) {
                 ))}
               </select>
               <span className="mt-2.5 block text-xs leading-relaxed text-white/60">{t("set.lang.hint")}</span>
-            </label>
+            </label></div>
           </div>
         )}
 
         {tab === "kullanici" && (
-          <Panel title={t("set.user.panel")}>
+          <div data-settings-target="user"><Panel title={t("set.user.panel")}>
             <Field label={t("set.user.name")} value={settings.user} onChange={(v) => patchSettings({ user: v })} />
-            <label className="mt-4 block">
+            <div data-settings-target="keyboard"><label className="mt-4 block">
               <span className="mb-3 block text-[15px] font-semibold">{t("set.kb.label")}</span>
               <select
                 value={settings.kbLayout}
@@ -460,14 +534,14 @@ export function Settings({ win }: { win: WindowState }) {
                 ))}
               </select>
               <span className="mt-2.5 block text-xs leading-relaxed text-white/60">{t("set.kb.hint")}</span>
-            </label>
+            </label></div>
             <div className="mt-3 text-[12px] text-white/45">{t("set.user.hint")}</div>
-          </Panel>
+          </Panel></div>
         )}
 
         {tab === "depo" && (
           <>
-            <Panel title={t("set.disk.panel")}>
+            <div data-settings-target="storage"><Panel title={t("set.disk.panel")}>
               <div className="space-y-1.5 text-[12.5px] text-white/60">
                 {diskStatus !== "ready" && <div role="note">{t("set.disk.temporary")}</div>}
                 <div>{t("set.disk.usage", { files: usage.files ?? 0, dirs: usage.dirs ?? 0, bytes: formatBytes(usage.bytes ?? 0) })}</div>
@@ -525,13 +599,13 @@ export function Settings({ win }: { win: WindowState }) {
                   {t("set.disk.reset")}
                 </Btn>
               </div>
-            </Panel>
+            </Panel></div>
           </>
         )}
 
         {tab === "uygulamalar" && (
           <>
-            <Panel title={t("set.app.panel")}>
+            <div data-settings-target="app-install"><Panel title={t("set.app.panel")}>
               <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.app.intro")}</p>
               <div className="flex flex-wrap gap-2">
                 <Btn variant="primary" onClick={() => pickPackageFile()}>{t("set.app.pick")}</Btn>
@@ -550,9 +624,9 @@ export function Settings({ win }: { win: WindowState }) {
                   else notify(t("set.app.demoFail"), demo.error?.message ?? "", "err");
                 }}>{t("set.app.demoDl")}</Btn>
               </div>
-            </Panel>
+            </Panel></div>
 
-            <Panel title={t("set.sign.panel")}>
+            <div data-settings-target="signing"><Panel title={t("set.sign.panel")}>
               <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.sign.intro")}</p>
               {!identity ? (
                 <div className="flex flex-wrap items-end gap-2">
@@ -599,7 +673,7 @@ export function Settings({ win }: { win: WindowState }) {
                   ))}
                 </ul>
               )}
-            </Panel>
+            </Panel></div>
 
             <Panel title={t("set.revoke.panel", { count: revoked.length })}>
               <p className="mb-2 text-[12px] leading-snug text-white/50">{t("set.revoke.intro")}</p>
@@ -648,7 +722,7 @@ export function Settings({ win }: { win: WindowState }) {
               </div>
             </Panel>
 
-            <Panel title={t("set.ready.panel")}>
+            <div data-settings-target="ready-apps"><Panel title={t("set.ready.panel")}>
               <p className="mb-3 text-[12px] leading-snug text-white/50">{t("set.ready.intro")}</p>
               <div className="space-y-2">
                 {READY_APPS.map((app) => {
@@ -674,9 +748,9 @@ export function Settings({ win }: { win: WindowState }) {
                   );
                 })}
               </div>
-            </Panel>
+            </Panel></div>
 
-            <Panel title={t("set.apps.panel", { count: customApps.length })}>
+            <div data-settings-target="installed-apps"><Panel title={t("set.apps.panel", { count: customApps.length })}>
               {!customApps.length && <div className="text-[12px] text-white/40">{t("set.apps.empty")}</div>}
               <div className="space-y-2">
                 {customApps.map((app) => (
@@ -713,12 +787,12 @@ export function Settings({ win }: { win: WindowState }) {
                   </div>
                 ))}
               </div>
-            </Panel>
+            </Panel></div>
           </>
         )}
 
         {tab === "update" && (
-          <Panel title={t("set.update.panel")}>
+          <div data-settings-target="update"><Panel title={t("set.update.panel")}>
             <div className="space-y-3" data-update-panel>
               <div className="flex items-center gap-2 text-[12.5px]">
                 <span className="text-white/55">{t("set.update.current")}</span>
@@ -752,7 +826,7 @@ export function Settings({ win }: { win: WindowState }) {
                 </div>
               )}
               <p className="text-[11px] leading-relaxed text-white/45">{t("set.update.note")}</p>
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-host-update>
+              <div data-settings-target="host-update"><div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-host-update>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[12.5px] font-semibold text-white/90">{t("set.update.hostTitle")}</span>
                   <Btn size="sm" disabled={!hostLocal || hostChecking} onClick={() => void runHostCheckNow()}>
@@ -796,13 +870,13 @@ export function Settings({ win }: { win: WindowState }) {
                   {hostFreqBusy && <span className="text-white/45">{t("set.update.checking")}</span>}
                 </div>
                 {hostError && <p role="alert" className="mt-2 text-[12px] text-amber-200">{hostError}</p>}
-              </div>
+              </div></div>
             </div>
-          </Panel>
+          </Panel></div>
         )}
 
         {tab === "hakkinda" && (
-          <Panel title={`BabelOS ${pkg.version} — Nebula`}>
+          <div data-settings-target="about"><Panel title={`BabelOS ${pkg.version} — Nebula`}>
             <div className="space-y-2 text-[12.5px] text-white/55">
               <div>{t("set.about.tagline")}</div>
               <div>{t("set.about.stats", { count: APPS.length })}</div>
@@ -826,7 +900,7 @@ export function Settings({ win }: { win: WindowState }) {
                 platform: {(navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform || navigator.platform || "?"}
               </div>
             </div>
-          </Panel>
+          </Panel></div>
         )}
               </div>
             </main>
