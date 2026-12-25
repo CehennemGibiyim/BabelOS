@@ -2794,6 +2794,8 @@ def _update_frequency_from_timer(enabled):
     if not match:
         return "unknown"
     value = match.group(1)
+    if value in ("6h",):
+        return "6h"
     if value in ("24h", "1d"):
         return "daily"
     if value in ("7d", "1week"):
@@ -2803,7 +2805,7 @@ def _update_frequency_from_timer(enabled):
 
 def set_update_frequency(frequency):
     """Denetim sıklığını sabit şablonlarla ayarlar; hata olursa önceki
-    birim geri yüklenir. Yalnız daily/weekly/off kabul edilir."""
+    birim geri yüklenir. Yalnız 6h/daily/weekly/off kabul edilir."""
     if frequency == "off":
         rc, out = _diag_run(["systemctl", "disable", "--now", "babelos-update.timer"], timeout=15)
         if rc != 0:
@@ -2811,9 +2813,9 @@ def set_update_frequency(frequency):
         report = collect_update()
         report["ok"] = True
         return report, None
-    if frequency not in ("daily", "weekly"):
+    if frequency not in ("6h", "daily", "weekly"):
         return None, "geçersiz sıklık"
-    content = _update_timer_template("24h" if frequency == "daily" else "7d")
+    content = _update_timer_template({"6h": "6h", "daily": "24h", "weekly": "7d"}[frequency])
     previous = None
     try:
         with open(UPDATE_TIMER_PATH, encoding="utf-8") as fh:
@@ -3398,8 +3400,8 @@ class Handler(BaseHTTPRequestHandler):
                 result, error = run_update_check()
             elif route.endswith("/update/frequency"):
                 freq = payload.get("frequency")
-                if set(payload) != {"frequency", "confirm"} or freq not in ("daily", "weekly", "off"):
-                    self._send(400, {"error": "frequency daily/weekly/off gerekli"})
+                if set(payload) != {"frequency", "confirm"} or freq not in ("6h", "daily", "weekly", "off"):
+                    self._send(400, {"error": "frequency 6h/daily/weekly/off gerekli"})
                     return
                 result, error = set_update_frequency(freq)
             elif route.endswith("/bluetooth/power"):

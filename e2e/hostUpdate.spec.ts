@@ -15,6 +15,7 @@ test("Güncelleme sekmesi web demosunda ana bilgisayar bölümünü dürüstçe 
   await expect(host.getByRole("button", { name: "Şimdi denetle" })).toBeDisabled();
   // Sıklık düğmeleri de web demosunda devre dışıdır.
   await expect(host.getByRole("button", { name: "Kapalı", exact: true })).toBeDisabled();
+  await expect(host.getByRole("button", { name: "6 saatte bir", exact: true })).toBeDisabled();
   await expect(host.getByRole("button", { name: "Günlük", exact: true })).toBeDisabled();
   await expect(host.getByRole("button", { name: "Haftalık", exact: true })).toBeDisabled();
 });

@@ -8,7 +8,7 @@
 
 import { apiBase, babeldFetch } from "./babeld";
 
-export type UpdateFrequency = "daily" | "weekly" | "off";
+export type UpdateFrequency = "6h" | "daily" | "weekly" | "off";
 
 export interface HostUpdateReport {
   available: boolean;
@@ -42,7 +42,7 @@ export function normalizeBabeldUpdate(payload: unknown): HostUpdateReport {
     checkedAt: available ? intOrNull(root.checkedAt) : null,
     upgradable: available ? upgradable : null,
     timerEnabled: available && root.timerEnabled === true,
-    frequency: !available ? "unknown" : (root.frequency === "daily" || root.frequency === "weekly" || root.frequency === "off" ? root.frequency : "unknown"),
+    frequency: !available ? "unknown" : (root.frequency === "6h" || root.frequency === "daily" || root.frequency === "weekly" || root.frequency === "off" ? root.frequency : "unknown"),
     error: available ? null : str(root.error) || "unavailable",
   };
 }
