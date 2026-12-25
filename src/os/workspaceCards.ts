@@ -1,5 +1,8 @@
 import type { WindowState } from "./types";
 
+/** Çalışma alanı üst sınırı — Ayarlar'daki seçeneklerle (1–4) uyumlu tutulur. */
+export const MAX_WORKSPACES = 4;
+
 /** Genel bakış kartındaki bir pencere dikdörtgeni (yüzde birimi). */
 export interface WorkspaceCardRect {
   id: string;

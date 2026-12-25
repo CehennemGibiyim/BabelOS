@@ -135,4 +135,36 @@ test.describe("Masaüstüne genel bakış", () => {
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
+  test("yeni masaüstü düğmesi kart sayısını artırır", async ({ page }) => {
+    await page.goto("./");
+
+    // İki masaüstüyle başla (Ayarlar ws1'de kalır).
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "2", exact: true }).click();
+    await expect(page.locator(".dock-ws-dot")).toHaveCount(2);
+
+    // Paneli aç, + düğmesiyle üçüncü masaüstünü ekle: panel açık kalır.
+    await page.locator("[data-overview-button]").click();
+    const overview = page.locator("[data-workspace-overview]");
+    await expect(overview).toBeVisible();
+    await page.locator("[data-add-workspace]").click();
+    const card3 = page.locator('[data-ws-card="3"]');
+    await expect(card3).toBeVisible();
+    await expect(card3).toContainText("Boş masaüstü");
+    await expect(page.locator(".dock-ws-dot")).toHaveCount(3);
+    await expect(overview).toBeVisible();
+
+    // Yeni karta tıklamak o masaüstüne geçer.
+    await card3.locator(".ws-screen").click();
+    await expect(overview).toBeHidden();
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("3");
+
+    // Temizlik: ws1'e dönüp sayıyı 1'e al.
+    await page.locator(".dock-ws-dot", { hasText: "1" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
+
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent as RDragEvent } from "react";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { moveNavIndex, workspaceCardRects } from "../os/workspaceCards";
+import { MAX_WORKSPACES, moveNavIndex, workspaceCardRects } from "../os/workspaceCards";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
@@ -110,6 +110,17 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
     if (id && windows.some((w) => w.id === id)) moveToWorkspace(id, n);
   };
 
+  /* Yeni masaüstü: sayı bir artırılır (üst sınır MAX_WORKSPACES), panel
+     açık kalır ve odak yeni kartın başlığına taşınır. */
+  const patchSettings = useOS((s) => s.patchSettings);
+  const addWorkspace = () => {
+    if (count >= MAX_WORKSPACES) return;
+    patchSettings({ workspaces: count + 1 });
+    requestAnimationFrame(() => {
+      panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${count + 1}"] .ws-card-head`)?.focus();
+    });
+  };
+
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
   const gotoWorkspace = (workspace: number) => { setActiveWorkspace(workspace); onClose(); };
 
@@ -165,6 +176,12 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
               </section>
             );
           })}
+          {count < MAX_WORKSPACES && (
+            <button type="button" className="ws-add-card" data-add-workspace data-nav-target aria-label={t("overview.add")} onClick={addWorkspace}>
+              <Plus size={28} />
+              <span>{t("overview.add")}</span>
+            </button>
+          )}
         </div>
       </section>
     </div>
