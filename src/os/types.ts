@@ -77,6 +77,8 @@ export interface Settings {
   onboardingCompleted?: boolean;
   /** Son açılan uygulamalar (MRU, en yeni başta); Başlat menüsünde gösterilir. */
   recentApps?: string[];
+  /** Çalışma alanı özel adları (dizin n-1 → n. masaüstünün adı); boşsa varsayılan etiket. */
+  workspaceNames?: string[];
   wallpaper: string;
   accent: string;
   effects: boolean;

@@ -856,6 +856,7 @@
 .ws-card-remove:focus-visible { outline: 2px solid var(--accent, #7c5cff); outline-offset: 2px; opacity: 1; }
 .ws-card-head { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.92); margin-bottom: 8px; background: none; border: 0; padding: 0; cursor: pointer; }
 .ws-card-badge { font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent, #7c5cff); color: #fff; }
+.ws-card-rename { width: 170px; max-width: 100%; margin-bottom: 8px; padding: 3px 8px; font-size: 13px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--accent, #7c5cff); border-radius: 6px; outline: none; }
 .ws-screen { position: relative; width: 100%; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: linear-gradient(160deg, rgba(124, 92, 255, 0.16), rgba(10, 14, 24, 0.55)); overflow: hidden; cursor: pointer; }
 .ws-card.is-active .ws-screen { border-color: var(--accent, #7c5cff); box-shadow: 0 0 0 2px var(--accent, #7c5cff); }
 .ws-empty { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, 0.45); font-size: 12px; }

@@ -9,6 +9,7 @@ import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 import { MAX_RECENT_APPS } from "../os/recentApps";
+import { workspaceDisplayName } from "../os/workspaceCards";
 import type { WindowState } from "../os/types";
 
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
@@ -110,6 +111,7 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   const windows = useOS(s => s.windows);
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
+  const workspaceNames = useOS(s => s.settings.workspaceNames);
   const startMenu = useOS(s => s.startMenu);
   const dockAlignment = useOS(s => s.settings.dockAlignment ?? "center");
   const dockAutoHide = useOS(s => s.settings.dockAutoHide ?? false);
@@ -192,7 +194,8 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
         <div className="dock-ws" role="group" aria-label={t("dock.ws.group")}>
           {Array.from({ length: workspaces }, (_, i) => (
             <button key={i} type="button" className={`dock-ws-dot${activeWorkspace === i + 1 ? " on" : ""}`}
-              aria-label={t("dock.ws", { n: i + 1 })}
+              aria-label={workspaceDisplayName(workspaceNames, i + 1) ?? t("dock.ws", { n: i + 1 })}
+              title={workspaceDisplayName(workspaceNames, i + 1) ?? t("dock.ws", { n: i + 1 })}
               aria-current={activeWorkspace === i + 1 ? "true" : undefined}
               onClick={() => useOS.getState().setActiveWorkspace(i + 1)}>{i + 1}</button>
           ))}
