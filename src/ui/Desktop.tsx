@@ -15,7 +15,7 @@ import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { WorkspaceOverview } from "./WorkspaceOverview";
 import { WindowSwitcher } from "./WindowSwitcher";
 import { switcherStartIndex, switcherWindowIds } from "../os/windowSwitcher";
-import { moveNavIndex } from "../os/workspaceCards";
+import { moveNavIndex, workspaceDigitFromCode } from "../os/workspaceCards";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
 import { WindowFrame } from "./WindowFrame";
@@ -321,6 +321,24 @@ export function Desktop() {
       }
       const target = e.target as HTMLElement | null;
       const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
+      /* Super+rakam: doğrudan masaüstü seçimi (alan sayısını aşamaz);
+         Super+Shift+rakam etkin alandaki en üst pencereyi taşır. */
+      const wsDigit = workspaceDigitFromCode(e.code);
+      if (wsDigit !== null && e.metaKey && !e.ctrlKey && !e.altKey) {
+        const maxWs = Math.max(1, os.settings.workspaces || 1);
+        if (wsDigit <= maxWs) {
+          e.preventDefault();
+          if (e.shiftKey) {
+            const top = os.windows
+              .filter((w) => (w.workspace ?? 1) === os.activeWorkspace && !w.minimized)
+              .sort((a, b) => b.z - a.z)[0];
+            if (top && wsDigit !== os.activeWorkspace) os.moveToWorkspace(top.id, wsDigit);
+          } else {
+            os.setActiveWorkspace(wsDigit);
+          }
+        }
+        return;
+      }
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !typing && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
         const win = os.windows.filter(w => (w.workspace ?? 1) === os.activeWorkspace && !w.minimized).sort((a, b) => b.z - a.z)[0];
         if (win) {

@@ -38,4 +38,47 @@ test.describe("Çoklu masaüstü", () => {
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
+  test("Super+1..4 doğrudan masaüstü seçer, Super+Shift+rakam pencere taşır", async ({ page }) => {
+    await page.goto("./");
+
+    // 3 masaüstü kur; Dosyalar ws1'de açık ve odaklı.
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "3", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    // Super+2: ws2'ye geç, Dosyalar gizlenir.
+    await page.keyboard.press("Meta+Digit2");
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("2");
+    await expect(files).toBeHidden();
+
+    // Super+4: sayı aşılır, hiçbir şey değişmez.
+    await page.keyboard.press("Meta+Digit4");
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("2");
+
+    // Super+1: geri dönülür.
+    await page.keyboard.press("Meta+Digit1");
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");
+    await expect(files).toBeVisible();
+
+    // Super+Shift+3: en üst pencere (Dosyalar) ws3'e taşınır.
+    await page.keyboard.press("Meta+Shift+Digit3");
+    await expect(files).toBeHidden();
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");
+
+    // Super+3: Dosyalar ws3'te görünür.
+    await page.keyboard.press("Meta+Digit3");
+    await expect(files).toBeVisible();
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("3");
+
+    // Temizlik: Dosyalar'ı kapat, ws1'e dön, sayıyı 1'e al.
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await page.keyboard.press("Meta+Digit1");
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
+
 });
