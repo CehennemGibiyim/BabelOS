@@ -191,7 +191,7 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
   return (
     <div
       className={`os-window anim-win absolute flex flex-col overflow-hidden rounded-2xl ${active ? "win-shadow ring-1 ring-white/12" : "shadow-2xl shadow-black/60 ring-1 ring-white/10"} ${win.minimized ? "pointer-events-none scale-95 opacity-0" : "pointer-events-auto"} transition-[opacity,scale] duration-150`}
-      inert={win.minimized || hidden} role="dialog" aria-label={title}
+      inert={win.minimized || hidden} role="dialog" aria-label={title} data-window-id={win.id} data-app-id={win.appId}
       style={{ ...style, ...(hidden ? { display: "none" } : {}), backdropFilter: "blur(28px)", background: "rgba(10,13,25,.92)" }}
       onPointerDown={() => { if (!active) focusWindow(win.id); }}
     >

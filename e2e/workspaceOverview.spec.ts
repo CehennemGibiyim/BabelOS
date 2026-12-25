@@ -27,6 +27,10 @@ test.describe("Masaüstüne genel bakış", () => {
     const card1 = page.locator('[data-ws-card="1"]');
     const card2 = page.locator('[data-ws-card="2"]');
     await expect(card1.locator("[data-ws-window]", { hasText: "Dosyalar" })).toHaveCount(1);
+    // Canlı küçük resim: pencerenin DOM klonu çipin içinde ölçeklenir.
+    const chip = card1.locator("[data-ws-window]", { hasText: "Dosyalar" });
+    await expect(chip.locator("[data-thumb-for]")).toHaveCount(1);
+    await expect(chip.locator(".ws-thumb-scale")).toHaveCount(1);
     await expect(card2).toContainText("Boş masaüstü");
 
     // Boş karta tıkla: ws2'ye geçilir, panel kapanır, Dosyalar gizlenir.
