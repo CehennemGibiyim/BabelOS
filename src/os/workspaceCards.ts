@@ -99,3 +99,29 @@ export function highlightTitleParts(title: string, query: string): TitlePart[] {
   }
   return parts;
 }
+
+/**
+ * Boş bir çalışma alanı kaldırılınca daha büyük numaralı alanlardaki
+ * pencerelerin yeni numaraları (pencere kimliği + yeni alan).
+ */
+export function renumberWorkspacesAfterRemoval(
+  windows: WindowState[],
+  removed: number,
+): { id: string; workspace: number }[] {
+  const out: { id: string; workspace: number }[] = [];
+  for (const w of windows) {
+    const ws = w.workspace ?? 1;
+    if (ws > removed) out.push({ id: w.id, workspace: ws - 1 });
+  }
+  return out;
+}
+
+/**
+ * Kaldırma sonrası etkin alan: kaldırılanın üstündeyse bir azalır;
+ * tam kaldırılansa aynı dizine geçer (son kart kaldırıldıysa bir öncekine).
+ */
+export function activeAfterRemoval(active: number, removed: number, count: number): number {
+  if (active > removed) return active - 1;
+  if (active === removed) return Math.max(1, Math.min(removed, count - 1));
+  return active;
+}

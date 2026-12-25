@@ -216,4 +216,54 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
 
+  test("boş masaüstü panelden kaldırılır, üsttekiler yeniden numaralanır", async ({ page }) => {
+    await page.goto("./");
+
+    // 3 masaüstü: Ayarlar ws1'de, Dosyalar ws1'de.
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "3", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    await page.locator("[data-overview-button]").click();
+    const overview = page.locator("[data-workspace-overview]");
+    await expect(overview).toBeVisible();
+    const card1 = page.locator('[data-ws-card="1"]');
+    const card3 = page.locator('[data-ws-card="3"]');
+    const chip = card1.locator('[data-ws-window][title="Dosyalar"]');
+    await expect(chip).toHaveCount(1);
+
+    // Pencere içeren kartta kaldır düğmesi yok; boş ws2'de var.
+    await expect(card1.locator("[data-remove-workspace]")).toHaveCount(0);
+    await expect(page.locator('[data-ws-card="2"] [data-remove-workspace]')).toHaveCount(1);
+
+    // Dosyalar'ı ws3'e sürükle, sonra boş ws2'yi kaldır: Dosyalar ws2'ye kayar.
+    await chip.dragTo(card3.locator(".ws-screen"));
+    await expect(card3.locator('[data-ws-window][title="Dosyalar"]')).toHaveCount(1);
+    await page.locator('[data-remove-workspace="2"]').click();
+    await expect(page.locator("[data-ws-card]")).toHaveCount(2);
+    await expect(page.locator('[data-ws-card="2"] [data-ws-window][title="Dosyalar"]')).toHaveCount(1);
+    await expect(page.locator(".dock-ws-dot")).toHaveCount(2);
+    // Odak, yerine geçen kartın başlığına taşınır.
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement;
+      return !!el?.classList.contains("ws-card-head") && !!el.closest('[data-ws-card="2"]');
+    })).toBe(true);
+    // Karta pencere geldikten sonra kaldır düğmesi kaybolur.
+    await expect(page.locator("[data-remove-workspace]")).toHaveCount(0);
+
+    // Temizlik: Dosyalar artık ws2'de; oraya geçip kapat, sayıyı 1'e al.
+    await page.keyboard.press("Escape");
+    await expect(overview).toBeHidden();
+    await page.locator(".dock-ws-dot", { hasText: "2" }).click();
+    await expect(files).toBeVisible();
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await page.locator(".dock-ws-dot", { hasText: "1" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
+
 });

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent as RDragEvent } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { MAX_WORKSPACES, highlightTitleParts, moveNavIndex, windowTitleMatches, workspaceCardRects } from "../os/workspaceCards";
+import { MAX_WORKSPACES, activeAfterRemoval, highlightTitleParts, moveNavIndex, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects } from "../os/workspaceCards";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
@@ -179,6 +179,20 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
     });
   };
 
+  /* Boş masaüstünü kaldır: üstteki alanlardaki pencereler bir kayar,
+     sayı bir azalır; odak yerine geçen kartın başlığına taşınır. */
+  const removeWorkspace = (n: number) => {
+    if (count <= 1) return;
+    for (const r of renumberWorkspacesAfterRemoval(windows, n)) moveToWorkspace(r.id, r.workspace);
+    patchSettings({ workspaces: count - 1 });
+    const nextActive = activeAfterRemoval(activeWorkspace, n, count);
+    if (nextActive !== activeWorkspace) setActiveWorkspace(nextActive);
+    const focusCard = Math.min(n, count - 1);
+    requestAnimationFrame(() => {
+      panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${focusCard}"] .ws-card-head`)?.focus();
+    });
+  };
+
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
   const gotoWorkspace = (workspace: number) => { setActiveWorkspace(workspace); onClose(); };
   const totalMatches = searching ? windows.filter((w) => windowTitleMatches(w.title, query)).length : 0;
@@ -225,6 +239,13 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                   {t("dock.ws", { n })}
                   {n === activeWorkspace && <span className="ws-card-badge">{t("overview.current")}</span>}
                 </button>
+                {!searching && count > 1 && winsAll.length === 0 && (
+                  <button type="button" className="ws-card-remove" data-remove-workspace={n} data-nav-target
+                    aria-label={t("overview.remove", { n })} title={t("overview.remove", { n })}
+                    onClick={() => removeWorkspace(n)}>
+                    <Trash2 size={14} />
+                  </button>
+                )}
                 <div className="ws-screen" style={{ aspectRatio: `${size.vw} / ${size.vh}` }} onClick={() => gotoWorkspace(n)}>
                   {wins.length === 0 && <span className="ws-empty">{t("overview.empty")}</span>}
                   {[...wins].reverse().map((w) => {
