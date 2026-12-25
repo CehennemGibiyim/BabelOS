@@ -319,7 +319,38 @@
 .window-buttons button:hover { background: #ffffff20; }
 .window-buttons button:last-child:hover { background: #e44255; color: white; }
 .window-buttons svg { width: 14px; height: 14px; }
-.window-buttons button:nth-child(2) svg { width: 12px; height: 12px; }
+.window-buttons > div button svg { width: 12px; height: 12px; }
+.snap-layouts-popup {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
+  display: flex; gap: 14px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid #cde2ff2e; background: var(--pop-bg); backdrop-filter: var(--pop-blur);
+  box-shadow: var(--pop-shadow); animation: pop-in .19s cubic-bezier(.21,.75,.2,1);
+}
+.snap-group { display: flex; gap: 4px; align-items: center; }
+.snap-group-4 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.snap-slot { padding: 5px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; }
+.snap-slot:hover { background: #ffffff14; }
+.snap-slot:focus-visible { outline: 2px solid #82d9ff; outline-offset: 1px; }
+.snap-glyph { display: grid; gap: 2px; width: 36px; height: 24px; }
+.snap-glyph span { background: #ffffff22; border-radius: 2px; }
+.snap-glyph span.on { background: #7dd3fc; }
+.snap-glyph.cols-2 { grid-template-columns: 1fr 1fr; }
+.snap-glyph.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+.snap-glyph.cols-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.snap-assist {
+  position: fixed; width: 280px; padding: 10px 12px; border-radius: 14px;
+  border: 1px solid #cde2ff2e; background: var(--pop-bg); backdrop-filter: var(--pop-blur);
+  box-shadow: var(--pop-shadow); color: #dfe8fb; font-size: 12.5px;
+  animation: pop-in .19s cubic-bezier(.21,.75,.2,1);
+}
+.snap-assist-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 8px; }
+.snap-assist-head button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 2px; border-radius: 6px; }
+.snap-assist-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.snap-assist-item {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 9px;
+  border: 0; background: #ffffff08; color: inherit; font-size: 12.5px; cursor: pointer; text-align: start;
+}
+.snap-assist-item:hover { background: #ffffff14; }
 .notice-stack {
   position: absolute;
   z-index: 500;
