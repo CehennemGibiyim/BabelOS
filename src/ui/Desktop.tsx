@@ -13,6 +13,9 @@ import pkg from "../../package.json";
 import { APP_ICON_IDS, AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { WorkspaceOverview } from "./WorkspaceOverview";
+import { WindowSwitcher } from "./WindowSwitcher";
+import { switcherStartIndex, switcherWindowIds } from "../os/windowSwitcher";
+import { moveNavIndex } from "../os/workspaceCards";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
 import { WindowFrame } from "./WindowFrame";
@@ -224,6 +227,8 @@ export function Desktop() {
   const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
   const [overview, setOverview] = useState(false);
+  /* Alt+Tab hızlı geçişi: açıkken seçili pencere kimliği, kapalıyken null. */
+  const [switchId, setSwitchId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [desktopSort, setDesktopSort] = useState<"default" | "name">(() => settings.desktopSort ?? "default");
   const [autoArrange, setAutoArrange] = useState(() => settings.autoArrangeIcons ?? true);
@@ -243,15 +248,42 @@ export function Desktop() {
     }
   };
 
+  /* Hızlı geçiş seçimini uygula: pencerenin masaüstüne geç + odakla
+     (focusWindow küçültülmüş pencereyi de geri yükler). */
+  const activateSwitcherWindow = (id: string) => {
+    const os = useOS.getState();
+    const w = os.windows.find((x) => x.id === id);
+    setSwitchId(null);
+    if (!w) return;
+    os.setActiveWorkspace(w.workspace ?? 1);
+    os.focusWindow(id);
+  };
+
   useEffect(() => {
     const exit = () => { if (!document.fullscreenElement) setImmersive(false); };
     const onKey = (e: KeyboardEvent) => {
       const os = useOS.getState();
       if (e.key === "Escape") {
+        /* Hızlı geçiş açıkken Escape geçişi iptal eder (pencere değişmez). */
+        if (switchId) { e.preventDefault(); setSwitchId(null); return; }
         if (immersive && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
         setImmersive(false);
         setMenu(null);
         useOS.setState({ launcher: false, spotlight: false });
+      }
+      /* Hızlı geçiş açıkken Tab/ok tuşları seçimi gezdirir, Enter anında
+         geçer; diğer kısayollar bastırılır (Super+Tab dahil). */
+      if (switchId) {
+        const ids = switcherWindowIds(os.windows);
+        const cycle = (dir: number) => {
+          const next = moveNavIndex(ids.indexOf(switchId), ids.length, dir);
+          if (next >= 0) setSwitchId(ids[next]);
+        };
+        if (e.key === "Tab" && !e.metaKey) { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
+        else if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); cycle(1); }
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); cycle(-1); }
+        else if (e.key === "Enter") { e.preventDefault(); activateSwitcherWindow(switchId); }
+        return;
       }
       if (e.metaKey && e.key === "Tab") {
         e.preventDefault();
@@ -278,6 +310,15 @@ export function Desktop() {
         return;
       }
       if (immersive) return;
+      /* Alt+Tab: hızlı geçişi aç; ilk seçim bir önceki pencere olur,
+         Alt bırakılınca geçiş tamamlanır (keyup işleyicisi). */
+      if (e.altKey && !e.metaKey && !e.ctrlKey && e.key === "Tab") {
+        const ids = switcherWindowIds(os.windows);
+        e.preventDefault();
+        const start = switcherStartIndex(ids.length, e.shiftKey ? -1 : 1);
+        if (start >= 0) setSwitchId(ids[start]);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !typing && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
@@ -313,13 +354,22 @@ export function Desktop() {
         os.openApp("terminal");
       }
     };
+    /* Alt bırakılınca seçim uygulanır; pencere odağı giderse iptal. */
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Alt" && switchId) activateSwitcherWindow(switchId);
+    };
+    const onBlur = () => setSwitchId(null);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     document.addEventListener("fullscreenchange", exit);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       document.removeEventListener("fullscreenchange", exit);
     };
-  }, [immersive, overview]);
+  }, [immersive, overview, switchId]);
 
   // Çalışma alanı geçiş animasyonu (masaüstü içeriği hafifçe kayarak girer).
   useEffect(() => {
@@ -534,6 +584,7 @@ export function Desktop() {
         <Notices />
         </div>
         {overview && <WorkspaceOverview onClose={() => setOverview(false)} />}
+        {switchId && <WindowSwitcher selectedId={switchId} onPick={(id) => activateSwitcherWindow(id)} />}
         {(launcher || spotlight) && <Launcher quick={spotlight} />}
         {startMenu && <StartMenu />}
       </div>
