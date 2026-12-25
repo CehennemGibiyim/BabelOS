@@ -90,12 +90,17 @@ chmodSync(fakeBabelosUpdate, 0o755);
 const fakeSystemctl = join(fakeBin, "systemctl");
 writeFileSync(fakeSystemctl, [
   "#!/bin/sh",
+  "mark=\"$(dirname \"$0\")/timer-enabled\"",
   "case \"$*\" in",
-  "\"is-enabled --quiet babelos-update.timer\") exit 0;;",
+  "\"is-enabled --quiet babelos-update.timer\") [ -f \"$mark\" ];;",
+  "\"enable --now babelos-update.timer\") : > \"$mark\";;",
+  "\"disable --now babelos-update.timer\") rm -f \"$mark\";;",
+  "\"daemon-reload\") exit 0;;",
   "*) exit 1;;",
   "esac",
 ].join("\n") + "\n");
 chmodSync(fakeSystemctl, 0o755);
+writeFileSync(join(fakeBin, "timer-enabled"), "");
 const fakeLspci = join(fakeBin, "lspci");
 writeFileSync(fakeLspci, "#!/bin/sh\necho '00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics [8086:9a49]'\necho '05:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:06f0]'\n");
 chmodSync(fakeLspci, 0o755);
@@ -321,6 +326,20 @@ result, error = b.run_update_check()
 assert error is None and result["ok"] is True and result["checkedAt"] and result["upgradable"] == 3, (result, error)
 upd2 = b.collect_update()
 assert upd2["checkedAt"] == result["checkedAt"] and upd2["upgradable"] == 3, upd2
+timer_path = os.path.join(os.path.dirname(root), "babelos-update.timer")
+b.UPDATE_TIMER_PATH = timer_path
+result, error = b.set_update_frequency("weekly")
+assert error is None and result["frequency"] == "weekly", (result, error)
+assert "OnUnitActiveSec=7d" in open(timer_path).read()
+result, error = b.set_update_frequency("daily")
+assert error is None and result["frequency"] == "daily", (result, error)
+assert "OnUnitActiveSec=24h" in open(timer_path).read()
+result, error = b.set_update_frequency("off")
+assert error is None and result["frequency"] == "off", (result, error)
+result, error = b.set_update_frequency("monthly")
+assert result is None and error, (result, error)
+result, error = b.set_update_frequency("daily")
+assert error is None and result["frequency"] == "daily", (result, error)
 
 print("ALL UNIT OK")
 `;
@@ -599,6 +618,13 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     const updGet = (await updGetRes.json()) as { checkedAt: number | null; upgradable: number | null };
     assert.equal(updGet.upgradable, 3);
     assert.equal(updGet.checkedAt, updPayload.checkedAt);
+    assert.equal(typeof (updGet as { frequency?: unknown }).frequency, "string");
+    const updFreqBad = await api(`${base}/api/runtime/update/frequency`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ frequency: "monthly", confirm: true }) });
+    assert.equal(updFreqBad.status, 400);
+    const updFreqNoConfirm = await api(`${base}/api/runtime/update/frequency`, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ frequency: "weekly" }) });
+    assert.equal(updFreqNoConfirm.status, 400);
+    const updFreqNoOrigin = await api(`${base}/api/runtime/update/frequency`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ frequency: "weekly", confirm: true }) });
+    assert.equal(updFreqNoOrigin.status, 403);
     // Bluetooth/ses eylemleri: köken kapısı, onay kapısı, biçim ve üyelik doğrulaması.
     const btPowerUrl = `${base}/api/runtime/bluetooth/power`;
     assert.equal((await api(btPowerUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ power: true, confirm: true }) })).status, 403);

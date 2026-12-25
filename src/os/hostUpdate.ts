@@ -8,6 +8,8 @@
 
 import { apiBase, babeldFetch } from "./babeld";
 
+export type UpdateFrequency = "daily" | "weekly" | "off";
+
 export interface HostUpdateReport {
   available: boolean;
   /** Son denetimin epoch saniyesi; hiç denetlenmediyse null. */
@@ -15,6 +17,8 @@ export interface HostUpdateReport {
   /** Bekleyen paket güncelleme sayısı; bilinmiyorsa null. */
   upgradable: number | null;
   timerEnabled: boolean;
+  /** Zamanlanmış denetimin sıklığı; okunamıyorsa "unknown". */
+  frequency: UpdateFrequency | "unknown";
   error: string | null;
 }
 
@@ -25,7 +29,7 @@ const intOrNull = (value: unknown): number | null =>
 /** babeld yanıtını güncelleme raporuna çevirir; bozuk alanlar null'a düşer. */
 export function normalizeBabeldUpdate(payload: unknown): HostUpdateReport {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return { available: false, checkedAt: null, upgradable: null, timerEnabled: false, error: "unavailable" };
+    return { available: false, checkedAt: null, upgradable: null, timerEnabled: false, frequency: "unknown", error: "unavailable" };
   }
   const root = payload as Record<string, unknown>;
   const available = root.available === true;
@@ -38,6 +42,7 @@ export function normalizeBabeldUpdate(payload: unknown): HostUpdateReport {
     checkedAt: available ? intOrNull(root.checkedAt) : null,
     upgradable: available ? upgradable : null,
     timerEnabled: available && root.timerEnabled === true,
+    frequency: !available ? "unknown" : (root.frequency === "daily" || root.frequency === "weekly" || root.frequency === "off" ? root.frequency : "unknown"),
     error: available ? null : str(root.error) || "unavailable",
   };
 }
@@ -53,7 +58,7 @@ export async function fetchBabeldUpdate(timeoutMs = 8000): Promise<HostUpdateRep
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return normalizeBabeldUpdate((await res.json()) as unknown);
   } catch (e) {
-    return { available: false, checkedAt: null, upgradable: null, timerEnabled: false, error: e instanceof Error ? e.message : String(e) };
+    return { available: false, checkedAt: null, upgradable: null, timerEnabled: false, frequency: "unknown", error: e instanceof Error ? e.message : String(e) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -103,4 +108,30 @@ export function readNotifiedCheckedAt(): number {
 /** Denetim zamanını bildirildi olarak işaretler (depo yoksa sessizce geçer). */
 export function markNotifiedCheckedAt(checkedAt: number): void {
   try { localStorage.setItem(UPDATE_NOTIFIED_KEY, String(checkedAt)); } catch { /* yoksay */ }
+}
+
+/** Denetim sıklığını ayarlar (timer birimi sabit şablonlarla güncellenir). */
+export async function setBabeldUpdateFrequency(
+  frequency: UpdateFrequency,
+  timeoutMs = 30000,
+): Promise<{ ok: boolean; report?: HostUpdateReport; error?: string }> {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await babeldFetch(`${apiBase()}/runtime/update/frequency`, {
+      method: "POST",
+      signal: controller?.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frequency, confirm: true }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      return { ok: false, error: data?.error || `HTTP ${res.status}` };
+    }
+    return { ok: true, report: normalizeBabeldUpdate((await res.json()) as unknown) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

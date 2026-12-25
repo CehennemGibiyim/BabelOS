@@ -43,7 +43,7 @@ test("hostUpdate normalize: checkedAt 0/negatif/bool geçersiz", () => {
 });
 
 function report(partial: Partial<HostUpdateReport>): HostUpdateReport {
-  return { available: true, checkedAt: 1798177328, upgradable: 3, timerEnabled: true, error: null, ...partial };
+  return { available: true, checkedAt: 1798177328, upgradable: 3, timerEnabled: true, frequency: "daily", error: null, ...partial };
 }
 
 test("hostUpdate notify: yeni denetim + bekleyen paket bildirir", () => {
@@ -67,4 +67,13 @@ test("hostUpdate notified deposu: depolama yokken çökmez", () => {
   assert.equal(typeof readNotifiedCheckedAt(), "number");
   assert.ok(readNotifiedCheckedAt() >= 0);
   markNotifiedCheckedAt(123);
+});
+
+test("hostUpdate normalize: frequency ayrıştırması", () => {
+  assert.equal(normalizeBabeldUpdate({ available: true, frequency: "weekly" }).frequency, "weekly");
+  assert.equal(normalizeBabeldUpdate({ available: true, frequency: "off" }).frequency, "off");
+  assert.equal(normalizeBabeldUpdate({ available: true, frequency: "daily" }).frequency, "daily");
+  assert.equal(normalizeBabeldUpdate({ available: true, frequency: "monthly" }).frequency, "unknown");
+  assert.equal(normalizeBabeldUpdate({ available: true }).frequency, "unknown");
+  assert.equal(normalizeBabeldUpdate({ available: false, frequency: "daily" }).frequency, "unknown");
 });
