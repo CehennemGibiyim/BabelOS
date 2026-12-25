@@ -131,3 +131,10 @@ export function workspaceDigitFromCode(code: string): number | null {
   const m = /^(?:Digit|Numpad)([1-4])$/.exec(code);
   return m ? Number(m[1]) : null;
 }
+
+/** Çalışma alanının özel adı (varsa, kırpılmış); yoksa null — çağıran varsayılan etiketi kullanır. */
+export function workspaceDisplayName(names: string[] | undefined, n: number): string | null {
+  const raw = names?.[n - 1];
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed ? trimmed : null;
+}

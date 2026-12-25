@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent as RDragEvent } from "react
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { MAX_WORKSPACES, activeAfterRemoval, highlightTitleParts, moveNavIndex, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects } from "../os/workspaceCards";
+import { MAX_WORKSPACES, activeAfterRemoval, highlightTitleParts, moveNavIndex, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects, workspaceDisplayName } from "../os/workspaceCards";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
@@ -16,6 +16,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
   const windows = useOS((s) => s.windows);
   const activeWorkspace = useOS((s) => s.activeWorkspace);
   const count = Math.max(1, useOS((s) => s.settings.workspaces) || 1);
+  const workspaceNames = useOS((s) => s.settings.workspaceNames);
   const setActiveWorkspace = useOS((s) => s.setActiveWorkspace);
   const focusWindow = useOS((s) => s.focusWindow);
   const [size] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
@@ -50,7 +51,9 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const inSearch = document.activeElement === searchRef.current;
+      const activeEl = document.activeElement;
+      const inSearch = activeEl === searchRef.current;
+      const inField = activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement;
       if (e.key === "Escape") {
         e.preventDefault();
         if (query) { setQuery(""); searchRef.current?.focus(); }
@@ -64,7 +67,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
       }
       /* Yazmaya başlayınca odak arama kutusuna geçer (boşluk düğme
          etkinleştirmesinde kalır). */
-      if (!inSearch && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (!inSearch && !inField && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         searchRef.current?.focus();
         setQuery((q) => q + e.key);
@@ -79,14 +82,14 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
       if (!dir && e.key !== "Home" && e.key !== "End") return;
       /* Arama kutusundayken yatay oklar ile Home/End yazı imlecinde
          kalır; dikey oklar sonuçlar arasında gezinir. */
-      if (inSearch && (dir === 0 || e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+      if ((inSearch || inField) && (dir === 0 || e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
       const els = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-nav-target]") ?? [])];
       if (!els.length) return;
       e.preventDefault();
       if (e.key === "Home") { els[0].focus(); return; }
       if (e.key === "End") { els[els.length - 1].focus(); return; }
       let current = els.indexOf(document.activeElement as HTMLElement);
-      if (current < 0 && inSearch) {
+      if (current < 0 && (inSearch || inField)) {
         const head = panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${activeWorkspace}"] .ws-card-head`);
         if (head) current = els.indexOf(head);
       }
@@ -184,13 +187,49 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
   const removeWorkspace = (n: number) => {
     if (count <= 1) return;
     for (const r of renumberWorkspacesAfterRemoval(windows, n)) moveToWorkspace(r.id, r.workspace);
-    patchSettings({ workspaces: count - 1 });
+    const names = workspaceNames ? workspaceNames.filter((_, i) => i !== n - 1) : undefined;
+    patchSettings({ workspaces: count - 1, ...(names ? { workspaceNames: names } : {}) });
     const nextActive = activeAfterRemoval(activeWorkspace, n, count);
     if (nextActive !== activeWorkspace) setActiveWorkspace(nextActive);
     const focusCard = Math.min(n, count - 1);
     requestAnimationFrame(() => {
       panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${focusCard}"] .ws-card-head`)?.focus();
     });
+  };
+
+  /* Yeniden adlandırma: başlığa çift tıklama düzenlemeyi açar; tek
+     tıklama gecikmeli geçiş yapar (çift tıklamayı kaçırmamak için).
+     Boş ad, özel adı kaldırır. */
+  const [editingWs, setEditingWs] = useState<number | null>(null);
+  const [draft, setDraft] = useState("");
+  const renameCancelled = useRef(false);
+  const headClickTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (headClickTimer.current) window.clearTimeout(headClickTimer.current); }, []);
+  const startRename = (n: number) => {
+    renameCancelled.current = false;
+    setDraft(workspaceDisplayName(workspaceNames, n) ?? "");
+    setEditingWs(n);
+  };
+  const commitRename = (n: number) => {
+    if (renameCancelled.current) { renameCancelled.current = false; return; }
+    if (editingWs !== n) return;
+    setEditingWs(null);
+    const name = draft.trim().slice(0, 24);
+    const names = [...(workspaceNames ?? [])];
+    while (names.length < n) names.push("");
+    if ((names[n - 1] ?? "") !== name) {
+      names[n - 1] = name;
+      patchSettings({ workspaceNames: names });
+    }
+  };
+  const onHeadClick = (n: number) => {
+    if (headClickTimer.current) {
+      window.clearTimeout(headClickTimer.current);
+      headClickTimer.current = null;
+      startRename(n);
+      return;
+    }
+    headClickTimer.current = window.setTimeout(() => { headClickTimer.current = null; gotoWorkspace(n); }, 260);
   };
 
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
@@ -233,12 +272,30 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
             if (searching && wins.length === 0) return null;
             const rects = new Map(workspaceCardRects(windows, n, size.vw, size.vh).map((r) => [r.id, r]));
             return (
-              <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}${dropTarget === n ? " is-drop" : ""}`} aria-label={t("dock.ws", { n })}
+              <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}${dropTarget === n ? " is-drop" : ""}`} aria-label={workspaceDisplayName(workspaceNames, n) ?? t("dock.ws", { n })}
                 onDragOver={(e) => onCardDragOver(e, n)} onDragLeave={(e) => onCardDragLeave(e, n)} onDrop={(e) => onCardDrop(e, n)}>
-                <button type="button" className="ws-card-head" data-nav-target onClick={() => gotoWorkspace(n)}>
-                  {t("dock.ws", { n })}
-                  {n === activeWorkspace && <span className="ws-card-badge">{t("overview.current")}</span>}
-                </button>
+                {editingWs === n ? (
+                  <input
+                    className="ws-card-rename"
+                    data-rename-workspace
+                    value={draft}
+                    autoFocus
+                    aria-label={t("overview.rename")}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") commitRename(n);
+                      else if (e.key === "Escape") { renameCancelled.current = true; setEditingWs(null); }
+                    }}
+                    onBlur={() => commitRename(n)}
+                  />
+                ) : (
+                  <button type="button" className="ws-card-head" data-nav-target onClick={() => onHeadClick(n)} onDoubleClick={() => startRename(n)}>
+                    {workspaceDisplayName(workspaceNames, n) ?? t("dock.ws", { n })}
+                    {n === activeWorkspace && <span className="ws-card-badge">{t("overview.current")}</span>}
+                  </button>
+                )}
                 {!searching && count > 1 && winsAll.length === 0 && (
                   <button type="button" className="ws-card-remove" data-remove-workspace={n} data-nav-target
                     aria-label={t("overview.remove", { n })} title={t("overview.remove", { n })}

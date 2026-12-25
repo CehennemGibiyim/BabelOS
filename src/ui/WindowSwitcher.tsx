@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
+import { workspaceDisplayName } from "../os/workspaceCards";
 
 /** Satırdaki canlı küçük resim genişliği (px). */
 const SWITCH_THUMB_W = 96;
@@ -16,6 +17,7 @@ const SWITCH_THUMB_W = 96;
 export function WindowSwitcher({ selectedId, onPick }: { selectedId: string; onPick: (id: string) => void }) {
   const t = useT();
   const windows = useOS((s) => s.windows);
+  const workspaceNames = useOS((s) => s.settings.workspaceNames);
   const ordered = [...windows].sort((a, b) => b.z - a.z);
 
   /* Canlı küçük resimler: her pencerenin DOM'u satırındaki konağa sabit
@@ -74,7 +76,7 @@ export function WindowSwitcher({ selectedId, onPick }: { selectedId: string; onP
             )}
             <span className="ws-switch-title">{w.title}</span>
             {w.minimized && <em>{t("overview.minimized")}</em>}
-            <span className="ws-switch-ws">{t("dock.ws", { n: w.workspace ?? 1 })}</span>
+            <span className="ws-switch-ws">{workspaceDisplayName(workspaceNames, w.workspace ?? 1) ?? t("dock.ws", { n: w.workspace ?? 1 })}</span>
           </button>
         ))}
         <p className="ws-switch-hint">{t("switcher.hint")}</p>

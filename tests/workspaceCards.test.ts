@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeAfterRemoval, highlightTitleParts, moveNavIndex, normalizeSearchText, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects, workspaceDigitFromCode } from "../src/os/workspaceCards";
+import { activeAfterRemoval, highlightTitleParts, moveNavIndex, normalizeSearchText, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects, workspaceDigitFromCode, workspaceDisplayName } from "../src/os/workspaceCards";
 import type { WindowState } from "../src/os/types";
 
 function win(partial: Partial<WindowState> & { id: string }): WindowState {
@@ -136,4 +136,15 @@ test("workspaceDigitFromCode: Digit/Numpad 1-4 ayrıştırır, gerisini null yap
   assert.equal(workspaceDigitFromCode("KeyA"), null);
   assert.equal(workspaceDigitFromCode("Tab"), null);
   assert.equal(workspaceDigitFromCode(""), null);
+});
+
+test("workspaceDisplayName: özel ad kırpılarak döner, yoksa null", () => {
+  assert.equal(workspaceDisplayName(undefined, 1), null);
+  assert.equal(workspaceDisplayName([], 1), null);
+  assert.equal(workspaceDisplayName(["Oyun"], 1), "Oyun");
+  assert.equal(workspaceDisplayName(["  İş  "], 1), "İş");
+  assert.equal(workspaceDisplayName(["", "Kod"], 2), "Kod");
+  assert.equal(workspaceDisplayName(["", "Kod"], 1), null);
+  assert.equal(workspaceDisplayName(["   "], 1), null);
+  assert.equal(workspaceDisplayName(["Oyun"], 3), null);
 });

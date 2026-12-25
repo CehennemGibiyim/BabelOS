@@ -266,4 +266,41 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
 
+  test("karta çift tıklayarak masaüstü yeniden adlandırılır, dock göstergesinde görünür", async ({ page }) => {
+    await page.goto("./");
+
+    // 3 masaüstü kur; Dosyalar ws1'de açık.
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "3", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    await page.locator("[data-overview-button]").click();
+    const overview = page.locator("[data-workspace-overview]");
+    await expect(overview).toBeVisible();
+
+    // ws2 kart başlığına çift tıkla: düzenleme girdisi açılır.
+    const head2 = page.locator('[data-ws-card="2"] .ws-card-head');
+    await head2.dblclick();
+    const input = page.locator("[data-rename-workspace]");
+    await expect(input).toBeVisible();
+    await input.fill("Oyun");
+    await page.keyboard.press("Enter");
+
+    // Ad karta ve dock göstergesine yansır; panel açık kalır.
+    await expect(page.locator('[data-ws-card="2"] .ws-card-head')).toContainText("Oyun");
+    await expect(overview).toBeVisible();
+    await expect(page.locator(".dock-ws-dot").nth(1)).toHaveAttribute("aria-label", "Oyun");
+
+    // Temizlik: paneli kapat, Dosyalar'ı kapat, sayıyı 1'e al.
+    await page.keyboard.press("Escape");
+    await expect(overview).toBeHidden();
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
+
 });
