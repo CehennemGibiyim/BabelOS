@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 test("Güncelleme sekmesi web demosunda ana bilgisayar bölümünü dürüstçe gösterir", async ({ page }) => {
   await page.goto("./");
-  await page.getByTitle("Ayarlar").click();
+  await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
   await page.getByRole("button", { name: /Güncelleştirme ve Güvenlik/ }).first().click();
 
   const host = page.locator("[data-host-update]");
