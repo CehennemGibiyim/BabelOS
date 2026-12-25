@@ -9,6 +9,8 @@ import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "
 import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { checkUpdate, type UpdateInfo } from "../os/update";
+import { fetchBabeldUpdate, runBabeldUpdateCheck, type HostUpdateReport } from "../os/hostUpdate";
+import { apiBase as runtimeApiBase, BABELD_API } from "../os/babeld";
 import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
 import type { WindowState } from "../os/types";
@@ -68,6 +70,36 @@ export function Settings({ win }: { win: WindowState }) {
     setUpd({ status: "checking" });
     const info = await checkUpdate(pkg.version);
     setUpd(info ? { status: "available", info } : { status: "offline" });
+  }
+
+  /* Ana bilgisayar paket denetimi (zamanlanmış timer + elle denetim) */
+  const hostLocal = runtimeApiBase() === BABELD_API;
+  const [hostUpd, setHostUpd] = useState<HostUpdateReport | null>(null);
+  const [hostLoading, setHostLoading] = useState(false);
+  const [hostChecking, setHostChecking] = useState(false);
+  const [hostError, setHostError] = useState<string | null>(null);
+  const hostTried = useRef(false);
+  const refreshHostUpd = () => {
+    setHostLoading(true);
+    void fetchBabeldUpdate().then(setHostUpd).finally(() => setHostLoading(false));
+  };
+  useEffect(() => {
+    if (tab !== "update" || hostTried.current || !hostLocal) return;
+    hostTried.current = true;
+    refreshHostUpd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, hostLocal]);
+  async function runHostCheckNow() {
+    if (hostChecking) return;
+    setHostChecking(true);
+    setHostError(null);
+    try {
+      const r = await runBabeldUpdateCheck();
+      if (!r.ok) setHostError(r.error || "error");
+      else if (r.report) setHostUpd(r.report);
+    } finally {
+      setHostChecking(false);
+    }
   }
   const [test, setTest] = useState<string>("");
   const [testing, setTesting] = useState(false);
@@ -701,6 +733,39 @@ export function Settings({ win }: { win: WindowState }) {
                 </div>
               )}
               <p className="text-[11px] leading-relaxed text-white/45">{t("set.update.note")}</p>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-host-update>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-semibold text-white/90">{t("set.update.hostTitle")}</span>
+                  <Btn size="sm" disabled={!hostLocal || hostChecking} onClick={() => void runHostCheckNow()}>
+                    {hostChecking ? t("set.update.checking") : t("set.update.hostCheckNow")}
+                  </Btn>
+                </div>
+                {!hostLocal ? (
+                  <p role="status" className="mt-2 text-[12px] text-white/60">{t("set.update.hostWeb")}</p>
+                ) : hostLoading && !hostUpd ? (
+                  <p className="mt-2 text-[12px] text-white/55">{t("set.update.checking")}</p>
+                ) : hostUpd && !hostUpd.available ? (
+                  <p role="alert" className="mt-2 text-[12px] text-amber-200">{t("set.update.hostUnavailable")}</p>
+                ) : hostUpd ? (
+                  <div className="mt-2 space-y-1.5 text-[12px] text-white/70">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-white/50">{t("set.update.hostLast")}:</span>
+                      <span>{hostUpd.checkedAt ? new Date(hostUpd.checkedAt * 1000).toLocaleString(settings.locale) : t("set.update.hostNever")}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] ${hostUpd.timerEnabled ? "bg-emerald-500/15 text-emerald-200" : "bg-white/10 text-white/60"}`}>
+                        {hostUpd.timerEnabled ? t("set.update.hostTimerOn") : t("set.update.hostTimerOff")}
+                      </span>
+                    </div>
+                    <p role="status" className={hostUpd.upgradable === null ? "text-white/55" : hostUpd.upgradable === 0 ? "text-emerald-300" : "text-amber-200"}>
+                      {hostUpd.upgradable === null
+                        ? t("set.update.hostUnknown")
+                        : hostUpd.upgradable === 0
+                          ? t("set.update.hostUpToDate")
+                          : t("set.update.hostPending", { n: hostUpd.upgradable })}
+                    </p>
+                  </div>
+                ) : null}
+                {hostError && <p role="alert" className="mt-2 text-[12px] text-amber-200">{hostError}</p>}
+              </div>
             </div>
           </Panel>
         )}

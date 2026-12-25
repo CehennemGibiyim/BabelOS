@@ -262,6 +262,31 @@ Persistent=true
 WantedBy=timers.target
 `;
 
+const BABELOS_UPDATE_SERVICE = `[Unit]
+Description=BabelOS scheduled package update check (babelos-update check)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/babelos-update check
+Nice=10
+IOSchedulingClass=idle
+`;
+
+const BABELOS_UPDATE_TIMER = `[Unit]
+Description=Daily BabelOS package update check
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=24h
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+`;
+
 const BABEL_GUARD = `#!/usr/bin/env bash
 # ClamAV wrapper: transparent status, explicit scans, harmless EICAR self-test.
 # Never auto-delete, quarantine, fetch arbitrary feeds, or execute samples.
@@ -333,6 +358,8 @@ polkit-gnome
 bubblewrap
 # Disk bağlama/ayırma (babeld + Dosyalar)
 udisks2
+# Zamanlanmış güncelleme denetimi (checkupdates: sistem DB'sini kirletmeden liste)
+pacman-contrib
 
 # Canlı ortamdan kurulum (babel-install)
 arch-install-scripts
@@ -488,6 +515,21 @@ case "$1" in
     grep -Eq '(^|[[:space:]])(Required|PackageRequired)([[:space:]]|$)' <<< "$siglevel" || { echo "Refusing update: pacman package signature verification is not required." >&2; exit 1; }
     echo "Signed configured Arch repositories only. A full system upgrade will be used; no partial upgrades."
     echo "Run with sudo: babelos-update update"
+    count=""
+    if command -v checkupdates >/dev/null 2>&1; then
+      count="$(checkupdates 2>/dev/null | grep -c . || true)"
+    elif command -v pacman >/dev/null 2>&1; then
+      count="$(pacman -Qu 2>/dev/null | grep -c . || true)"
+    fi
+    if [ -n "$count" ]; then
+      echo "Upgradable packages: $count"
+      ts="$(date +%s)"
+      json="{\"checkedAt\":$ts,\"upgradable\":$count,\"ok\":true}"
+      mkdir -p /var/lib/babelos 2>/dev/null || true
+      echo "$json" > /var/lib/babelos/update-check.json 2>/dev/null || true
+      mkdir -p "$HOME/.local/state/babelos" 2>/dev/null || true
+      echo "$json" > "$HOME/.local/state/babelos/update-check.json" 2>/dev/null || true
+    fi
     ;;
   history)
     [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
@@ -1268,7 +1310,8 @@ for config in etc/nftables.conf etc/samba/smb.conf etc/hostname etc/locale.conf 
   etc/xdg/hypr/hyprland.lua etc/profile.d/babel-session.sh \\
   etc/systemd/user/babeld.service etc/tmpfiles.d/babelos.conf \\
   etc/systemd/system-preset/00-babelos.preset \\
-  etc/systemd/system/babel-guard-update.service etc/systemd/system/babel-guard-update.timer; do
+  etc/systemd/system/babel-guard-update.service etc/systemd/system/babel-guard-update.timer \
+  etc/systemd/system/babelos-update.service etc/systemd/system/babelos-update.timer; do
   install -Dm644 "/$config" "/mnt/$config"
 done
 
@@ -1281,6 +1324,7 @@ fi
 if [ "\${BABELOS_MINIMAL:-}" != "1" ] || [ "\${BABELOS_GUARD_SMOKE:-}" = "1" ]; then
   systemctl --root=/mnt enable babel-guard-update.timer
 fi
+systemctl --root=/mnt enable babelos-update.timer
 
 echo "[6/8] kullanıcı oluşturuluyor..."
 arch-chroot /mnt useradd --create-home --groups wheel --shell /bin/bash babel
@@ -2665,6 +2709,58 @@ def audio_default(kind, name):
     return {"ok": True, "kind": kind, "name": name}, None
 
 
+UPDATE_STATE_PATHS = ["/var/lib/babelos/update-check.json"]
+
+
+def _update_state_paths():
+    paths = list(UPDATE_STATE_PATHS)
+    home = os.path.expanduser("~")
+    if home and home != "~":
+        paths.append(os.path.join(home, ".local", "state", "babelos", "update-check.json"))
+    return paths
+
+
+def collect_update():
+    """Zamanlanmış güncelleme denetimi durumu (salt-okunur özet).
+
+    Durum dosyası babelos-update check tarafından yazılır (timer ya da
+    elle denetim); burada yalnız okunur — ağ denetimi yapılmaz. En yeni
+    durum dosyası kazanır (sistem /var/lib öncelikli değil, zaman öncelikli).
+    """
+    present = shutil.which("babelos-update") is not None
+    rc, _out = _diag_run(["systemctl", "is-enabled", "--quiet", "babelos-update.timer"], timeout=3)
+    checked_at = None
+    upgradable = None
+    best_ts = -1
+    for path in _update_state_paths():
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        ts = data.get("checkedAt")
+        if isinstance(ts, bool) or not isinstance(ts, int) or ts <= 0:
+            continue
+        if ts > best_ts:
+            best_ts = ts
+            checked_at = ts
+            up = data.get("upgradable")
+            upgradable = up if isinstance(up, int) and not isinstance(up, bool) and up >= 0 else None
+    return {"available": present, "checkedAt": checked_at, "upgradable": upgradable,
+            "timerEnabled": rc == 0, "error": None if present else "babelos-update bulunamadı"}
+
+
+def run_update_check():
+    rc, out = _diag_run(["babelos-update", "check"], timeout=30)
+    if rc != 0:
+        return None, _action_error(rc, out, "güncelleme denetimi başarısız")
+    report = collect_update()
+    report["ok"] = True
+    return report, None
+
+
 def collect_hardware():
     """Salt-okunur donanım envanteri (Aygıt Yöneticisi kaynağı).
 
@@ -3073,6 +3169,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/runtime/audio", "/babelapi/runtime/audio"):
             # Salt-okunur ana bilgisayar ses durumu (Denetim Masası Ses sekmesi); belirteç kapılı.
             self._send(200, collect_audio())
+        elif path in ("/api/runtime/update", "/babelapi/runtime/update"):
+            # Zamanlanmış güncelleme denetimi durumu (timer + durum dosyası); belirteç kapılı.
+            self._send(200, collect_update())
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
@@ -3173,7 +3272,8 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/runtime/bluetooth/connect", "/babelapi/runtime/bluetooth/connect",
                     "/api/runtime/audio/volume", "/babelapi/runtime/audio/volume",
                     "/api/runtime/audio/mute", "/babelapi/runtime/audio/mute",
-                    "/api/runtime/audio/default", "/babelapi/runtime/audio/default"):
+                    "/api/runtime/audio/default", "/babelapi/runtime/audio/default",
+                    "/api/runtime/update/check", "/babelapi/runtime/update/check"):
             # Gövde önce okunur: okunmamış gövdeli erken yanıtlar bağlantıyı zehirler.
             try:
                 length = int(self.headers.get("Content-Length", 0))
@@ -3199,7 +3299,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "açık confirm=true gerekli"})
                 return
             route = path.replace("/babelapi/", "/api/", 1)
-            if route.endswith("/bluetooth/power"):
+            if route.endswith("/update/check"):
+                if set(payload) != {"confirm"}:
+                    self._send(400, {"error": "yalnız confirm=true gerekli"})
+                    return
+                result, error = run_update_check()
+            elif route.endswith("/bluetooth/power"):
                 if set(payload) != {"power", "confirm"} or not isinstance(payload.get("power"), bool):
                     self._send(400, {"error": "power true/false gerekli"})
                     return
@@ -3948,6 +4053,8 @@ export function buildKit(kbLayout = "tr"): KitFile[] {
     { path: "babelos-profile/airootfs/etc/pacman.d/hooks/zzzz99-remove-custom-hooks-from-airootfs.hook", content: LIVE_CLEANUP_HOOK },
     { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.service", content: BABEL_GUARD_UPDATE_SERVICE },
     { path: "babelos-profile/airootfs/etc/systemd/system/babel-guard-update.timer", content: BABEL_GUARD_UPDATE_TIMER },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babelos-update.service", content: BABELOS_UPDATE_SERVICE },
+    { path: "babelos-profile/airootfs/etc/systemd/system/babelos-update.timer", content: BABELOS_UPDATE_TIMER },
     { path: "babelos-profile/airootfs/usr/local/bin/babel-guard", content: BABEL_GUARD },
     { path: "babelos-profile/airootfs/etc/samba/smb.conf", content: SMB_CONF },
     { path: "babelos-profile/airootfs/etc/nftables.conf", content: NFT_CONF },

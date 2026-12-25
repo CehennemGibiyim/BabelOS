@@ -75,7 +75,7 @@ BabelOS web kabuğudur.
 
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
-| Windows Update | Kısmi | `babelos-update` Arch paketlerini günceller; zamanlanmış otomatik güncelleme sınırlı |
+| Windows Update | Kısmi | `babelos-update` Arch paketlerini günceller; günlük `babelos-update.timer` systemd zamanlayıcısı `checkupdates` ile denetler ve sonucu Ayarlar → Güncelleştirme'de gösterir; otomatik kurulum yok, kurulum elle/onaylı |
 | Hesap ile oturum (Microsoft hesabı) | Yok | Yerel `babel` kullanıcısı; web kabuk parola istemez |
 | Xbox Game Bar / oyun platformu | Kısmi | WasmArcade + WASM oyunlar; native oyunlar Wine kapısına bağlı |
 | Medya oynatıcı | Var | Media uygulaması + PipeWire ses yığını |
