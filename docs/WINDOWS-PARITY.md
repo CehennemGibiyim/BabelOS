@@ -31,7 +31,7 @@ BabelOS web kabuğudur.
 | Dosya Gezgini | Var | Dosyalar uygulaması: sanal disk + host depolama, geri dönüşüm kutusu, özellikler |
 | Sürücü harfleri / ağ konumları | Yok | Samba sunucusu var; istemci tarafı ağ sürücüsü yol haritasında (LAN) |
 | Disk Yönetimi (bölüm oluşturma) | Kısmi | Bağlama/ayırma var (Dosyalar + Aygıt Yöneticisi, UDisks üzerinden; yalnız çıkarılabilir medya ayrılabilir, sistem bölümleri korunur); bölüm oluşturma/silme/biçimlendirme bilerek yok — yıkıcı işlemler ayrı onaylı kapsam |
-| Host PDF önizleme | Yok | Yol haritasında |
+| Host PDF önizleme | Kısmi | Electron kabuğunda seçili klasördeki PDF'ler (25 MiB sınırı, `%PDF-` imzası zorunlu) yerleşik PDF görüntüleyicide sayfa sayfa açılır; sanal diske kayıtlı PDF verisi de aynı yüzeyle önizlenir, web demosunda ana bilgisayar klasörü yoktur |
 
 ## Sistem araçları
 

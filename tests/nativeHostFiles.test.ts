@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown, initialPath?: string) => Promise<{ok:boolean;token?:string}>; revoke: (token:string) => {ok:boolean}; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}>; readImage: (token:string,relative:string) => Promise<{ok:boolean;mime?:string;data?:string;error?:string}>; properties: (token:string,relative:string) => Promise<{ok:boolean;type?:string;size?:number;modified?:string;mode?:number;error?:string}>; createDirectory: (token:string,parent:string,name:string) => Promise<{ok:boolean;error?:string}>; rename: (token:string,relative:string,name:string) => Promise<{ok:boolean;error?:string}>; copyFile: (token:string,relative:string,name:string) => Promise<{ok:boolean;error?:string}>; move: (token:string,relative:string,destination:string) => Promise<{ok:boolean;error?:string}>; trash: (token:string,relative:string) => Promise<{ok:boolean;error?:string}>; listTrash: (token:string) => {ok:boolean;entries?:{id:string;name:string;relative:string}[]}; emptyTrash: (token:string) => Promise<{ok:boolean;error?:string}>; restore: (token:string,id:string) => Promise<{ok:boolean;error?:string}> } };
+const { createHostFiles } = require("../native/host-files.cjs") as { createHostFiles: (dialog: unknown) => { choose: (owner: unknown, initialPath?: string) => Promise<{ok:boolean;token?:string}>; revoke: (token:string) => {ok:boolean}; list: (token:string, relative:string) => Promise<{ok:boolean;entries?:{name:string;type:string}[];error?:string}>; readText: (token:string, relative:string) => Promise<{ok:boolean;text?:string;error?:string}>; readImage: (token:string,relative:string) => Promise<{ok:boolean;mime?:string;data?:string;error?:string}>; readPdf: (token:string,relative:string) => Promise<{ok:boolean;mime?:string;data?:string;size?:number;error?:string}>; properties: (token:string,relative:string) => Promise<{ok:boolean;type?:string;size?:number;modified?:string;mode?:number;error?:string}>; createDirectory: (token:string,parent:string,name:string) => Promise<{ok:boolean;error?:string}>; rename: (token:string,relative:string,name:string) => Promise<{ok:boolean;error?:string}>; copyFile: (token:string,relative:string,name:string) => Promise<{ok:boolean;error?:string}>; move: (token:string,relative:string,destination:string) => Promise<{ok:boolean;error?:string}>; trash: (token:string,relative:string) => Promise<{ok:boolean;error?:string}>; listTrash: (token:string) => {ok:boolean;entries?:{id:string;name:string;relative:string}[]}; emptyTrash: (token:string) => Promise<{ok:boolean;error?:string}>; restore: (token:string,id:string) => Promise<{ok:boolean;error?:string}> } };
 
 test("native host folder grants list only selected tree and reject traversal and symlinks", async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "babelos-host-files-"));
@@ -16,6 +16,10 @@ test("native host folder grants list only selected tree and reject traversal and
   await fs.writeFile(path.join(root, "large.txt"), Buffer.alloc(1024 * 1024 + 1, 65));
   await fs.writeFile(path.join(root, "pixel.png"), Buffer.from([137,80,78,71,13,10,26,10]));
   await fs.writeFile(path.join(root, "fake.png"), "not an image");
+  await fs.writeFile(path.join(root, "doc.pdf"), "%PDF-1.4 test belgesi");
+  await fs.writeFile(path.join(root, "fake.pdf"), "not a pdf");
+  await fs.writeFile(path.join(root, "big.pdf"), "%PDF-1.4");
+  await fs.truncate(path.join(root, "big.pdf"), 25 * 1024 * 1024 + 1);
   await fs.symlink(base, path.join(root, "escape"));
   let chooserOptions: { defaultPath?: string } | undefined;
   const bridge = createHostFiles({ showOpenDialog: async (_owner: unknown, options: { defaultPath?: string }) => { chooserOptions = options; return { canceled: false, filePaths: [root] }; } });
@@ -24,7 +28,7 @@ test("native host folder grants list only selected tree and reject traversal and
     assert.equal(grant.ok, true);
     assert.equal(chooserOptions?.defaultPath, root);
     const listing = await bridge.list(grant.token!, "");
-    assert.deepEqual(listing.entries, [{ name: "folder", type: "dir" }, { name: "binary.bin", type: "file" }, { name: "fake.png", type: "file" }, { name: "large.txt", type: "file" }, { name: "note.txt", type: "file" }, { name: "pixel.png", type: "file" }]);
+    assert.deepEqual(listing.entries, [{ name: "folder", type: "dir" }, { name: "big.pdf", type: "file" }, { name: "binary.bin", type: "file" }, { name: "doc.pdf", type: "file" }, { name: "fake.pdf", type: "file" }, { name: "fake.png", type: "file" }, { name: "large.txt", type: "file" }, { name: "note.txt", type: "file" }, { name: "pixel.png", type: "file" }]);
     assert.deepEqual(await bridge.readText(grant.token!, "note.txt"), { ok: true, text: "secret" });
     const props = await bridge.properties(grant.token!, "note.txt");
     assert.equal(props.ok, true);
@@ -34,6 +38,14 @@ test("native host folder grants list only selected tree and reject traversal and
     assert.equal((await bridge.readImage(grant.token!, "pixel.png")).mime, "image/png");
     assert.equal((await bridge.readImage(grant.token!, "fake.png")).ok, false);
     assert.equal((await bridge.readImage(grant.token!, "note.txt")).ok, false);
+    const pdf = await bridge.readPdf(grant.token!, "doc.pdf");
+    assert.equal(pdf.ok, true);
+    assert.equal(pdf.mime, "application/pdf");
+    assert.equal(Buffer.from(pdf.data!, "base64").toString(), "%PDF-1.4 test belgesi");
+    assert.equal((await bridge.readPdf(grant.token!, "fake.pdf")).ok, false);
+    assert.equal((await bridge.readPdf(grant.token!, "note.txt")).ok, false);
+    assert.equal((await bridge.readPdf(grant.token!, "big.pdf")).ok, false);
+    assert.equal((await bridge.readImage(grant.token!, "doc.pdf")).ok, false);
     assert.equal((await bridge.readText(grant.token!, "binary.bin")).ok, false);
     assert.equal((await bridge.readText(grant.token!, "large.txt")).ok, false);
     assert.equal((await bridge.createDirectory(grant.token!, "", "new folder")).ok, true);

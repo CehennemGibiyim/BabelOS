@@ -188,6 +188,18 @@ function createHostFiles(dialog) {
         return { ok: true, mime, data: bytes.toString('base64') };
       } catch (error) { return { ok: false, error: error.message }; }
     },
+    async readPdf(token, relative) {
+      try {
+        const target = await resolveSafe(token, relative);
+        const ext = path.extname(target).toLowerCase();
+        if (ext !== '.pdf') throw new Error('preview supports PDF only');
+        const stat = await fs.stat(target);
+        if (!stat.isFile() || stat.size > 25 * 1024 * 1024) throw new Error('PDF is not a regular file or exceeds 25 MiB');
+        const bytes = await fs.readFile(target);
+        if (bytes.length < 5 || bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('PDF signature missing');
+        return { ok: true, mime: 'application/pdf', data: bytes.toString('base64'), size: bytes.length };
+      } catch (error) { return { ok: false, error: error.message }; }
+    },
     async readText(token, relative) {
       try {
         const target = await resolveSafe(token, relative);

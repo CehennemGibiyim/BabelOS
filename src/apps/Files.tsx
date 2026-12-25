@@ -9,6 +9,14 @@ import { useCustom } from "../os/custom";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
 
+/** base64 → bayt dizisi (ana bilgisayar PDF'i Blob URL'e çevrilir). */
+function base64ToBytes(data: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(data);
+  const bytes: Uint8Array<ArrayBuffer> = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
 export function Files({ win }: { win: WindowState }) {
   const t = useT();
   const { fs, writePath, makeDir, deletePath, deletePaths, renamePath, openApp, runFile, notify, settings, setFsClipboard, pasteInto, fsClipboard, movePath, undoFs, trash, trashRestore, trashEmpty } = useOS();
@@ -43,11 +51,13 @@ export function Files({ win }: { win: WindowState }) {
   const [hostEntries, setHostEntries] = useState<{ name: string; type: string }[] | null>(null);
   const [hostPreview, setHostPreview] = useState<{ name: string; text: string } | null>(null);
   const [hostImage, setHostImage] = useState<{ name: string; url: string } | null>(null);
+  const [hostPdf, setHostPdf] = useState<{ name: string; url: string } | null>(null);
   const [hostProperties, setHostProperties] = useState<{ name: string; type: string; size: number; modified: string; mode: number } | null>(null);
   const [hostTrash, setHostTrash] = useState<{ id: string; name: string; relative: string }[] | null>(null);
-  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: (initialPath?: string) => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; readImage: (token: string, relative: string) => Promise<{ ok: boolean; mime?: string; data?: string; error?: string }>; properties: (token: string, relative: string) => Promise<{ ok: boolean; type?: string; size?: number; modified?: string; mode?: number; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; copyFile: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; move: (token: string, relative: string, destination: string) => Promise<{ ok: boolean; error?: string }>; trash: (token: string, relative: string) => Promise<{ ok: boolean; error?: string }>; listTrash: (token: string) => Promise<{ ok: boolean; entries?: { id: string; relative: string; name: string }[]; error?: string }>; emptyTrash: (token: string) => Promise<{ ok: boolean; error?: string }>; restore: (token: string, id: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
+  const hostBridge = (window as Window & { babelNative?: { hostFiles?: { revoke: (token: string) => Promise<{ ok: boolean }>; choose: (initialPath?: string) => Promise<{ ok: boolean; token?: string; name?: string; cancelled?: boolean; error?: string }>; list: (token: string, relative: string) => Promise<{ ok: boolean; entries?: { name: string; type: string }[]; error?: string }>; readText: (token: string, relative: string) => Promise<{ ok: boolean; text?: string; error?: string }>; readImage: (token: string, relative: string) => Promise<{ ok: boolean; mime?: string; data?: string; error?: string }>; readPdf: (token: string, relative: string) => Promise<{ ok: boolean; mime?: string; data?: string; size?: number; error?: string }>; properties: (token: string, relative: string) => Promise<{ ok: boolean; type?: string; size?: number; modified?: string; mode?: number; error?: string }>; createDirectory: (token: string, parent: string, name: string) => Promise<{ ok: boolean; error?: string }>; rename: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; copyFile: (token: string, relative: string, name: string) => Promise<{ ok: boolean; error?: string }>; move: (token: string, relative: string, destination: string) => Promise<{ ok: boolean; error?: string }>; trash: (token: string, relative: string) => Promise<{ ok: boolean; error?: string }>; listTrash: (token: string) => Promise<{ ok: boolean; entries?: { id: string; relative: string; name: string }[]; error?: string }>; emptyTrash: (token: string) => Promise<{ ok: boolean; error?: string }>; restore: (token: string, id: string) => Promise<{ ok: boolean; error?: string }> } } }).babelNative?.hostFiles;
   /** Önizleme, özellik ve çöp listesi açık klasöre aittir; başka klasörde gösterilmez. */
-  const clearHostViews = () => { setHostPreview(null); setHostImage(null); setHostProperties(null); };
+  const closeHostPdf = () => { if (hostPdf) URL.revokeObjectURL(hostPdf.url); setHostPdf(null); };
+  const clearHostViews = () => { setHostPreview(null); setHostImage(null); setHostProperties(null); closeHostPdf(); };
   const closeHostFolder = () => {
     if (hostGrant) void hostBridge?.revoke(hostGrant.token);
     setHostGrant(null); setHostEntries(null); setHostTrash(null); clearHostViews();
@@ -114,6 +124,7 @@ export function Files({ win }: { win: WindowState }) {
   const selNode = sel && parentOf(sel) === normalize(cwd) ? getNode(fs, sel) : null;
   const isSvg = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".svg");
   const isImage = selNode?.type === "file" && (selNode.content ?? "").startsWith("data:image/");
+  const isPdf = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".pdf") && (selNode.content ?? "").startsWith("data:application/pdf");
   let svgPreview: string | null = null;
   if (isSvg && selNode?.content) {
     try {
@@ -154,7 +165,7 @@ export function Files({ win }: { win: WindowState }) {
   const icon = (n: { type: string; name: string }) => {
     if (n.type === "dir") return "▸";
     const e = n.name.split(".").pop() ?? "";
-    return ["md", "txt"].includes(e) ? "📄" : e === "js" ? "🟨" : e === "html" ? "🌐" : e === "json" ? "🧾" : e === "bapp" ? "📦" : e === "svg" ? "🖼" : "·";
+    return e === "pdf" ? "📕" : ["md", "txt"].includes(e) ? "📄" : e === "js" ? "🟨" : e === "html" ? "🌐" : e === "json" ? "🧾" : e === "bapp" ? "📦" : e === "svg" ? "🖼" : "·";
   };
 
   const openNode = (n: { name: string; type: string }, keyboard = false) => {
@@ -173,6 +184,7 @@ export function Files({ win }: { win: WindowState }) {
       });
       return;
     }
+    if (ext === "pdf") { setSels([path]); return; }
     if (ext === "html" || ext === "js") runFile(path);
     else openApp("code", { path });
   };
@@ -343,6 +355,7 @@ export function Files({ win }: { win: WindowState }) {
           {hostTrash && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{t("files.host.recycleTitle")}</strong><span className="flex gap-2"><button onClick={async () => { if (!hostBridge || !hostGrant || !confirm(t("files.host.emptyConfirm"))) return; const result = await hostBridge.emptyTrash(hostGrant.token); const current = await hostBridge.listTrash(hostGrant.token); setHostTrash(current.entries || []); if (!result.ok) notify(t("files.host.failed"), result.error || "", "⚠", "warn"); }} disabled={hostTrash.length === 0}>{t("files.host.empty")}</button><button onClick={() => setHostTrash(null)}>×</button></span></div>{hostTrash.map(item => <div key={item.id} className="flex justify-between text-xs"><span>{item.name}</span><button onClick={async () => { if (!hostBridge || !hostGrant) return; const result = await hostBridge.restore(hostGrant.token, item.id); if (result.ok) { const [trash, listing] = await Promise.all([hostBridge.listTrash(hostGrant.token), hostBridge.list(hostGrant.token, hostGrant.relative)]); setHostTrash(trash.entries || []); if (listing.ok) setHostEntries(listing.entries || []); } else notify(t("files.host.failed"), result.error || "", "⚠", "warn"); }}>{t("files.host.restore")}</button></div>)}</div>}
           {hostProperties && <div className="my-2 rounded bg-black/30 p-2 text-xs"><div className="flex justify-between"><strong>{hostProperties.name}</strong><button onClick={() => setHostProperties(null)}>×</button></div><div>{t("files.host.itemType")}: {hostProperties.type} · {t("files.host.size")}: {hostProperties.size.toLocaleString()} B</div><div>{t("files.host.modified")}: {hostProperties.modified}</div><div>{t("files.host.permissions")}: {hostProperties.mode.toString(8)}</div></div>}
           {hostImage && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{hostImage.name}</strong><button onClick={() => setHostImage(null)}>×</button></div><img src={hostImage.url} alt={hostImage.name} className="max-h-52 max-w-full object-contain" /></div>}
+          {hostPdf && <div className="my-2 rounded bg-black/30 p-2" data-host-pdf><div className="mb-1 flex justify-between text-xs"><strong>{hostPdf.name}</strong><button onClick={() => closeHostPdf()}>×</button></div><embed src={hostPdf.url} type="application/pdf" title={t("files.pdfTitle", { name: hostPdf.name })} className="h-96 w-full rounded bg-white" /><p className="mt-1 text-[10.5px] text-white/50">{t("files.pdfNote")}</p></div>}
           {hostPreview && <div className="my-2 rounded bg-black/30 p-2"><div className="mb-1 flex justify-between text-xs"><strong>{hostPreview.name}</strong><button onClick={() => setHostPreview(null)}>×</button></div><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] text-white/75">{hostPreview.text}</pre></div>}
           <div className="max-h-40 overflow-auto">{hostEntries?.map(entry => <div key={entry.name} className="flex items-center"><button className="min-w-0 flex-1 truncate px-2 py-1 text-left text-xs hover:bg-white/10" onClick={async () => {
             if (!hostBridge || !hostGrant) return;
@@ -352,13 +365,21 @@ export function Files({ win }: { win: WindowState }) {
               if (result.ok) { setHostGrant({ ...hostGrant, relative }); setHostEntries(result.entries || []); clearHostViews(); }
               else notify(t("files.host.openFailed"), result.error || "", "⚠", "warn");
             } else if (entry.type === "file") {
-              if (/\.(png|jpe?g|gif|webp)$/i.test(entry.name)) {
+              if (/\.pdf$/i.test(entry.name)) {
+                const result = await hostBridge.readPdf(hostGrant.token, relative);
+                if (result.ok && result.data) {
+                  closeHostPdf();
+                  const url = URL.createObjectURL(new Blob([base64ToBytes(result.data)], { type: "application/pdf" }));
+                  setHostPdf({ name: entry.name, url }); setHostPreview(null); setHostImage(null);
+                }
+                else notify(t("files.host.noPreview"), result.error || "", "⚠", "warn");
+              } else if (/\.(png|jpe?g|gif|webp)$/i.test(entry.name)) {
                 const result = await hostBridge.readImage(hostGrant.token, relative);
-                if (result.ok && result.mime && result.data) { setHostImage({ name: entry.name, url: `data:${result.mime};base64,${result.data}` }); setHostPreview(null); }
+                if (result.ok && result.mime && result.data) { setHostImage({ name: entry.name, url: `data:${result.mime};base64,${result.data}` }); setHostPreview(null); closeHostPdf(); }
                 else notify(t("files.host.noPreview"), result.error || "", "⚠", "warn");
               } else {
                 const result = await hostBridge.readText(hostGrant.token, relative);
-                if (result.ok) { setHostPreview({ name: entry.name, text: result.text || "" }); setHostImage(null); }
+                if (result.ok) { setHostPreview({ name: entry.name, text: result.text || "" }); setHostImage(null); closeHostPdf(); }
                 else notify(t("files.host.noPreview"), result.error || "", "⚠", "warn");
               }
             }
@@ -617,7 +638,12 @@ export function Files({ win }: { win: WindowState }) {
                 </Btn>
               </div>
             </div>
-            {isImage ? (
+            {isPdf ? (
+              <div>
+                <embed src={selNode.content} type="application/pdf" title={t("files.pdfTitle", { name: selNode.name })} className="h-72 w-full rounded-lg border border-white/10 bg-white" data-pdf-preview />
+                <p className="mt-1 text-[10.5px] text-white/50">{t("files.pdfNote")}</p>
+              </div>
+            ) : isImage ? (
               <div>
                 <img src={selNode.content} alt={selNode.name} className="max-h-40 rounded-lg border border-white/10 bg-black/50" />
               </div>
