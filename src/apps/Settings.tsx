@@ -9,7 +9,7 @@ import { diskUsage, formatBytes, MAX_DISK_BACKUP_BYTES, parseDiskBackup } from "
 import { KB_LAYOUT_CHOICES } from "../os/kbLayout";
 import { useOS } from "../os/store";
 import { checkUpdate, type UpdateInfo } from "../os/update";
-import { fetchBabeldUpdate, markNotifiedCheckedAt, readNotifiedCheckedAt, runBabeldUpdateCheck, shouldNotifyUpdate, type HostUpdateReport } from "../os/hostUpdate";
+import { fetchBabeldUpdate, markNotifiedCheckedAt, readNotifiedCheckedAt, runBabeldUpdateCheck, setBabeldUpdateFrequency, shouldNotifyUpdate, type HostUpdateReport, type UpdateFrequency } from "../os/hostUpdate";
 import { apiBase as runtimeApiBase, BABELD_API } from "../os/babeld";
 import pkg from "../../package.json";
 import { persistenceStatus, requestPersistence, storageEstimate, type PersistenceStatus } from "../os/storageInfo";
@@ -105,6 +105,19 @@ export function Settings({ win }: { win: WindowState }) {
       }
     } finally {
       setHostChecking(false);
+    }
+  }
+  const [hostFreqBusy, setHostFreqBusy] = useState(false);
+  async function setHostFrequency(freq: UpdateFrequency) {
+    if (hostFreqBusy || freq === hostUpd?.frequency) return;
+    setHostFreqBusy(true);
+    setHostError(null);
+    try {
+      const r = await setBabeldUpdateFrequency(freq);
+      if (!r.ok) setHostError(r.error || "error");
+      else if (r.report) setHostUpd(r.report);
+    } finally {
+      setHostFreqBusy(false);
     }
   }
   const [test, setTest] = useState<string>("");
@@ -770,6 +783,18 @@ export function Settings({ win }: { win: WindowState }) {
                     </p>
                   </div>
                 ) : null}
+                <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label={t("set.update.hostFreq")}>
+                  <span className="text-white/50">{t("set.update.hostFreq")}:</span>
+                  {(["off", "daily", "weekly"] as const).map((f) => (
+                    <button key={f} type="button" disabled={!hostLocal || hostFreqBusy || !hostUpd?.available}
+                      aria-pressed={hostUpd?.frequency === f}
+                      onClick={() => void setHostFrequency(f)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] ${hostUpd?.frequency === f ? "bg-violet-500/30 text-white" : "bg-white/10 text-white/65 hover:bg-white/15"}`}>
+                      {t(f === "off" ? "set.update.hostFreqOff" : f === "daily" ? "set.update.hostFreqDaily" : "set.update.hostFreqWeekly")}
+                    </button>
+                  ))}
+                  {hostFreqBusy && <span className="text-white/45">{t("set.update.checking")}</span>}
+                </div>
                 {hostError && <p role="alert" className="mt-2 text-[12px] text-amber-200">{hostError}</p>}
               </div>
             </div>

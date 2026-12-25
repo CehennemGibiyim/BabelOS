@@ -2748,14 +2748,105 @@ def collect_update():
             checked_at = ts
             up = data.get("upgradable")
             upgradable = up if isinstance(up, int) and not isinstance(up, bool) and up >= 0 else None
+    enabled = rc == 0
     return {"available": present, "checkedAt": checked_at, "upgradable": upgradable,
-            "timerEnabled": rc == 0, "error": None if present else "babelos-update bulunamadı"}
+            "timerEnabled": enabled, "frequency": _update_frequency_from_timer(enabled),
+            "error": None if present else "babelos-update bulunamadı"}
 
 
 def run_update_check():
     rc, out = _diag_run(["babelos-update", "check"], timeout=30)
     if rc != 0:
         return None, _action_error(rc, out, "güncelleme denetimi başarısız")
+    report = collect_update()
+    report["ok"] = True
+    return report, None
+
+
+UPDATE_TIMER_PATH = "/etc/systemd/system/babelos-update.timer"
+
+
+def _update_timer_template(interval):
+    return (
+        "[Unit]\\n"
+        "Description=BabelOS scheduled package update check\\n"
+        "\\n"
+        "[Timer]\\n"
+        "OnBootSec=15min\\n"
+        "OnUnitActiveSec=" + interval + "\\n"
+        "RandomizedDelaySec=2h\\n"
+        "Persistent=true\\n"
+        "\\n"
+        "[Install]\\n"
+        "WantedBy=timers.target\\n"
+    )
+
+
+def _update_frequency_from_timer(enabled):
+    if not enabled:
+        return "off"
+    try:
+        with open(UPDATE_TIMER_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+    except Exception:
+        return "unknown"
+    match = re.search(r"^OnUnitActiveSec=(\\S+)", text, re.M)
+    if not match:
+        return "unknown"
+    value = match.group(1)
+    if value in ("24h", "1d"):
+        return "daily"
+    if value in ("7d", "1week"):
+        return "weekly"
+    return "unknown"
+
+
+def set_update_frequency(frequency):
+    """Denetim sıklığını sabit şablonlarla ayarlar; hata olursa önceki
+    birim geri yüklenir. Yalnız daily/weekly/off kabul edilir."""
+    if frequency == "off":
+        rc, out = _diag_run(["systemctl", "disable", "--now", "babelos-update.timer"], timeout=15)
+        if rc != 0:
+            return None, _action_error(rc, out, "zamanlayıcı kapatılamadı")
+        report = collect_update()
+        report["ok"] = True
+        return report, None
+    if frequency not in ("daily", "weekly"):
+        return None, "geçersiz sıklık"
+    content = _update_timer_template("24h" if frequency == "daily" else "7d")
+    previous = None
+    try:
+        with open(UPDATE_TIMER_PATH, encoding="utf-8") as fh:
+            previous = fh.read()
+    except Exception:
+        previous = None
+
+    def restore():
+        try:
+            if previous is None:
+                os.unlink(UPDATE_TIMER_PATH)
+            else:
+                with open(UPDATE_TIMER_PATH, "w", encoding="utf-8") as fh:
+                    fh.write(previous)
+        except Exception:
+            pass
+        _diag_run(["systemctl", "daemon-reload"], timeout=15)
+
+    try:
+        tmp = UPDATE_TIMER_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.replace(tmp, UPDATE_TIMER_PATH)
+    except Exception as error:
+        return None, "zamanlayıcı yazılamadı: " + str(error)
+    rc, out = _diag_run(["systemctl", "daemon-reload"], timeout=15)
+    if rc != 0:
+        restore()
+        return None, _action_error(rc, out, "systemd yeniden yüklenemedi")
+    rc, out = _diag_run(["systemctl", "enable", "--now", "babelos-update.timer"], timeout=15)
+    if rc != 0:
+        restore()
+        return None, _action_error(rc, out, "zamanlayıcı etkinleştirilemedi")
     report = collect_update()
     report["ok"] = True
     return report, None
@@ -3273,7 +3364,8 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/runtime/audio/volume", "/babelapi/runtime/audio/volume",
                     "/api/runtime/audio/mute", "/babelapi/runtime/audio/mute",
                     "/api/runtime/audio/default", "/babelapi/runtime/audio/default",
-                    "/api/runtime/update/check", "/babelapi/runtime/update/check"):
+                    "/api/runtime/update/check", "/babelapi/runtime/update/check",
+                    "/api/runtime/update/frequency", "/babelapi/runtime/update/frequency"):
             # Gövde önce okunur: okunmamış gövdeli erken yanıtlar bağlantıyı zehirler.
             try:
                 length = int(self.headers.get("Content-Length", 0))
@@ -3304,6 +3396,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(400, {"error": "yalnız confirm=true gerekli"})
                     return
                 result, error = run_update_check()
+            elif route.endswith("/update/frequency"):
+                freq = payload.get("frequency")
+                if set(payload) != {"frequency", "confirm"} or freq not in ("daily", "weekly", "off"):
+                    self._send(400, {"error": "frequency daily/weekly/off gerekli"})
+                    return
+                result, error = set_update_frequency(freq)
             elif route.endswith("/bluetooth/power"):
                 if set(payload) != {"power", "confirm"} or not isinstance(payload.get("power"), bool):
                     self._send(400, {"error": "power true/false gerekli"})
