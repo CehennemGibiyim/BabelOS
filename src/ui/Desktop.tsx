@@ -251,6 +251,12 @@ export function Desktop() {
         setMenu(null);
         useOS.setState({ launcher: false, spotlight: false });
       }
+      if (e.metaKey && e.key === "Tab") {
+        e.preventDefault();
+        setOverview((o) => !o);
+        return;
+      }
+      if (overview) return;
       if (e.code === "Space" && e.target === document.body && !os.launcher && !os.spotlight) {
         e.preventDefault();
         if (!e.repeat) toggleMotion();
@@ -311,7 +317,7 @@ export function Desktop() {
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", exit);
     };
-  }, [immersive]);
+  }, [immersive, overview]);
 
   // Çalışma alanı geçiş animasyonu (masaüstü içeriği hafifçe kayarak girer).
   useEffect(() => {

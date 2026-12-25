@@ -53,4 +53,47 @@ test.describe("Masaüstüne genel bakış", () => {
     await settings.getByRole("button", { name: "1", exact: true }).click();
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
+
+  test("Super+Tab açar/kapatır; ok tuşları ve Enter ile geçilir", async ({ page }) => {
+    await page.goto("./");
+
+    // Aynı kurulum: 2 masaüstü + ws1'de Dosyalar.
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "2", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    // Super+Tab: panel açılır, odak etkin kartın başlığına geçer.
+    const overview = page.locator("[data-workspace-overview]");
+    await page.keyboard.press("Meta+Tab");
+    await expect(overview).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement;
+      return !!el?.classList.contains("ws-card-head") && !!el.closest('[data-ws-card="1"]');
+    })).toBe(true);
+
+    // İki ok aşağı: başlık → Ayarlar çipi → Dosyalar çipi (DOM sırası).
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("title") ?? null)).toBe("Dosyalar");
+
+    // Enter: panel kapanır, Dosyalar odaklı kalır.
+    await page.keyboard.press("Enter");
+    await expect(overview).toBeHidden();
+    await expect(files).toBeVisible();
+
+    // Super+Tab açıp tekrar kapatır.
+    await page.keyboard.press("Meta+Tab");
+    await expect(overview).toBeVisible();
+    await page.keyboard.press("Meta+Tab");
+    await expect(overview).toBeHidden();
+
+    // Temizlik.
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
 });

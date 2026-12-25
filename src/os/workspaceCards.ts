@@ -12,6 +12,17 @@ export interface WorkspaceCardRect {
 const clampPct = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
+ * Genel bakışta ok tuşu gezinmesi: hedef listesinde bir sonraki/sıradaki
+ * öğenin dizini. Odak listede değilse (current < 0) yöne göre başa ya da
+ * sona gidilir; liste sonlarında sarma yapılır. Liste boşsa -1 döner.
+ */
+export function moveNavIndex(current: number, count: number, dir: number): number {
+  if (count <= 0) return -1;
+  if (current < 0 || current >= count) return dir < 0 ? count - 1 : 0;
+  return (current + dir + count) % count;
+}
+
+/**
  * Bir çalışma alanındaki pencereleri kart yüzeyinin yüzdesine çevirir.
  * Ekran dışı/taşan değerler karta kenetlenir; en küçük görünür boyut
  * korunur. Liste z sırasıyla (alttan üste) döner ki kartta son çizilen

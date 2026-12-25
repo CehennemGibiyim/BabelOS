@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { workspaceCardRects } from "../src/os/workspaceCards";
+import { moveNavIndex, workspaceCardRects } from "../src/os/workspaceCards";
 import type { WindowState } from "../src/os/types";
 
 function win(partial: Partial<WindowState> & { id: string }): WindowState {
@@ -53,6 +53,24 @@ test("workspaceCards: sonuç z sırasıyla (alttan üste)", () => {
     win({ id: "mid", z: 5 }),
   ], 1, 1000, 500);
   assert.deepEqual(rects.map((r) => r.id), ["bottom", "mid", "top"]);
+});
+
+test("moveNavIndex: ileri/geri ve uçlarda sarma", () => {
+  assert.equal(moveNavIndex(0, 3, 1), 1);
+  assert.equal(moveNavIndex(2, 3, 1), 0);
+  assert.equal(moveNavIndex(0, 3, -1), 2);
+  assert.equal(moveNavIndex(1, 1, 1), 0);
+});
+
+test("moveNavIndex: odak listede değilse yöne göre baş/son", () => {
+  assert.equal(moveNavIndex(-1, 3, 1), 0);
+  assert.equal(moveNavIndex(-1, 3, -1), 2);
+  assert.equal(moveNavIndex(99, 3, 1), 0);
+});
+
+test("moveNavIndex: boş listede -1", () => {
+  assert.equal(moveNavIndex(0, 0, 1), -1);
+  assert.equal(moveNavIndex(-1, 0, -1), -1);
 });
 
 test("workspaceCards: geçersiz ekran boyutunda boş sonuç", () => {

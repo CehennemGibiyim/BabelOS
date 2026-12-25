@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { workspaceCardRects } from "../os/workspaceCards";
+import { moveNavIndex, workspaceCardRects } from "../os/workspaceCards";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
@@ -20,9 +20,28 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
   const focusWindow = useOS((s) => s.focusWindow);
   const [size] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
 
+  const panelRef = useRef<HTMLElement>(null);
+
+  /* Açılışta odak etkin masaüstünün kart başlığına geçer; ok tuşları
+     kart başlıkları ve pencere çipleri arasında dolaşır (DOM sırası),
+     Enter/Space yerleşik düğme davranışıyla geçiş yapar. */
+  useEffect(() => {
+    panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${activeWorkspace}"] .ws-card-head`)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+      const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!dir && e.key !== "Home" && e.key !== "End") return;
+      const els = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-nav-target]") ?? [])];
+      if (!els.length) return;
+      e.preventDefault();
+      if (e.key === "Home") { els[0].focus(); return; }
+      if (e.key === "End") { els[els.length - 1].focus(); return; }
+      const idx = moveNavIndex(els.indexOf(document.activeElement as HTMLElement), els.length, dir);
+      if (idx >= 0) els[idx].focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -71,7 +90,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="ws-overview-backdrop" onClick={onClose} data-workspace-overview>
-      <section className="ws-overview" role="dialog" aria-label={t("overview.title")} onClick={(e) => e.stopPropagation()}>
+      <section className="ws-overview" role="dialog" aria-label={t("overview.title")} ref={panelRef} onClick={(e) => e.stopPropagation()}>
         <header className="ws-overview-head">
           <h2>{t("overview.title")}</h2>
           <button type="button" className="ws-overview-close" aria-label={t("overview.close")} onClick={onClose}><X size={16} /></button>
@@ -83,7 +102,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
             const rects = new Map(workspaceCardRects(windows, n, size.vw, size.vh).map((r) => [r.id, r]));
             return (
               <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}`} aria-label={t("dock.ws", { n })}>
-                <button type="button" className="ws-card-head" onClick={() => gotoWorkspace(n)}>
+                <button type="button" className="ws-card-head" data-nav-target onClick={() => gotoWorkspace(n)}>
                   {t("dock.ws", { n })}
                   {n === activeWorkspace && <span className="ws-card-badge">{t("overview.current")}</span>}
                 </button>
@@ -93,7 +112,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                     const r = rects.get(w.id);
                     if (!r) return null;
                     return (
-                      <button key={w.id} type="button" data-ws-window={w.id}
+                      <button key={w.id} type="button" data-ws-window={w.id} data-nav-target
                         className={`ws-chip${w.minimized ? " is-min" : ""}`}
                         style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}
                         title={w.title} aria-label={w.title}
