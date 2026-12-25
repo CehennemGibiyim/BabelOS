@@ -81,6 +81,7 @@ test("Başlat menüsü: dışarı tıklama kapatır, tüm uygulamalar Launcher'�
   // Başlat menüsü yeniden açılabilir.
   await page.locator("[data-start-button]").click();
   await expect(page.locator("[data-start-menu]")).toBeVisible();
+});
 test("Başlat menüsü: son kullanılan uygulamalar MRU sırasıyla listelenir, tıklayınca açılır", async ({ page }) => {
   await page.goto("./");
 
@@ -108,6 +109,4 @@ test("Başlat menüsü: son kullanılan uygulamalar MRU sırasıyla listelenir, 
 
   // Temizlik.
   await files.getByRole("button", { name: "Kapat" }).click();
-});
-
 });
