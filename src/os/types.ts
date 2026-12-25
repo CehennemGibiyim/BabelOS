@@ -75,6 +75,8 @@ export interface Settings {
   user: string;
   /** İlk açılış sihirbazı tamamlandı/atlandı mı; eski kurulumlarda yüklemede true'ya yükseltilir. */
   onboardingCompleted?: boolean;
+  /** Son açılan uygulamalar (MRU, en yeni başta); Başlat menüsünde gösterilir. */
+  recentApps?: string[];
   wallpaper: string;
   accent: string;
   effects: boolean;
