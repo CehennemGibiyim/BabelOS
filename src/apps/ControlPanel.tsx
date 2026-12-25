@@ -11,6 +11,8 @@ import { useTrust } from "../os/trust";
 import { takeScreenshot } from "../os/screenshot";
 import { apiBase as runtimeApiBase, BABELD_API, babeldFetch } from "../os/babeld";
 import { fetchBabeldEvents, type EventLevel, type EventsReport } from "../os/events";
+import { connectBluetoothDevice, fetchBabeldBluetooth, setBluetoothPower, type BluetoothReport } from "../os/bluetooth";
+import { fetchBabeldAudio, setAudioMuted, setAudioVolume, setDefaultAudio, type AudioEndpoint, type AudioKind, type AudioReport } from "../os/audio";
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { blockDeviceAction, collectHardwareReport, type HardwareReport } from "../os/hardware";
 import { operateDrive } from "../os/hostStorage";
@@ -26,7 +28,7 @@ import type { WindowState } from "../os/types";
    Görünüm (masaüstü seçenekleri) ve Ağ (bağlantı durumu). Her kategori
    web demosunda da birebir görünür. */
 
-type Tab = "programs" | "system" | "devices" | "events" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "hws" | "power" | "recovery" | "sec" | "compat";
+type Tab = "programs" | "system" | "devices" | "events" | "appearance" | "ekran" | "a11y" | "datetime" | "network" | "bt" | "ses" | "hws" | "power" | "recovery" | "sec" | "compat";
 
 const SECTION_ICONS: Record<string, string> = {
   system: "🖥️", pci: "🧩", usb: "🔌", block: "💾", network: "🌐", audio: "🔊",
@@ -70,10 +72,52 @@ type WineTask = { id: string; state: "authorizing" | "installing" | "succeeded" 
 type GuardRuntime = { runtime: "clamav"; installed: boolean; version: string; database: boolean; databaseAgeSeconds: number | null; fresh: boolean; timerEnabled: boolean; ready: boolean };
 type GuardScan = { state: "clean" | "detected" | "error" | "quarantined" | "restored"; output?: string; error?: string; exitCode?: number; id?: string; name?: string; warning?: boolean };
 type GuardQuarantineItem = { id: string; name: string; storedAt: string; size: number };
+/* Ses aygıtı satırı: ad, ses düzeyi kaydırıcısı, sessiz düğmesi, varsayılan. */
+function SoundRow({ kind, ep, isDefault, busy, onVolume, onMute, onDefault }: {
+  kind: AudioKind;
+  ep: AudioEndpoint;
+  isDefault: boolean;
+  busy: boolean;
+  onVolume: (kind: AudioKind, name: string, volume: number) => void;
+  onMute: (kind: AudioKind, name: string, muted: boolean) => void;
+  onDefault: (kind: AudioKind, name: string) => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(ep.volume ?? 0);
+  useEffect(() => { setDraft(ep.volume ?? 0); }, [ep.volume]);
+  const commit = () => { if (ep.volume !== null && draft !== ep.volume) onVolume(kind, ep.name, draft); };
+  return (
+    <li className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]" data-sound-row={ep.name}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 flex-1 break-all text-white/85">{ep.name}</span>
+        {isDefault && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200">{t("cp.sound.default")}</span>}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <input
+          type="range" min={0} max={150} step={1} value={draft}
+          disabled={busy || ep.volume === null}
+          aria-label={`${t("cp.sound.volume")}: ${ep.name}`}
+          onChange={(e) => setDraft(Number(e.target.value))}
+          onPointerUp={commit}
+          onBlur={commit}
+          className="min-w-[140px] flex-1 accent-teal-400"
+        />
+        <span className="w-10 text-right text-white/60" aria-hidden="true">{ep.volume === null ? "—" : `${draft}%`}</span>
+        <Btn size="sm" disabled={busy || ep.muted === null} onClick={() => onMute(kind, ep.name, !(ep.muted ?? false))}>
+          {ep.muted ? t("cp.sound.unmute") : t("cp.sound.mute")}
+        </Btn>
+        {!isDefault && (
+          <Btn size="sm" disabled={busy} onClick={() => onDefault(kind, ep.name)}>{t("cp.sound.makeDefault")}</Btn>
+        )}
+      </div>
+    </li>
+  );
+}
+
 export default function ControlPanel({ win }: { win: WindowState }) {
   const t = useT();
   const initial = String(win.props?.tab ?? "programs") as Tab;
-  const [tab, setTab] = useState<Tab>(["programs", "system", "appearance", "ekran", "a11y", "datetime", "network", "bt", "hws", "power", "recovery", "sec", "compat", "devices", "events"].includes(initial) ? initial : "programs");
+  const [tab, setTab] = useState<Tab>(["programs", "system", "appearance", "ekran", "a11y", "datetime", "network", "bt", "ses", "hws", "power", "recovery", "sec", "compat", "devices", "events"].includes(initial) ? initial : "programs");
   const [wineRuntime, setWineRuntime] = useState<WineRuntime>({ state: "checking" });
   const [wineTask, setWineTask] = useState<WineTask | null>(null);
   const [wineInstallError, setWineInstallError] = useState("");
@@ -222,6 +266,16 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const [eventQuery, setEventQuery] = useState("");
   const eventsTried = useRef(false);
   const eventsLocal = runtimeApiBase() === BABELD_API;
+  const [btReport, setBtReport] = useState<BluetoothReport | null>(null);
+  const [btLoading, setBtLoading] = useState(false);
+  const [btBusy, setBtBusy] = useState<string | null>(null);
+  const [btError, setBtError] = useState<string | null>(null);
+  const btTried = useRef(false);
+  const [soundReport, setSoundReport] = useState<AudioReport | null>(null);
+  const [soundLoading, setSoundLoading] = useState(false);
+  const [soundBusy, setSoundBusy] = useState<string | null>(null);
+  const [soundError, setSoundError] = useState<string | null>(null);
+  const soundTried = useRef(false);
 
   const refreshDevices = () => {
     setDevicesLoading(true);
@@ -231,6 +285,42 @@ export default function ControlPanel({ win }: { win: WindowState }) {
   const refreshEvents = () => {
     setEventsLoading(true);
     void fetchBabeldEvents().then(setEvents).finally(() => setEventsLoading(false));
+  };
+
+  const refreshBt = () => {
+    setBtLoading(true);
+    void fetchBabeldBluetooth().then(setBtReport).finally(() => setBtLoading(false));
+  };
+
+  const refreshSound = () => {
+    setSoundLoading(true);
+    void fetchBabeldAudio().then(setSoundReport).finally(() => setSoundLoading(false));
+  };
+
+  const runBtAction = async (key: string, fn: () => Promise<{ ok: boolean; error?: string }>) => {
+    if (btBusy) return;
+    setBtBusy(key);
+    setBtError(null);
+    try {
+      const result = await fn();
+      if (!result.ok) setBtError(result.error || "error");
+      else refreshBt();
+    } finally {
+      setBtBusy(null);
+    }
+  };
+
+  const runSoundAction = async (key: string, fn: () => Promise<{ ok: boolean; error?: string }>) => {
+    if (soundBusy) return;
+    setSoundBusy(key);
+    setSoundError(null);
+    try {
+      const result = await fn();
+      if (!result.ok) setSoundError(result.error || "error");
+      else refreshSound();
+    } finally {
+      setSoundBusy(null);
+    }
   };
 
   const runDeviceAction = async (path: string, action: "mount" | "unmount") => {
@@ -262,6 +352,20 @@ export default function ControlPanel({ win }: { win: WindowState }) {
     if (tab !== "events" || eventsTried.current || !eventsLocal) return;
     eventsTried.current = true;
     refreshEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, eventsLocal]);
+
+  useEffect(() => {
+    if (tab !== "bt" || btTried.current || !eventsLocal) return;
+    btTried.current = true;
+    refreshBt();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, eventsLocal]);
+
+  useEffect(() => {
+    if (tab !== "ses" || soundTried.current || !eventsLocal) return;
+    soundTried.current = true;
+    refreshSound();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, eventsLocal]);
   const extensions = useExtensions((s) => s.extensions);
@@ -449,6 +553,7 @@ export default function ControlPanel({ win }: { win: WindowState }) {
           ["datetime", t("cp.datetime")],
           ["network", t("cp.network")],
           ["bt", t("cp.bt")],
+          ["ses", t("cp.sound")],
           ["hws", t("cp.hws")],
           ["power", t("cp.power")],
           ["recovery", t("cp.recovery")],
@@ -885,7 +990,11 @@ export default function ControlPanel({ win }: { win: WindowState }) {
         )}
 
         {tab === "bt" && (
-          <Panel title={t("cp.bt")}>
+          <Panel title={t("cp.bt")} right={
+            <Btn variant="primary" onClick={refreshBt} disabled={!eventsLocal || btLoading}>
+              {btLoading ? t("cp.media.loading") : t("cp.media.refresh")}
+            </Btn>
+          }>
             <div className="space-y-3" data-bt-panel>
               <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[12.5px]">
                 <span className={btApi() ? "text-emerald-300" : "text-white/60"}>
@@ -900,9 +1009,105 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                   </span>
                 )}
               </div>
+              <section aria-label={t("cp.bt.host")} className="rounded-xl border border-white/10 bg-white/[0.03] p-3" data-bt-host>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <h3 className="text-[12.5px] font-semibold text-white/90">{t("cp.bt.host")}</h3>
+                  {btReport?.available && btReport.controller && (
+                    <Btn size="sm" disabled={!!btBusy} onClick={() => {
+                      const c = btReport.controller;
+                      if (c) void runBtAction("power", () => setBluetoothPower(!c.powered));
+                    }}>
+                      {btReport.controller.powered ? t("cp.bt.powerOff") : t("cp.bt.powerOn")}
+                    </Btn>
+                  )}
+                </div>
+                {!eventsLocal ? (
+                  <p role="status" className="text-[12px] text-white/60">{t("cp.bt.hostWeb")}</p>
+                ) : btLoading && !btReport ? (
+                  <p className="text-[12px] text-white/55">{t("cp.media.loading")}</p>
+                ) : btReport && !btReport.available ? (
+                  <p role="alert" className="text-[12px] text-amber-200">{t("cp.bt.unavailable", { error: btReport.error || "" })}</p>
+                ) : btReport?.controller ? (
+                  <>
+                    <p className="text-[11.5px] text-white/55">
+                      {t("cp.bt.controller")}: {btReport.controller.name || btReport.controller.address} · {btReport.controller.address} · {btReport.controller.powered ? t("cp.bt.powered") : t("cp.bt.notPowered")}
+                    </p>
+                    {btReport.devices.length === 0 ? (
+                      <p className="mt-2 text-[12px] text-white/55">{t("cp.bt.none")}</p>
+                    ) : (
+                      <ul className="mt-2 space-y-1.5" data-bt-devices>
+                        {btReport.devices.map((d) => (
+                          <li key={d.address} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px]" data-bt-device={d.address}>
+                            <span className="min-w-0 flex-1 truncate text-white/85">{d.name || d.address}</span>
+                            <span className="text-[10.5px] text-white/40">{d.address}</span>
+                            {d.paired && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/70">{t("cp.bt.paired")}</span>}
+                            {d.connected && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200">{t("cp.bt.connected")}</span>}
+                            <Btn size="sm" disabled={!!btBusy} onClick={() => void runBtAction(d.address, () => connectBluetoothDevice(d.address, !d.connected))}>
+                              {d.connected ? t("cp.bt.disconnect") : t("cp.bt.connect")}
+                            </Btn>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : null}
+                {btError && <p role="alert" className="mt-2 text-[12px] text-amber-200">{btError}</p>}
+              </section>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-white/55">
                 {t("cp.bt.note")}
               </div>
+            </div>
+          </Panel>
+        )}
+
+        {tab === "ses" && (
+          <Panel title={t("cp.sound")} right={
+            <Btn variant="primary" onClick={refreshSound} disabled={!eventsLocal || soundLoading}>
+              {soundLoading ? t("cp.media.loading") : t("cp.media.refresh")}
+            </Btn>
+          }>
+            <div className="space-y-4" data-sound-panel>
+              {!eventsLocal ? (
+                <p role="status" className="text-[12px] text-white/60">{t("cp.sound.webDemo")}</p>
+              ) : soundLoading && !soundReport ? (
+                <p className="text-[12px] text-white/55">{t("cp.media.loading")}</p>
+              ) : soundReport && !soundReport.available ? (
+                <p role="alert" className="text-[12px] text-amber-200">{t("cp.sound.unavailable", { error: soundReport.error || "" })}</p>
+              ) : soundReport ? (
+                <>
+                  {soundError && <p role="alert" className="text-[12px] text-amber-200">{soundError}</p>}
+                  <section aria-label={t("cp.sound.sinks")}>
+                    <h3 className="text-[12.5px] font-semibold text-white/90">{t("cp.sound.sinks")}</h3>
+                    {soundReport.sinks.length === 0 ? (
+                      <p className="mt-2 text-[12px] text-white/55">{t("cp.sound.none")}</p>
+                    ) : (
+                      <ul className="mt-2 space-y-1.5">
+                        {soundReport.sinks.map((ep) => (
+                          <SoundRow key={`sink:${ep.name}`} kind="sink" ep={ep} isDefault={ep.name === soundReport.defaultSink} busy={!!soundBusy}
+                            onVolume={(k, n, v) => void runSoundAction(`vol:${k}:${n}`, () => setAudioVolume(k, n, v))}
+                            onMute={(k, n, m) => void runSoundAction(`mute:${k}:${n}`, () => setAudioMuted(k, n, m))}
+                            onDefault={(k, n) => void runSoundAction(`def:${k}:${n}`, () => setDefaultAudio(k, n))} />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                  <section aria-label={t("cp.sound.sources")}>
+                    <h3 className="text-[12.5px] font-semibold text-white/90">{t("cp.sound.sources")}</h3>
+                    {soundReport.sources.length === 0 ? (
+                      <p className="mt-2 text-[12px] text-white/55">{t("cp.sound.none")}</p>
+                    ) : (
+                      <ul className="mt-2 space-y-1.5">
+                        {soundReport.sources.map((ep) => (
+                          <SoundRow key={`source:${ep.name}`} kind="source" ep={ep} isDefault={ep.name === soundReport.defaultSource} busy={!!soundBusy}
+                            onVolume={(k, n, v) => void runSoundAction(`vol:${k}:${n}`, () => setAudioVolume(k, n, v))}
+                            onMute={(k, n, m) => void runSoundAction(`mute:${k}:${n}`, () => setAudioMuted(k, n, m))}
+                            onDefault={(k, n) => void runSoundAction(`def:${k}:${n}`, () => setDefaultAudio(k, n))} />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </>
+              ) : null}
             </div>
           </Panel>
         )}
