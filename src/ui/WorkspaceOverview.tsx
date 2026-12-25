@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent as RDragEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { MAX_WORKSPACES, moveNavIndex, workspaceCardRects } from "../os/workspaceCards";
+import { MAX_WORKSPACES, highlightTitleParts, moveNavIndex, windowTitleMatches, workspaceCardRects } from "../os/workspaceCards";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 
 /**
@@ -22,6 +22,25 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
 
   const panelRef = useRef<HTMLElement>(null);
 
+  /* Pencere arama: yazmaya başlayınca odak kutuya geçer, kartlar yalnız
+     eşleşen pencereleri gösterir; Enter ilk eşleşmeye gider. */
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searching = query.trim().length > 0;
+  const firstMatchWindow = (): { workspace: number; id: string } | null => {
+    for (let n = 1; n <= count; n++) {
+      const w = windows
+        .filter((w) => (w.workspace ?? 1) === n && windowTitleMatches(w.title, query))
+        .sort((a, b) => b.z - a.z)[0];
+      if (w) return { workspace: n, id: w.id };
+    }
+    return null;
+  };
+  const renderTitle = (title: string) =>
+    highlightTitleParts(title, query).map((p, i) =>
+      p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>,
+    );
+
   /* Açılışta odak etkin masaüstünün kart başlığına geçer; ok tuşları
      kart başlıkları ve pencere çipleri arasında dolaşır (DOM sırası),
      Enter/Space yerleşik düğme davranışıyla geçiş yapar. */
@@ -31,21 +50,60 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+      const inSearch = document.activeElement === searchRef.current;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (query) { setQuery(""); searchRef.current?.focus(); }
+        else onClose();
+        return;
+      }
+      if (e.key === "Enter" && inSearch) {
+        const first = firstMatchWindow();
+        if (first) { e.preventDefault(); gotoWindow(first.workspace, first.id); }
+        return;
+      }
+      /* Yazmaya başlayınca odak arama kutusuna geçer (boşluk düğme
+         etkinleştirmesinde kalır). */
+      if (!inSearch && e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        setQuery((q) => q + e.key);
+        requestAnimationFrame(() => {
+          const inp = searchRef.current;
+          if (inp) inp.setSelectionRange(inp.value.length, inp.value.length);
+        });
+        return;
+      }
       const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1
         : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
       if (!dir && e.key !== "Home" && e.key !== "End") return;
+      /* Arama kutusundayken yatay oklar ile Home/End yazı imlecinde
+         kalır; dikey oklar sonuçlar arasında gezinir. */
+      if (inSearch && (dir === 0 || e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
       const els = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-nav-target]") ?? [])];
       if (!els.length) return;
       e.preventDefault();
       if (e.key === "Home") { els[0].focus(); return; }
       if (e.key === "End") { els[els.length - 1].focus(); return; }
-      const idx = moveNavIndex(els.indexOf(document.activeElement as HTMLElement), els.length, dir);
+      let current = els.indexOf(document.activeElement as HTMLElement);
+      if (current < 0 && inSearch) {
+        const head = panelRef.current?.querySelector<HTMLElement>(`[data-ws-card="${activeWorkspace}"] .ws-card-head`);
+        if (head) current = els.indexOf(head);
+      }
+      const idx = moveNavIndex(current, els.length, dir);
       if (idx >= 0) els[idx].focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, query, windows, count, activeWorkspace, setActiveWorkspace, focusWindow]);
+
+  /* Filtre odaklı öğeyi kaldırırsa odak kaybolmasın: arama kutusuna al. */
+  useEffect(() => {
+    if (searching && panelRef.current && !panelRef.current.contains(document.activeElement)) {
+      searchRef.current?.focus();
+    }
+  }, [searching, query]);
 
   /* Canlı küçük resimler: kart genişliği ölçülür, her pencerenin DOM'u
      çipine ölçekli klonlanır. Küçültülmüş pencereler klonlanmaz (dikdörtgen
@@ -83,7 +141,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
       hosts.push(host);
     }
     return () => hosts.forEach((h) => h.replaceChildren());
-  }, [windows, cardW, size]);
+  }, [windows, cardW, size, query]);
 
   /* Sürükle-taşı: pencere çipi ya da liste öğesi başka karta bırakılınca
      pencere o masaüstüne taşınır (panel açık kalır). */
@@ -123,6 +181,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
 
   const gotoWindow = (workspace: number, id: string) => { setActiveWorkspace(workspace); focusWindow(id); onClose(); };
   const gotoWorkspace = (workspace: number) => { setActiveWorkspace(workspace); onClose(); };
+  const totalMatches = searching ? windows.filter((w) => windowTitleMatches(w.title, query)).length : 0;
 
   return (
     <div className="ws-overview-backdrop" onClick={onClose} data-workspace-overview>
@@ -132,9 +191,32 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
           <button type="button" className="ws-overview-close" aria-label={t("overview.close")} onClick={onClose}><X size={16} /></button>
         </header>
         <p className="ws-overview-hint">{t("overview.hint")}</p>
+        <div className="ws-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="text"
+            data-overview-search
+            value={query}
+            placeholder={t("overview.search")}
+            aria-label={t("overview.search")}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button type="button" className="ws-search-clear" aria-label={t("overview.clearSearch")}
+              onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+              <X size={14} />
+            </button>
+          )}
+          {searching && <span className="ws-search-count" role="status">{totalMatches} {t("overview.matches")}</span>}
+        </div>
         <div className="ws-cards" ref={cardsRef}>
           {Array.from({ length: count }, (_, i) => i + 1).map((n) => {
-            const wins = windows.filter((w) => (w.workspace ?? 1) === n).sort((a, b) => b.z - a.z);
+            const winsAll = windows.filter((w) => (w.workspace ?? 1) === n).sort((a, b) => b.z - a.z);
+            const wins = searching ? winsAll.filter((w) => windowTitleMatches(w.title, query)) : winsAll;
+            if (searching && wins.length === 0) return null;
             const rects = new Map(workspaceCardRects(windows, n, size.vw, size.vh).map((r) => [r.id, r]));
             return (
               <section key={n} data-ws-card={n} className={`ws-card${n === activeWorkspace ? " is-active" : ""}${dropTarget === n ? " is-drop" : ""}`} aria-label={t("dock.ws", { n })}
@@ -156,7 +238,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                         title={w.title} aria-label={w.title}
                         onClick={(e) => { e.stopPropagation(); gotoWindow(n, w.id); }}>
                         <span className="ws-thumb" aria-hidden="true" inert ref={(el) => { if (el) thumbRefs.current.set(w.id, el); else thumbRefs.current.delete(w.id); }} />
-                        <span className="ws-chip-label">{w.icon} {w.title}{w.minimized ? ` ${t("overview.minimized")}` : ""}</span>
+                        <span className="ws-chip-label">{w.icon} {renderTitle(w.title)}{w.minimized ? ` ${t("overview.minimized")}` : ""}</span>
                       </button>
                     );
                   })}
@@ -166,7 +248,7 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
                     {wins.map((w) => (
                       <li key={w.id}>
                         <button type="button" draggable onDragStart={(e) => onItemDragStart(e, w.id)} onDragEnd={() => setDropTarget(null)} onClick={() => gotoWindow(n, w.id)}>
-                          <span aria-hidden="true">{w.icon}</span><span>{w.title}</span>
+                          <span aria-hidden="true">{w.icon}</span><span>{renderTitle(w.title)}</span>
                           {w.minimized && <em>{t("overview.minimized")}</em>}
                         </button>
                       </li>
@@ -176,13 +258,16 @@ export function WorkspaceOverview({ onClose }: { onClose: () => void }) {
               </section>
             );
           })}
-          {count < MAX_WORKSPACES && (
+          {!searching && count < MAX_WORKSPACES && (
             <button type="button" className="ws-add-card" data-add-workspace data-nav-target aria-label={t("overview.add")} onClick={addWorkspace}>
               <Plus size={28} />
               <span>{t("overview.add")}</span>
             </button>
           )}
         </div>
+        {searching && totalMatches === 0 && (
+          <p className="ws-nomatch" data-overview-nomatch>{t("overview.noMatch")}</p>
+        )}
       </section>
     </div>
   );

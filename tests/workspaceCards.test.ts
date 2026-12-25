@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moveNavIndex, workspaceCardRects } from "../src/os/workspaceCards";
+import { highlightTitleParts, moveNavIndex, normalizeSearchText, windowTitleMatches, workspaceCardRects } from "../src/os/workspaceCards";
 import type { WindowState } from "../src/os/types";
 
 function win(partial: Partial<WindowState> & { id: string }): WindowState {
@@ -76,4 +76,29 @@ test("moveNavIndex: boş listede -1", () => {
 test("workspaceCards: geçersiz ekran boyutunda boş sonuç", () => {
   assert.deepEqual(workspaceCardRects([win({ id: "a" })], 1, 0, 500), []);
   assert.deepEqual(workspaceCardRects([win({ id: "a" })], 1, 1000, -1), []);
+});
+
+test("normalizeSearchText: Türkçe İ/I harfleri doğru katlanır", () => {
+  assert.equal(normalizeSearchText("İSTANBUL"), "istanbul");
+  assert.equal(normalizeSearchText("IĞDIR"), "ığdır");
+  assert.equal(normalizeSearchText("Dosyalar"), "dosyalar");
+});
+
+test("windowTitleMatches: harf duyarsız, boş terim eşleşir", () => {
+  assert.equal(windowTitleMatches("Dosyalar", "dos"), true);
+  assert.equal(windowTitleMatches("Dosyalar", "DOSYALAR"), true);
+  assert.equal(windowTitleMatches("İstanbul", "istanbul"), true);
+  assert.equal(windowTitleMatches("Iğdır", "ığd"), true);
+  assert.equal(windowTitleMatches("Dosyalar", "ayar"), false);
+  assert.equal(windowTitleMatches("Dosyalar", ""), true);
+  assert.equal(windowTitleMatches("Dosyalar", "   "), true);
+});
+
+test("highlightTitleParts: parçalar başlığı geri kurar, eşleşme işaretli", () => {
+  const parts = highlightTitleParts("Dosyalar", "dos");
+  assert.equal(parts.map((p) => p.text).join(""), "Dosyalar");
+  assert.deepEqual(parts.filter((p) => p.hit).map((p) => p.text), ["Dos"]);
+  assert.deepEqual(highlightTitleParts("X", ""), [{ text: "X", hit: false }]);
+  assert.deepEqual(highlightTitleParts("İst", "is").filter((p) => p.hit).map((p) => p.text), ["İs"]);
+  assert.deepEqual(highlightTitleParts("Ayarlar", "zzz").filter((p) => p.hit), []);
 });

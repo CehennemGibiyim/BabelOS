@@ -167,4 +167,52 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(page.locator(".dock-ws")).toBeHidden();
   });
 
+  test("yazarak pencere arama: filtreler, eşleşme yoksa bilgi verir, Enter ilk eşleşmeye gider", async ({ page }) => {
+    await page.goto("./");
+
+    // Aynı kurulum: 2 masaüstü; Ayarlar ve Dosyalar ws1'de açık.
+    await page.locator('.dock-button[data-app="settings"]').click();
+    const settings = page.getByRole("dialog", { name: "Ayarlar" });
+    await settings.getByRole("button", { name: /Kişiselleştirme/ }).click();
+    await settings.getByRole("button", { name: "2", exact: true }).click();
+    await page.locator('.dock-button[data-app="files"]').click();
+    const files = page.getByRole("dialog", { name: "Dosyalar" });
+    await expect(files).toBeVisible();
+
+    await page.locator("[data-overview-button]").click();
+    const overview = page.locator("[data-workspace-overview]");
+    await expect(overview).toBeVisible();
+    const card1 = page.locator('[data-ws-card="1"]');
+    await expect(card1.locator('[data-ws-window][title="Dosyalar"]')).toHaveCount(1);
+    await expect(card1.locator('[data-ws-window][title="Ayarlar"]')).toHaveCount(1);
+
+    // Yazmaya başla: odak arama kutusuna geçer, yalnız Dosyalar kalır.
+    await page.keyboard.type("dos");
+    await expect(page.locator("[data-overview-search]")).toHaveValue("dos");
+    await expect(card1.locator('[data-ws-window][title="Dosyalar"]')).toHaveCount(1);
+    await expect(card1.locator('[data-ws-window][title="Ayarlar"]')).toHaveCount(0);
+
+    // Eşleşme yok: kartlar gizlenir, bilgi metni görünür.
+    await page.locator("[data-overview-search]").fill("zzqq");
+    await expect(page.locator("[data-overview-nomatch]")).toBeVisible();
+    await expect(page.locator("[data-ws-card]")).toHaveCount(0);
+
+    // Temizleyince her şey geri gelir.
+    await page.locator("[data-overview-search]").fill("");
+    await expect(card1.locator('[data-ws-window][title="Ayarlar"]')).toHaveCount(1);
+    await expect(page.locator("[data-overview-nomatch]")).toHaveCount(0);
+
+    // "ayar" yazıp Enter: panel kapanır, Ayarlar'a gidilir.
+    await page.locator("[data-overview-search]").fill("ayar");
+    await page.keyboard.press("Enter");
+    await expect(overview).toBeHidden();
+    await expect(settings).toBeVisible();
+    await expect(page.locator(".dock-ws-dot.on")).toHaveText("1");
+
+    // Temizlik.
+    await files.getByRole("button", { name: "Kapat" }).click();
+    await settings.getByRole("button", { name: "1", exact: true }).click();
+    await expect(page.locator(".dock-ws")).toBeHidden();
+  });
+
 });
