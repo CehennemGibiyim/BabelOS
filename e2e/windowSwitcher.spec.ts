@@ -29,6 +29,11 @@ test.describe("Alt+Tab hızlı pencere geçişi", () => {
     await page.keyboard.press("Tab");
     await expect(switcher).toBeVisible();
     await expect(page.locator(".ws-switch-item")).toHaveCount(2);
+    // Canlı küçük resimler: her satırda pencere DOM klonu ölçeklenir.
+    const firstItem = page.locator(".ws-switch-item").first();
+    await expect(firstItem.locator("[data-thumb-for]")).toHaveCount(1);
+    await expect(firstItem.locator(".ws-thumb-scale")).toHaveCount(1);
+    await expect(page.locator("[data-thumb-for]")).toHaveCount(2);
     await expect.poll(selectedText).toContain("Ayarlar");
 
     // Bir Tab daha: seçim başa (Dosyalar) sarar.
