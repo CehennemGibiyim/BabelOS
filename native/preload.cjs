@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('babelNative', Object.freeze({
     list: (token, relative = '') => ipcRenderer.invoke('babelos-host-files:list', token, relative),
     readText: (token, relative) => ipcRenderer.invoke('babelos-host-files:readText', token, relative),
     readImage: (token, relative) => ipcRenderer.invoke('babelos-host-files:readImage', token, relative),
+    readPdf: (token, relative) => ipcRenderer.invoke('babelos-host-files:readPdf', token, relative),
     properties: (token, relative) => ipcRenderer.invoke('babelos-host-files:properties', token, relative),
     createDirectory: (token, parent, name) => ipcRenderer.invoke('babelos-host-files:createDirectory', token, parent, name),
     rename: (token, relative, name) => ipcRenderer.invoke('babelos-host-files:rename', token, relative, name),
