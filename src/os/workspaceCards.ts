@@ -125,3 +125,9 @@ export function activeAfterRemoval(active: number, removed: number, count: numbe
   if (active === removed) return Math.max(1, Math.min(removed, count - 1));
   return active;
 }
+
+/** Klavye kodu (Digit1..4 / Numpad1..4) → masaüstü numarası; değilse null. */
+export function workspaceDigitFromCode(code: string): number | null {
+  const m = /^(?:Digit|Numpad)([1-4])$/.exec(code);
+  return m ? Number(m[1]) : null;
+}

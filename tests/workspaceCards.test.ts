@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeAfterRemoval, highlightTitleParts, moveNavIndex, normalizeSearchText, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects } from "../src/os/workspaceCards";
+import { activeAfterRemoval, highlightTitleParts, moveNavIndex, normalizeSearchText, renumberWorkspacesAfterRemoval, windowTitleMatches, workspaceCardRects, workspaceDigitFromCode } from "../src/os/workspaceCards";
 import type { WindowState } from "../src/os/types";
 
 function win(partial: Partial<WindowState> & { id: string }): WindowState {
@@ -125,4 +125,15 @@ test("activeAfterRemoval: üstündeyse azalır, kaldırılanın kendisiyse yerin
   assert.equal(activeAfterRemoval(3, 3, 3), 2);
   assert.equal(activeAfterRemoval(1, 1, 2), 1);
   assert.equal(activeAfterRemoval(2, 1, 2), 1);
+});
+
+test("workspaceDigitFromCode: Digit/Numpad 1-4 ayrıştırır, gerisini null yapar", () => {
+  assert.equal(workspaceDigitFromCode("Digit1"), 1);
+  assert.equal(workspaceDigitFromCode("Digit4"), 4);
+  assert.equal(workspaceDigitFromCode("Numpad2"), 2);
+  assert.equal(workspaceDigitFromCode("Digit5"), null);
+  assert.equal(workspaceDigitFromCode("Digit0"), null);
+  assert.equal(workspaceDigitFromCode("KeyA"), null);
+  assert.equal(workspaceDigitFromCode("Tab"), null);
+  assert.equal(workspaceDigitFromCode(""), null);
 });
