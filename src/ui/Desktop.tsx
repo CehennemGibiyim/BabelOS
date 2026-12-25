@@ -10,6 +10,7 @@ import { takeScreenshot } from "../os/screenshot";
 import pkg from "../../package.json";
 import { APP_ICON_IDS, AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
+import { WorkspaceOverview } from "./WorkspaceOverview";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
 import { WindowFrame } from "./WindowFrame";
@@ -220,6 +221,7 @@ export function Desktop() {
   const spotlight = useOS(s => s.spotlight);
   const startMenu = useOS(s => s.startMenu);
   const [immersive, setImmersive] = useState(false);
+  const [overview, setOverview] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [desktopSort, setDesktopSort] = useState<"default" | "name">(() => settings.desktopSort ?? "default");
   const [autoArrange, setAutoArrange] = useState(() => settings.autoArrangeIcons ?? true);
@@ -405,7 +407,7 @@ export function Desktop() {
       }}>
       <Wallpaper />
       <div className="desktop-ui" inert={immersive}>
-        <div className="desktop-background" inert={launcher || spotlight || startMenu}>
+        <div className="desktop-background" inert={launcher || spotlight || startMenu || overview}>
         <MenuBar />
         {!diskConflict && diskStatus !== "ready" && <div className="disk-conflict" role="alert">
           <span><strong>{diskStatus === "damaged" ? t("disk.damaged.t") : t("disk.unavailable.t")}</strong> {diskStatus === "damaged" ? t("disk.damaged.b") : t("disk.unavailable.b")}</span>
@@ -433,7 +435,7 @@ export function Desktop() {
             <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
           ))}
         </div>
-        <Dock active={active?.id} />
+        <Dock active={active?.id} overviewOpen={overview} onToggleOverview={() => setOverview((o) => !o)} />
         {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort}
           setSortBy={value => { setDesktopSort(value); useOS.getState().patchSettings({ desktopSort: value }); }}
           autoArrange={autoArrange} setAutoArrange={value => { setAutoArrange(value); useOS.getState().patchSettings({ autoArrangeIcons: value }); }}
@@ -493,6 +495,7 @@ export function Desktop() {
         })()}
         <Notices />
         </div>
+        {overview && <WorkspaceOverview onClose={() => setOverview(false)} />}
         {(launcher || spotlight) && <Launcher quick={spotlight} />}
         {startMenu && <StartMenu />}
       </div>
