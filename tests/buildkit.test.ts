@@ -78,15 +78,21 @@ SigLevel = Required DatabaseOptional
     writeFileSync(join(bin, "pacman-conf"), pacmanConfStub);
     chmodSync(join(bin, "pacman"), 0o755);
     chmodSync(join(bin, "pacman-conf"), 0o755);
-    const runCheck = (extra: NodeJS.ProcessEnv = {}) => spawnSync("bash", [script, "check"], {
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PACMAN_LOG: pacmanLog, ...extra },
-    });
+    const runCheck = (extra: NodeJS.ProcessEnv = {}) => {
+      rmSync(pacmanLog, { force: true });
+      return spawnSync("bash", [script, "check"], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PACMAN_LOG: pacmanLog, ...extra },
+      });
+    };
 
     const good = runCheck();
     assert.equal(good.status, 0, good.stderr);
     assert.match(good.stdout, /Signed configured Arch repositories only/);
-    assert.equal(existsSync(pacmanLog), false, "check must not perform any package operation");
+    // checkupdates yoksa yalnız pacman -Qu sorgusu olur; kurulum/DB yenileme asla.
+    const ops = existsSync(pacmanLog) ? readFileSync(pacmanLog, "utf8") : "";
+    assert.doesNotMatch(ops, /-Sy|-Su\b|-S\s/, "check must not refresh/install packages");
+    assert.doesNotMatch(ops, /(^|\s)-R(\s|$)/, "check must not remove packages");
 
     const kali = runCheck({ FAKE_REPOS: "core extra kali-rolling" });
     assert.notEqual(kali.status, 0);

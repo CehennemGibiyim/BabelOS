@@ -78,6 +78,24 @@ writeFileSync(fakePactl, [
   "esac",
 ].join("\n") + "\n");
 chmodSync(fakePactl, 0o755);
+const fakeBabelosUpdate = join(fakeBin, "babelos-update");
+writeFileSync(fakeBabelosUpdate, [
+  "#!/bin/sh",
+  "case \"$1\" in",
+  "check) ts=$(date +%s); mkdir -p \"$HOME/.local/state/babelos\"; printf '{\"checkedAt\":%s,\"upgradable\":3,\"ok\":true}\\n' \"$ts\" > \"$HOME/.local/state/babelos/update-check.json\"; echo 'Upgradable packages: 3';;",
+  "*) echo unknown >&2; exit 1;;",
+  "esac",
+].join("\n") + "\n");
+chmodSync(fakeBabelosUpdate, 0o755);
+const fakeSystemctl = join(fakeBin, "systemctl");
+writeFileSync(fakeSystemctl, [
+  "#!/bin/sh",
+  "case \"$*\" in",
+  "\"is-enabled --quiet babelos-update.timer\") exit 0;;",
+  "*) exit 1;;",
+  "esac",
+].join("\n") + "\n");
+chmodSync(fakeSystemctl, 0o755);
 const fakeLspci = join(fakeBin, "lspci");
 writeFileSync(fakeLspci, "#!/bin/sh\necho '00:02.0 VGA compatible controller [0300]: Intel Corporation UHD Graphics [8086:9a49]'\necho '05:00.0 Network controller [0280]: Intel Corporation Wi-Fi 6 AX201 [8086:06f0]'\n");
 chmodSync(fakeLspci, 0o755);
@@ -291,6 +309,18 @@ result, error = b.audio_mute("source", "alsa_input.test", False)
 assert error is None and result["muted"] is False, (result, error)
 result, error = b.audio_default("sink", "alsa_output.usb")
 assert error is None, (result, error)
+
+# Güncelleme denetimi: sahte babelos-update durum dosyası yazmalı, collect_update özetlemeli.
+upd_home = os.path.join(os.path.dirname(root), "upd-home")
+os.makedirs(os.path.join(upd_home, ".local", "state", "babelos"), exist_ok=True)
+os.environ["HOME"] = upd_home
+upd = b.collect_update()
+assert upd["available"] is True and upd["checkedAt"] is None and upd["upgradable"] is None, upd
+assert upd["timerEnabled"] is True, upd
+result, error = b.run_update_check()
+assert error is None and result["ok"] is True and result["checkedAt"] and result["upgradable"] == 3, (result, error)
+upd2 = b.collect_update()
+assert upd2["checkedAt"] == result["checkedAt"] and upd2["upgradable"] == 3, upd2
 
 print("ALL UNIT OK")
 `;
@@ -551,6 +581,24 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     assert.equal(auPayload.available, true);
     assert.equal(auPayload.defaultSink, "alsa_output.test");
     assert.equal(auPayload.sinks[0].volume, 65);
+    // Güncelleme denetimi ucu: belirteçsiz 401; POST kapıları (köken/onay); sahte araçla taze özet.
+    assert.equal((await fetch(`${base}/api/runtime/update`)).status, 401);
+    const updCheckUrl = `${base}/api/runtime/update/check`;
+    assert.equal((await api(updCheckUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) })).status, 403);
+    assert.equal((await api(updCheckUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: "{}" })).status, 400);
+    const updCheckOk = await api(updCheckUrl, { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+    assert.equal(updCheckOk.status, 200);
+    const updPayload = (await updCheckOk.json()) as { ok: boolean; available: boolean; checkedAt: number | null; upgradable: number | null; timerEnabled: boolean };
+    assert.equal(updPayload.ok, true);
+    assert.equal(updPayload.available, true);
+    assert.equal(updPayload.upgradable, 3);
+    assert.equal(updPayload.timerEnabled, true);
+    assert.equal(typeof updPayload.checkedAt, "number");
+    const updGetRes = await api(`${base}/api/runtime/update`);
+    assert.equal(updGetRes.status, 200);
+    const updGet = (await updGetRes.json()) as { checkedAt: number | null; upgradable: number | null };
+    assert.equal(updGet.upgradable, 3);
+    assert.equal(updGet.checkedAt, updPayload.checkedAt);
     // Bluetooth/ses eylemleri: köken kapısı, onay kapısı, biçim ve üyelik doğrulaması.
     const btPowerUrl = `${base}/api/runtime/bluetooth/power`;
     assert.equal((await api(btPowerUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ power: true, confirm: true }) })).status, 403);

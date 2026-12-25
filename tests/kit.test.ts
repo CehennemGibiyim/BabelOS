@@ -145,6 +145,7 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.doesNotMatch(install, /pacstrap [^\n]*--noconfirm/);
   assert.match(install, /--nvidia/, "babel-install --nvidia (NVIDIA sürücü seçeneği) yok");
   assert.match(install, /babel-hwreport/, "babel-install --help donanım raporunu anmıyor");
+  assert.match(install, /babelos-update\.timer/, "kurulum timer'ı kopyalamıyor/etkinleştirmiyor");
 
   // Donanım envanteri: rapor komutu + araç paketleri + execute izni.
   const hw = kit.find((f) => f.path === "babelos-profile/airootfs/usr/local/bin/babel-hwreport");
@@ -152,10 +153,23 @@ test("kit: paket listesi ve profil anahtarları tutarlı", () => {
   assert.match(hw!.content, /lspci -k/, "rapor PCI sürücü bilgisi içermiyor");
   assert.match(hw!.content, /libinput list-devices/, "rapor dokunmatik/giriş aygıtlarını içermiyor");
   const packages = kit.find((f) => f.path === "babelos-profile/packages.x86_64")!.content;
-  for (const pkg of ["pciutils", "usbutils", "hwinfo", "libinput", "bluez", "sof-firmware", "bubblewrap", "polkit", "polkit-gnome"]) {
+  for (const pkg of ["pciutils", "usbutils", "hwinfo", "libinput", "bluez", "sof-firmware", "bubblewrap", "polkit", "polkit-gnome", "pacman-contrib"]) {
     assert.ok(packages.split("\n").includes(pkg), `packages.x86_64 ${pkg} paketi eksik`);
   }
 
+
+  // Zamanlanmış güncelleme denetimi: timer + servis airootfs'te; check
+  // checkupdates ile sayıp durum dosyası yazmalı (babelos-update check).
+  const updSvc = kit.find((f) => f.path === "babelos-profile/airootfs/etc/systemd/system/babelos-update.service");
+  assert.ok(updSvc, "babelos-update.service airootfs'te yok");
+  assert.match(updSvc!.content, /ExecStart=\/usr\/local\/bin\/babelos-update check/, "zamanlanmış denetim check çalıştırmıyor");
+  const updTimer = kit.find((f) => f.path === "babelos-profile/airootfs/etc/systemd/system/babelos-update.timer");
+  assert.ok(updTimer, "babelos-update.timer airootfs'te yok");
+  assert.match(updTimer!.content, /OnUnitActiveSec=24h/, "günlük denetimi yok");
+  assert.match(updTimer!.content, /Persistent=true/, "kaçırılan denetim yakalanmıyor");
+  const updTool = kit.find((f) => f.path.endsWith("/babelos-update"))!.content;
+  assert.match(updTool, /checkupdates/, "check yenilenebilir paket sayısı saymıyor");
+  assert.match(updTool, /update-check\.json/, "check durum dosyası yazmıyor");
 
   // Wayland kabuk kiosk yapısı: web kabuğu otomatik tam ekran açılmalı.
   // Hyprland ≥ 0.57 yalnız Lua yapılandırmasını okur (hyprland.conf yok sayılır).
