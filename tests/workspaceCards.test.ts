@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { workspaceCardRects } from "../src/os/workspaceCards";
+import type { WindowState } from "../src/os/types";
+
+function win(partial: Partial<WindowState> & { id: string }): WindowState {
+  return {
+    pid: 1, appId: "files", title: partial.id, icon: "📁",
+    x: 0, y: 0, w: 400, h: 300, z: 1, minimized: false, maximized: false,
+    ...partial,
+  };
+}
+
+test("workspaceCards: yalnız istenen alanı döndürür, tanımsız alan 1 sayılır", () => {
+  const rects = workspaceCardRects([
+    win({ id: "a" }),
+    win({ id: "b", workspace: 2 }),
+    win({ id: "c", workspace: 1 }),
+  ], 1, 1000, 500);
+  assert.deepEqual(rects.map((r) => r.id), ["a", "c"]);
+});
+
+test("workspaceCards: konum/boyut yüzdeleri ekran oranına göre", () => {
+  const [r] = workspaceCardRects([win({ id: "a", x: 100, y: 50, w: 400, h: 250 })], 1, 1000, 500);
+  assert.deepEqual(r, { id: "a", left: 10, top: 10, width: 40, height: 50 });
+});
+
+test("workspaceCards: taşan pencere karta kenetlenir", () => {
+  const [r] = workspaceCardRects([win({ id: "a", x: 900, y: 450, w: 400, h: 250 })], 1, 1000, 500);
+  assert.equal(r.left, 90);
+  assert.equal(r.width, 10);
+  assert.equal(r.top, 90);
+  assert.equal(r.height, 10);
+});
+
+test("workspaceCards: negatif ve küçük pencereler görünür kalır", () => {
+  const [r] = workspaceCardRects([win({ id: "a", x: -200, y: -100, w: 10, h: 10 })], 1, 1000, 500);
+  assert.equal(r.left, 0);
+  assert.equal(r.top, 0);
+  assert.equal(r.width, 3);
+  assert.equal(r.height, 3);
+});
+
+test("workspaceCards: büyütülmüş pencere kartı tam kaplar", () => {
+  const [r] = workspaceCardRects([win({ id: "a", x: 300, y: 200, w: 10, h: 10, maximized: true })], 1, 1000, 500);
+  assert.deepEqual(r, { id: "a", left: 0, top: 0, width: 100, height: 100 });
+});
+
+test("workspaceCards: sonuç z sırasıyla (alttan üste)", () => {
+  const rects = workspaceCardRects([
+    win({ id: "top", z: 9 }),
+    win({ id: "bottom", z: 2 }),
+    win({ id: "mid", z: 5 }),
+  ], 1, 1000, 500);
+  assert.deepEqual(rects.map((r) => r.id), ["bottom", "mid", "top"]);
+});
+
+test("workspaceCards: geçersiz ekran boyutunda boş sonuç", () => {
+  assert.deepEqual(workspaceCardRects([win({ id: "a" })], 1, 0, 500), []);
+  assert.deepEqual(workspaceCardRects([win({ id: "a" })], 1, 1000, -1), []);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
+import { ArrowUpRight, LayoutGrid, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
 import { removeApp } from "../os/forge";
@@ -71,7 +71,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   );
 }
 
-export function Dock({ active }: { active?: string }) {
+export function Dock({ active, overviewOpen, onToggleOverview }: { active?: string; overviewOpen?: boolean; onToggleOverview?: () => void }) {
   const t = useT();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dockMenu, setDockMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -156,6 +156,11 @@ export function Dock({ active }: { active?: string }) {
           {Array.from({ length: 9 }, (_, i) => <span key={i} />)}
         </span>
         <span className="dock-tip">{t("menu.apps")}</span>
+      </button>
+      <button className="dock-button" data-overview-button aria-label={t("overview.title")} aria-expanded={!!overviewOpen}
+        onClick={onToggleOverview}>
+        <LayoutGrid size={22} />
+        <span className="dock-tip">{t("overview.title")}</span>
       </button>
       <span className="dock-divider" />
       {pinned.map(icon)}
