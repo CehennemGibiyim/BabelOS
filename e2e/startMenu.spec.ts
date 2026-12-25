@@ -81,4 +81,33 @@ test("Başlat menüsü: dışarı tıklama kapatır, tüm uygulamalar Launcher'�
   // Başlat menüsü yeniden açılabilir.
   await page.locator("[data-start-button]").click();
   await expect(page.locator("[data-start-menu]")).toBeVisible();
+test("Başlat menüsü: son kullanılan uygulamalar MRU sırasıyla listelenir, tıklayınca açılır", async ({ page }) => {
+  await page.goto("./");
+
+  // Önce Dosyalar'ı açıp kapat, sonra Ayarlar'ı açıp kapat.
+  await page.locator('.dock-button[data-app="files"]').click();
+  const files = page.getByRole("dialog", { name: "Dosyalar" });
+  await expect(files).toBeVisible();
+  await files.getByRole("button", { name: "Kapat" }).click();
+  await page.locator('.dock-button[data-app="settings"]').click();
+  const settings = page.getByRole("dialog", { name: "Ayarlar" });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Kapat" }).click();
+
+  // Başlat: bölüm görünür, ilk sırada en son kullanılan (Ayarlar) var.
+  await page.locator("[data-start-button]").click();
+  const recent = page.locator("[data-start-recent]");
+  await expect(recent).toBeVisible();
+  await expect(recent.locator("[data-recent-app]").first()).toHaveAttribute("data-recent-app", "settings");
+  await expect(recent.locator('[data-recent-app="files"]')).toHaveCount(1);
+
+  // Dosyalar satırına tıkla: menü kapanır, pencere açılır.
+  await recent.locator('[data-recent-app="files"]').click();
+  await expect(page.locator("[data-start-menu]")).toBeHidden();
+  await expect(files).toBeVisible();
+
+  // Temizlik.
+  await files.getByRole("button", { name: "Kapat" }).click();
+});
+
 });

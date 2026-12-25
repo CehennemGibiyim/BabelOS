@@ -8,6 +8,7 @@ import { buildFileEntries, fileOpenPath, searchEntries, type SearchEntry } from 
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
+import { MAX_RECENT_APPS } from "../os/recentApps";
 import type { WindowState } from "../os/types";
 
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
@@ -424,6 +425,20 @@ export function StartMenu() {
     else if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
     else useOS.getState().openApp("control", { tab: entry.id });
   };
+  /* Son kullanılanlar: MRU listesindeki bilinen uygulamalar; satıra
+     tıklamak açık pencereye odaklanır ya da uygulamayı açar. */
+  const nameById = new Map(all.map(a => [a.id, a.name]));
+  const recentShown = (settings.recentApps ?? [])
+    .filter(id => nameById.has(id))
+    .slice(0, MAX_RECENT_APPS)
+    .map(id => ({ id, name: nameById.get(id) as string }));
+  const openRecent = (id: string) => {
+    const os = useOS.getState();
+    const win = os.windows.filter(w => w.appId === id).sort((a, b) => b.z - a.z)[0];
+    close();
+    if (win) { os.setActiveWorkspace(win.workspace ?? 1); os.focusWindow(win.id); }
+    else os.openApp(id);
+  };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
     const os = useOS.getState();
@@ -449,6 +464,17 @@ export function StartMenu() {
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
         </label>
+        {!term && recentShown.length > 0 && (
+          <div className="start-recent" data-start-recent>
+            <div className="start-section-label">{t("start.recent")}</div>
+            {recentShown.map(app => (
+              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)}>
+                <AppIcon id={app.id} className="start-recent-icon" />
+                <span className="truncate">{app.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="start-section-head">
           <div className="start-section-label">{term ? t("menu.search") : showAll ? t("start.all") : t("start.pinned")}</div>
           {!term && <button className="start-view-all" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>

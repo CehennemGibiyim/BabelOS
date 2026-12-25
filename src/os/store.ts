@@ -3,6 +3,7 @@ import { APPS, appMeta } from "./appmeta";
 import { useCustom } from "./custom";
 import { appPolicyReason } from "./extensionPolicy";
 import { useTrust } from "./trust";
+import { pushRecentApp } from "./recentApps";
 
 const customApps = () => {
   try {
@@ -174,6 +175,7 @@ function loadSettings(): Settings {
     theme: "dark",
     brightness: 1,
     workspaces: 1,
+    recentApps: [],
     locale: "tr",
     kbLayout: "tr",
     ai: {
@@ -285,6 +287,13 @@ export const useOS = create<OSState>((set, get) => ({
       }
     }
     const state = get();
+    /* Son kullanılanlara işle (reddedilen açılışlar yukarıda elendi). */
+    const recents = pushRecentApp(state.settings.recentApps ?? [], appId);
+    if (recents !== (state.settings.recentApps ?? [])) {
+      const settings = { ...state.settings, recentApps: recents };
+      set({ settings });
+      saveSettings(settings);
+    }
     const existing = state.windows.find((w) => w.appId === appId && !props);
     if (existing) {
       if ((existing.workspace ?? 1) !== state.activeWorkspace) get().setActiveWorkspace(existing.workspace ?? 1);
