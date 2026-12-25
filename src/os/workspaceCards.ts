@@ -50,3 +50,52 @@ export function workspaceCardRects(
       return { id: w.id, left, top, width, height };
     });
 }
+
+const COMBINING_DOT_ABOVE = String.fromCharCode(0x0307);
+
+/**
+ * Arama normalleştirmesi: Türkçe küçük harfe çevirir; "İ"nin küçük
+ * harf karşılığı "i̇" (i + birleşen nokta) düz "i"ye iner. Böylece
+ * "İstanbul" başlığı "istanbul" sorgusuyla da eşleşir.
+ */
+export function normalizeSearchText(s: string): string {
+  return s.toLocaleLowerCase("tr").split(`i${COMBINING_DOT_ABOVE}`).join("i");
+}
+
+/** Pencere başlığı arama terimiyle eşleşiyor mu? Boş terim her şeyi eşleştirir. */
+export function windowTitleMatches(title: string, query: string): boolean {
+  const needle = normalizeSearchText(query).trim();
+  if (!needle) return true;
+  return normalizeSearchText(title).includes(needle);
+}
+
+/** Başlığın vurgulanacak parçası: eşleşme aralığı ya da düz metin. */
+export interface TitlePart {
+  text: string;
+  hit: boolean;
+}
+
+/**
+ * Başlığı eşleşen/düz parçalara böler (genel bakışta <mark> vurgusu için).
+ * Parçaların birleşimi her zaman başlığın kendisidir.
+ */
+export function highlightTitleParts(title: string, query: string): TitlePart[] {
+  const needle = [...normalizeSearchText(query).trim()];
+  if (!needle.length) return [{ text: title, hit: false }];
+  const chars = [...title];
+  const norm = chars.map((c) => normalizeSearchText(c));
+  const parts: TitlePart[] = [];
+  let i = 0;
+  while (i < chars.length) {
+    const hit =
+      i + needle.length <= chars.length && needle.every((qc, j) => norm[i + j] === qc);
+    if (hit) {
+      parts.push({ text: chars.slice(i, i + needle.length).join(""), hit: true });
+      i += needle.length;
+    } else {
+      parts.push({ text: chars[i], hit: false });
+      i++;
+    }
+  }
+  return parts;
+}
