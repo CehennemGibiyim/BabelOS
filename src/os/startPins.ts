@@ -32,3 +32,13 @@ export function toggleStartPin(list: readonly string[], appId: string): string[]
 export const DEFAULT_DOCK_PINNED: readonly string[] = DEFAULT_START_PINNED;
 export const resolvePinnedApps = resolveStartPinned;
 export const togglePinnedApp = toggleStartPin;
+
+/** Öğeyi hedef öğenin önüne taşır (bar sıralaması); bilinmeyen kimliklerde liste aynı döner. */
+export function movePinnedApp(list: readonly string[], fromId: string, toId: string): string[] {
+  if (fromId === toId) return [...list];
+  const from = list.indexOf(fromId);
+  if (from < 0 || !list.includes(toId)) return [...list];
+  const out = list.filter((id) => id !== fromId);
+  out.splice(out.indexOf(toId), 0, fromId);
+  return out;
+}

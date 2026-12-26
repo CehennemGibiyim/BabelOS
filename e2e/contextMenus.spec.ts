@@ -118,3 +118,23 @@ test("Babel barına sabitleme: Çekirdek ve dock sağ tıkından, kalıcı", asy
   await expect(page.locator(".os-window", { hasText: "Hava Durumu" })).toHaveCount(0);
   await expect(dockWeather).toHaveCount(0);
 });
+
+test("Babel barı: simgeler sürüklenerek sıralanır ve sıra kalıcıdır", async ({ page }) => {
+  await page.goto("./");
+  const browser = page.locator('.dock-button[data-app="browser"]');
+  const assistant = page.locator('.dock-button[data-app="assistant"]');
+  const before = (await browser.boundingBox())!.x;
+  const assistantBefore = (await assistant.boundingBox())!.x;
+  expect(before).toBeGreaterThan(assistantBefore);
+
+  // Tarayıcı simgesini Asistan'ın üzerine sürükle: önüne geçer.
+  await browser.dragTo(assistant);
+  await expect.poll(async () => Math.round((await browser.boundingBox())!.x)).toBeLessThan(Math.round((await assistant.boundingBox())!.x));
+
+  // Sıra kalıcı: sayfa yenilenince de Tarayıcı, Asistan'dan soldadır.
+  await page.reload();
+  const browser2 = page.locator('.dock-button[data-app="browser"]');
+  const assistant2 = page.locator('.dock-button[data-app="assistant"]');
+  await expect(browser2).toBeVisible();
+  await expect.poll(async () => Math.round((await browser2.boundingBox())!.x)).toBeLessThan(Math.round((await assistant2.boundingBox())!.x));
+});

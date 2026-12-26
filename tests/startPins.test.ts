@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_DOCK_PINNED, DEFAULT_START_PINNED, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../src/os/startPins";
+import { DEFAULT_DOCK_PINNED, DEFAULT_START_PINNED, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin, movePinnedApp } from "../src/os/startPins";
 
 const KNOWN = [...DEFAULT_START_PINNED, "settings", "custom:ornek"];
 
@@ -24,4 +24,13 @@ test("bar sabitleri (dockPinnedApps): varsayılan ortak liste, geçiş aynı", (
   assert.deepEqual(resolvePinnedApps(undefined, KNOWN), [...DEFAULT_DOCK_PINNED]);
   assert.deepEqual(togglePinnedApp(["files"], "weather"), ["files", "weather"]);
   assert.deepEqual(togglePinnedApp(["files", "weather"], "weather"), ["files"]);
+});
+
+test("movePinnedApp: öğeyi hedefin önüne taşır, diğer sıra korunur", () => {
+  const base = ["assistant", "files", "browser", "store"];
+  assert.deepEqual(movePinnedApp(base, "browser", "assistant"), ["browser", "assistant", "files", "store"]);
+  assert.deepEqual(movePinnedApp(base, "assistant", "store"), ["files", "browser", "assistant", "store"]);
+  assert.deepEqual(movePinnedApp(base, "files", "files"), base);
+  assert.deepEqual(movePinnedApp(base, "yok", "files"), base);
+  assert.deepEqual(movePinnedApp(base, "files", "yok"), base);
 });
