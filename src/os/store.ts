@@ -242,7 +242,7 @@ export const useOS = create<OSState>((set, get) => ({
   processes: pidOfSystem,
   notifications: [],
   notifHistory: [],
-  log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.12.0-lts çekirdeği yüklendi" }],
+  log: [{ at: Date.now(), level: "ok", msg: "babel-kernel 0.12.1-lts çekirdeği yüklendi" }],
   fs: diskSession.initial.root,
   fsClipboard: null,
   fsUndo: null,

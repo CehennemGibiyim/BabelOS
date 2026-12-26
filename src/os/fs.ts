@@ -87,14 +87,14 @@ for (let i = 1; i <= 3; i++) {
           ),
         }),
         ".babel": dir(".babel", {
-          "config.json": file("config.json", '{\n  "kernel": "babel-0.12.0-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
+          "config.json": file("config.json", '{\n  "kernel": "babel-0.12.1-lts",\n  "session": "babel-shell-wayland",\n  "ai": { "provider": "auto", "local": "ollama" }\n}\n'),
         }),
       }),
     }),
     etc: dir("etc", {
       "os-release": file(
         "os-release",
-        `NAME="BabelOS"\nID=babel\nVERSION="0.12.0 (Nebula)"\nPRETTY_NAME="BabelOS 0.12.0 — Nebula"\nHOME_URL="https://github.com/"\n`,
+        `NAME="BabelOS"\nID=babel\nVERSION="0.12.1 (Nebula)"\nPRETTY_NAME="BabelOS 0.12.1 — Nebula"\nHOME_URL="https://github.com/"\n`,
       ),
       "babeld.conf": file("babeld.conf", `# Sanal diskteki örnek dosya; gerçek babeld ayarlarını komut satırından alır.\nhttp = 127.0.0.1:1777\nproviders = ollama,puter,openai-compatible\nfallback = local-nucleus\nautostart = true\n`),
     }),

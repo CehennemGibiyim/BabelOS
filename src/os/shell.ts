@@ -26,7 +26,7 @@ const COMMANDS = [
   "sudo", "reboot", "verify", "iso", "docs", "echo", "installed",
 ];
 
-export const HELP = `BabelOS kabuk — babel-shell 0.12.0
+export const HELP = `BabelOS kabuk — babel-shell 0.12.1
 
 DOSYA SİSTEMİ (gerçek, kalıcı)
   ls [yol]           listele            cd <yol>         dizin değiştir
@@ -397,7 +397,7 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
     }
 
     case "uname":
-      ctx.print("BabelOS 0.12.0 (Nebula) babel-kernel x86_64 · web/wasm", "out");
+      ctx.print("BabelOS 0.12.1 (Nebula) babel-kernel x86_64 · web/wasm", "out");
       return;
 
     case "whoami":
@@ -452,9 +452,9 @@ export async function exec(raw: string, ctx: ShellCtx): Promise<void> {
       const info = [
         `${os.settings.user}@babelos`,
         "-------------------",
-        "OS: BabelOS 0.12.0 Nebula",
+        "OS: BabelOS 0.12.1 Nebula",
         "Kernel: babel-kernel (web)",
-        "Shell: babel-shell 0.12.0",
+        "Shell: babel-shell 0.12.1",
         `WM: babel-compositor`,
         `AI: ${providerLabel(os.settings.ai.provider)}`,
         `Uygulama: ${APPS.length + useCustom.getState().apps.length}`,
