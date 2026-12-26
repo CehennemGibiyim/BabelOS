@@ -494,8 +494,11 @@ export function StartMenu() {
   const addDesktopShortcut = (id: string) => {
     const os = useOS.getState();
     const extras = os.settings.desktopExtraShortcuts ?? [];
+    // Zaten varsayılan görünen simgeler için ek listeye gerek yok (yalnızca gizlilik kalkar).
+    const alreadyDefault = (DESKTOP_SHORTCUTS as readonly string[]).includes(id)
+      || custom.slice(0, 6).some(a => `custom:${a.id}` === id);
     os.patchSettings({
-      desktopExtraShortcuts: extras.includes(id) ? extras : [...extras, id],
+      desktopExtraShortcuts: alreadyDefault || extras.includes(id) ? extras : [...extras, id],
       hiddenDesktopShortcuts: (os.settings.hiddenDesktopShortcuts ?? []).filter(h => h !== id),
     });
   };

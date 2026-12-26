@@ -205,3 +205,26 @@ test("Çekirdek karosunu masaüstüne sürüklemek masaüstü simgesi oluşturur
   await expect(shortcut).toBeVisible();
   await expect(menu).toBeHidden();
 });
+
+test("Eklenen masaüstü simgesi sağ tıklama menüsünden kaldırılır", async ({ page }) => {
+  await page.goto("./");
+  const shortcut = page.locator('.desktop-shortcut[data-app="weather"]');
+  await expect(shortcut).toHaveCount(0);
+
+  // Çekirdek'ten Hava Durumu'nu masaüstüne sürükle.
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await menu.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  await menu.locator('[data-start-app="weather"]').dragTo(page.locator(".start-backdrop"), { targetPosition: { x: 32, y: 32 } });
+  await expect(shortcut).toBeVisible();
+
+  // Varsayılan simgenin menüsünde kaldır öğesi yoktur.
+  await page.locator('.desktop-shortcut[data-app="files"]').click({ button: "right" });
+  await expect(page.locator("[data-remove-shortcut]")).toHaveCount(0);
+  await page.mouse.click(900, 300);
+
+  // Eklenen simgenin menüsünde vardır; tıklayınca simge kalkar.
+  await shortcut.click({ button: "right" });
+  await page.locator("[data-remove-shortcut]").click();
+  await expect(shortcut).toHaveCount(0);
+});
