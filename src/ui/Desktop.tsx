@@ -87,6 +87,7 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
   const fsClipboard = useOS(s => s.fsClipboard);
   const playing = useOS(s => s.settings.effects);
   const showIcons = useOS(s => s.settings.showIcons);
+  const extraShortcuts = useOS(s => s.settings.desktopExtraShortcuts);
   const iconSize = useOS(s => s.settings.iconSize ?? "medium");
   const setIconSize = (value: "small" | "medium" | "large") => useOS.getState().patchSettings({ iconSize: value });
   function launch(id: string, props?: Record<string, string>) {
@@ -179,6 +180,13 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
             else useOS.getState().openApp(targetApp.id);
           }}><AppIcon id={targetApp.id} />{t("ctx.open")}</button>
           <button className="menu-option" data-menu-props onClick={() => { onProps(targetApp); close(); }}>{t("m.props")}</button>
+          {(extraShortcuts ?? []).includes(targetApp.id) && (
+            <button className="menu-option" data-remove-shortcut onClick={() => {
+              close();
+              const os = useOS.getState();
+              os.patchSettings({ desktopExtraShortcuts: (os.settings.desktopExtraShortcuts ?? []).filter(id => id !== targetApp.id) });
+            }}><Trash2 />{t("desk.removeShortcut")}</button>
+          )}
           {targetApp.id.startsWith("custom:") && (
             <button className="menu-option" onClick={() => {
               if (!window.confirm(t("ctx.uninstallConfirm", { name: targetApp.name }))) return;
