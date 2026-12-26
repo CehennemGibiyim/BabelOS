@@ -5,6 +5,7 @@ import { Bar, Panel } from "../ui/kit";
 import { BABELD_API, apiBase } from "../os/babeld";
 import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
 import { perfSeriesPath, perfStats, pushPerfSample, type PerfSample } from "../os/perfHistory";
+import { fetchStartupEntries, setStartupEnabled, type StartupEntry } from "../os/startup";
 
 export function Monitor() {
   const t = useT();
@@ -45,6 +46,38 @@ export function Monitor() {
   const [hostError, setHostError] = useState<string | null>(null);
   const [hostBusy, setHostBusy] = useState<number | null>(null);
   const hostBusyRef = useRef(false);
+
+  // Başlangıç uygulamaları (babeld autostart kayıtları): yalnız yerel kabukta.
+  const [startupEntries, setStartupEntries] = useState<StartupEntry[] | null>(null);
+  const [startupError, setStartupError] = useState<string | null>(null);
+  const [startupBusy, setStartupBusy] = useState<string | null>(null);
+
+  const loadStartup = useCallback(async () => {
+    const res = await fetchStartupEntries();
+    if (res.available) {
+      setStartupEntries(res.entries);
+      setStartupError(null);
+    } else {
+      setStartupError(res.error ?? "unavailable");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!local) return;
+    void loadStartup();
+  }, [local, loadStartup]);
+
+  const toggleStartup = async (entry: StartupEntry) => {
+    setStartupBusy(entry.id);
+    setStartupError(null);
+    const result = await setStartupEnabled(entry.id, !entry.enabled);
+    setStartupBusy(null);
+    if (!result.ok) {
+      setStartupError(result.error || t("mon.startupToggleFailed"));
+    } else {
+      void loadStartup();
+    }
+  };
 
   // Performans geçmişi örnekleri: yerel kabukta babeld sistem toplamları, web demosunda örnek seri.
   const [perf, setPerf] = useState<PerfSample[]>([]);
@@ -298,6 +331,69 @@ export function Monitor() {
                 </div>
               ) : (
                 <p className="py-3 text-[12px] text-white/50">{t("mon.hostEmpty")}</p>
+              ))}
+            </>
+          )}
+        </Panel>
+      </div>
+
+      <div className="px-4 pb-4" data-startup>
+        <Panel title={t("mon.startup")}>
+          {!local ? (
+            <p role="status" className="text-[12px] text-white/55">{t("mon.startupWebDemo")}</p>
+          ) : startupEntries === null && !startupError ? (
+            <p className="text-[12px] text-white/50">{t("mon.startupLoading")}</p>
+          ) : (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[11.5px] text-white/55">{startupEntries ? t("mon.startupCount", { count: startupEntries.length }) : ""}</p>
+                <button onClick={() => void loadStartup()} className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
+                  {t("mon.hostRefresh")}
+                </button>
+              </div>
+              {startupError && (
+                <p role="alert" className="mb-2 text-[12px] text-amber-200">
+                  {t("mon.startupLoadFailed", { error: startupError })}
+                </p>
+              )}
+              {startupEntries && (startupEntries.length ? (
+                <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+                  <table className="w-full text-[12px]">
+                    <thead className="bg-white/[0.05] text-white/45">
+                      <tr>
+                        <th className="p-2 text-left font-medium">{t("mon.th.process")}</th>
+                        <th className="p-2 text-left font-medium">{t("mon.startupState")}</th>
+                        <th className="p-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {startupEntries.map(entry => (
+                        <tr key={entry.id} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
+                          <td className="p-2">
+                            <span className="block max-w-[320px] truncate" title={entry.exec || entry.id}>{entry.name}</span>
+                            {entry.exec && <span className="block max-w-[320px] truncate font-mono text-[10px] text-white/35" title={entry.exec}>{entry.exec}</span>}
+                          </td>
+                          <td className="p-2">
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] ${entry.enabled ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.07] text-white/45"}`}>
+                              {entry.enabled ? t("mon.startupOn") : t("mon.startupOff")}
+                            </span>
+                          </td>
+                          <td className="p-2 text-right">
+                            <button
+                              disabled={startupBusy === entry.id}
+                              onClick={() => void toggleStartup(entry)}
+                              className="rounded bg-white/[0.07] px-2 py-0.5 text-[10.5px] text-white/70 hover:bg-white/15 disabled:opacity-40"
+                            >
+                              {entry.enabled ? t("mon.startupDisable") : t("mon.startupEnable")}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="py-3 text-[12px] text-white/50">{t("mon.startupEmpty")}</p>
               ))}
             </>
           )}

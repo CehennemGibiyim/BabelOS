@@ -2572,6 +2572,95 @@ def kill_process(pid):
     return {"state": "terminating", "pid": pid, "signal": "SIGTERM"}, None
 
 
+def _startup_dir():
+    cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(cfg, "autostart")
+
+
+def _parse_desktop_entry(path):
+    """*.desktop dosyasından [Desktop Entry] Name/Exec/Icon alanlarını okur (salt-okunur)."""
+    name = ""
+    exec_cmd = ""
+    icon = ""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            in_entry = False
+            for line in handle:
+                line = line.strip()
+                if line.startswith("["):
+                    in_entry = line == "[Desktop Entry]"
+                    continue
+                if not in_entry or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+                if key == "Name" and not name:
+                    name = value
+                elif key == "Exec" and not exec_cmd:
+                    exec_cmd = value
+                elif key == "Icon" and not icon:
+                    icon = value
+    except OSError:
+        pass
+    return name, exec_cmd, icon
+
+
+def collect_startup():
+    """Kullanıcı başlangıç kayıtları: *.desktop etkin, *.desktop.disabled devre dışı."""
+    directory = _startup_dir()
+    entries = []
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        names = []
+    for filename in names:
+        disabled = filename.endswith(".desktop.disabled")
+        if not disabled and not filename.endswith(".desktop"):
+            continue
+        full = os.path.join(directory, filename)
+        if not os.path.isfile(full) or os.path.islink(full):
+            continue
+        name, exec_cmd, icon = _parse_desktop_entry(full)
+        stem = filename[:-len(".desktop.disabled")] if disabled else filename[:-len(".desktop")]
+        entries.append({
+            "id": filename,
+            "name": (name or stem)[:120],
+            "exec": exec_cmd[:200],
+            "icon": icon[:80],
+            "enabled": not disabled,
+        })
+    return {"source": "host", "dir": directory, "entries": entries[:100]}, None
+
+
+STARTUP_ID_RE = re.compile(r"^[A-Za-z0-9._-]+\\.desktop(\\.disabled)?$")
+
+
+def set_startup_enabled(entry_id, enabled):
+    """Kaydı .desktop <-> .desktop.disabled arasında yeniden adlandırır (geri alınabilir)."""
+    if (not isinstance(entry_id, str) or not STARTUP_ID_RE.match(entry_id)
+            or ".." in entry_id or "/" in entry_id or "\\\\" in entry_id):
+        return None, "geçersiz başlangıç kaydı"
+    directory = os.path.realpath(_startup_dir())
+    base = entry_id[:-len(".disabled")] if entry_id.endswith(".disabled") else entry_id
+    target_name = base if enabled else base + ".disabled"
+    source_path = os.path.join(directory, entry_id)
+    target_path = os.path.join(directory, target_name)
+    if os.path.realpath(os.path.dirname(source_path)) != directory:
+        return None, "geçersiz başlangıç kaydı"
+    if not os.path.isfile(source_path) or os.path.islink(source_path):
+        return None, "başlangıç kaydı bulunamadı"
+    if entry_id == target_name:
+        return {"id": target_name, "enabled": enabled}, None
+    if os.path.lexists(target_path):
+        return None, "hedef kayıt zaten var"
+    try:
+        os.rename(source_path, target_path)
+    except OSError as exc:
+        return None, ("yeniden adlandırılamadı: " + str(exc))[:200]
+    return {"id": target_name, "enabled": enabled}, None
+
+
 def collect_events(limit=250):
     """Salt-okunur systemd journal olayları (Olay Görüntüleyicisi kaynağı).
 
@@ -3355,6 +3444,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/runtime/update", "/babelapi/runtime/update"):
             # Zamanlanmış güncelleme denetimi durumu (timer + durum dosyası); belirteç kapılı.
             self._send(200, collect_update())
+        elif path in ("/api/runtime/startup", "/babelapi/runtime/startup"):
+            # Kullanıcı başlangıç uygulamaları (Görev Yöneticisi); belirteç kapılı.
+            self._send(200, collect_startup()[0])
         elif path in ("/api/runtime/files/search", "/babelapi/runtime/files/search"):
             # Ev dizini altında sınırlı dosya araması (Başlat); belirteç kapılı.
             qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -3564,6 +3656,41 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "pid sayı olmalı"})
                 return
             result, error = kill_process(pid)
+            if error:
+                self._send(409, {"error": error})
+            else:
+                self._send(200, result)
+            return
+
+        if path in ("/api/runtime/startup/toggle", "/babelapi/runtime/startup/toggle"):
+            # Başlangıç kaydını etkinleştir/devre dışı bırak: yalnız yerel oturum + confirm.
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 1024:
+                    self._reject(413, "istek boyutu sınırı", DRAIN_BYTES)
+                    return
+                raw = self.rfile.read(length)
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if self.headers.get("Origin") != "null":
+                self._send(403, {"error": "yalnız yerel BabelOS oturumu"})
+                return
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                self._send(415, {"error": "application/json gerekli"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                self._send(400, {"error": "geçersiz istek"})
+                return
+            if not isinstance(payload, dict) or set(payload) != {"id", "enabled", "confirm"} or payload.get("confirm") is not True:
+                self._send(400, {"error": "id, enabled ve açık confirm=true gerekli"})
+                return
+            if not isinstance(payload.get("enabled"), bool):
+                self._send(400, {"error": "enabled boolean olmalı"})
+                return
+            result, error = set_startup_enabled(payload.get("id"), payload["enabled"])
             if error:
                 self._send(409, {"error": error})
             else:

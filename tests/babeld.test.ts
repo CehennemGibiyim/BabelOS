@@ -390,6 +390,41 @@ assert result["items"][0]["isDir"] is True, result
 result, error = b.search_host_files("   ")
 assert error is None and result["items"] == [], result
 
+# --- başlangıç uygulamaları: autostart listeleme + etkinleştir/devre dışı ---
+startup_home = tempfile.mkdtemp(prefix="babel-startup-home-")
+auto_dir = os.path.join(startup_home, ".config", "autostart")
+os.makedirs(auto_dir)
+with open(os.path.join(auto_dir, "ornek.desktop"), "w") as fh:
+    fh.write("[Desktop Entry]\nType=Application\nName=Örnek Uygulama\nExec=ornek --flag\nIcon=ornek-simge\n")
+with open(os.path.join(auto_dir, "eski.desktop.disabled"), "w") as fh:
+    fh.write("[Desktop Entry]\nName=Eski Uygulama\nExec=eski\n")
+with open(os.path.join(auto_dir, "adsiz.desktop"), "w") as fh:
+    fh.write("[Desktop Entry]\nExec=adsiz-cmd\n")
+with open(os.path.join(auto_dir, "yok-say.txt"), "w") as fh:
+    fh.write("x")
+os.environ["HOME"] = startup_home
+os.environ.pop("XDG_CONFIG_HOME", None)
+result, error = b.collect_startup()
+assert error is None and result["source"] == "host", (result, error)
+by_id = {e["id"]: e for e in result["entries"]}
+assert sorted(by_id) == ["adsiz.desktop", "eski.desktop.disabled", "ornek.desktop"], by_id
+assert by_id["ornek.desktop"]["name"] == "Örnek Uygulama" and by_id["ornek.desktop"]["enabled"] is True, by_id
+assert by_id["ornek.desktop"]["exec"] == "ornek --flag" and by_id["ornek.desktop"]["icon"] == "ornek-simge", by_id
+assert by_id["eski.desktop.disabled"]["enabled"] is False, by_id
+assert by_id["adsiz.desktop"]["name"] == "adsiz", by_id  # Name yoksa dosya kökü kullanılır
+result, error = b.set_startup_enabled("ornek.desktop", False)
+assert error is None and result == {"id": "ornek.desktop.disabled", "enabled": False}, (result, error)
+assert os.path.isfile(os.path.join(auto_dir, "ornek.desktop.disabled"))
+result, error = b.set_startup_enabled("ornek.desktop.disabled", True)
+assert error is None and result["id"] == "ornek.desktop", (result, error)
+result, error = b.set_startup_enabled("ornek.desktop", True)  # zaten etkin: sorunsuz yinelenebilir
+assert error is None and result["id"] == "ornek.desktop", (result, error)
+for bad in ("../gizli.desktop", "alt/klasor.desktop", "yok.txt", "bos", "", 42):
+    result, error = b.set_startup_enabled(bad, True)
+    assert result is None and error, (bad, result, error)
+result, error = b.set_startup_enabled("hic-yok.desktop", False)
+assert result is None and error, (result, error)
+
 print("ALL UNIT OK")
 `;
   const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
@@ -945,6 +980,59 @@ test("babeld: dosya araması — belirteç kapısı, ev kökü sınırı, görel
     // ev dışı kök → 400
     const escape = await api(`${base}/api/runtime/files/search?q=proje&root=${encodeURIComponent("/etc")}`);
     assert.equal(escape.status, 400);
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("babeld: başlangıç uygulamaları — liste, onaylı değiştirme, kök/sızıntı koruması", { skip, timeout: 60000 }, async () => {
+  const home = mkdtempSync(join(tmp, "startup-home-"));
+  const autoDir = join(home, ".config", "autostart");
+  mkdirSync(autoDir, { recursive: true });
+  writeFileSync(join(autoDir, "ornek.desktop"), "[Desktop Entry]\nName=Örnek Uygulama\nExec=ornek\n");
+  const startupTokenFile = join(tmp, "babeld-startup.token");
+  const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir, "--token-file", startupTokenFile], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, HOME: home, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
+  });
+  try {
+    const port = await waitForPort(child);
+    token = readFileSync(startupTokenFile, "utf8");
+    const base = `http://127.0.0.1:${port}`;
+
+    // belirteçsiz → 401
+    const anon = await fetch(`${base}/api/runtime/startup`);
+    assert.equal(anon.status, 401);
+
+    // listeleme
+    const list = await api(`${base}/api/runtime/startup`);
+    assert.equal(list.status, 200);
+    const body = (await list.json()) as { source: string; entries: { id: string; name: string; enabled: boolean }[] };
+    assert.equal(body.source, "host");
+    assert.deepEqual(body.entries.map(e => e.id), ["ornek.desktop"]);
+    assert.equal(body.entries[0].enabled, true);
+
+    const toggleUrl = `${base}/api/runtime/startup/toggle`;
+    const post = (headers: Record<string, string>, payload: unknown) =>
+      api(toggleUrl, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
+
+    // yabancı Origin → 403
+    const evil = await post({ origin: "https://evil.example" }, { id: "ornek.desktop", enabled: false, confirm: true });
+    assert.equal(evil.status, 403);
+
+    // onaysız → 400
+    const noConfirm = await post({ origin: "null" }, { id: "ornek.desktop", enabled: false });
+    assert.equal(noConfirm.status, 400);
+
+    // kaçak id → 409 (sunarlı doğrulama)
+    const badId = await post({ origin: "null" }, { id: "../gizli.desktop", enabled: false, confirm: true });
+    assert.equal(badId.status, 409);
+
+    // geçerli değiştirme: dosya yeniden adlandırılır
+    const toggled = await post({ origin: "null" }, { id: "ornek.desktop", enabled: false, confirm: true });
+    assert.equal(toggled.status, 200);
+    assert.ok(existsSync(join(autoDir, "ornek.desktop.disabled")));
+    assert.ok(!existsSync(join(autoDir, "ornek.desktop")));
   } finally {
     child.kill("SIGKILL");
   }
