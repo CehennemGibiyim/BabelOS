@@ -1,0 +1,29 @@
+/**
+ * Başlat "Sabitlenenler" listesi: varsayılan liste + kullanıcının
+ * sağ tıklayarak sabitledikleri/kaldırdıkları (settings.startPinnedApps,
+ * custom uygulamalar "custom:" önekiyle). Dock'un kendi sabit listesi
+ * bundan bağımsızdır (Windows 11'deki gibi).
+ */
+export const DEFAULT_START_PINNED: readonly string[] = [
+  "assistant", "files", "browser", "store", "extensions",
+  "terminal", "code", "forge", "writer", "image",
+];
+
+/**
+ * Kaydedilmiş listeyi geçerli uygulamalarla çözer: tanımsızsa varsayılan,
+ * her durumda bilinmeyen kimlikler elenir ve tekiller korunur.
+ */
+export function resolveStartPinned(list: readonly string[] | undefined, knownIds: Iterable<string>): string[] {
+  const known = new Set(knownIds);
+  const source = list ?? DEFAULT_START_PINNED;
+  const out: string[] = [];
+  for (const id of source) {
+    if (known.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** Listede varsa kaldırır, yoksa sona ekler; yeni dizi döner. */
+export function toggleStartPin(list: readonly string[], appId: string): string[] {
+  return list.includes(appId) ? list.filter((id) => id !== appId) : [...list, appId];
+}
