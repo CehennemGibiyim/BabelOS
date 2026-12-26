@@ -954,7 +954,7 @@ test("babeld: dosya araması — belirteç kapısı, ev kökü sınırı, görel
   const searchTokenFile = join(tmp, "babeld-search.token");
   const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir, "--token-file", searchTokenFile], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, HOME: home, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
   });
   try {
     const port = await waitForPort(child);
@@ -993,6 +993,7 @@ test("babeld: başlangıç uygulamaları — liste, onaylı değiştirme, kök/s
   const startupTokenFile = join(tmp, "babeld-startup.token");
   const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir, "--token-file", startupTokenFile], {
     stdio: ["ignore", "pipe", "pipe"],
+    // XDG_CONFIG_HOME koşu ortamından sızmamalı: fixture evi tek kaynak olsun.
     env: { ...process.env, HOME: home, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
   });
   try {
