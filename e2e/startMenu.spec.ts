@@ -188,3 +188,20 @@ test("Babel Çekirdeği: sabit karolar sürüklenerek sıralanır, sıra kalıc�
   const a2 = (await menu2.locator('[data-start-app="assistant"]').boundingBox())!;
   expect(b2.y < a2.y - 4 || (Math.abs(b2.y - a2.y) <= 4 && b2.x < a2.x)).toBe(true);
 });
+
+test("Çekirdek karosunu masaüstüne sürüklemek masaüstü simgesi oluşturur", async ({ page }) => {
+  await page.goto("./");
+  const shortcut = page.locator('.desktop-shortcut[data-app="weather"]');
+  await expect(shortcut).toHaveCount(0);
+
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await menu.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  const tile = menu.locator('[data-start-app="weather"]');
+  await expect(tile).toBeVisible();
+
+  // Karoyu panelin dışına, arka planın sol üst köşesine bırak.
+  await tile.dragTo(page.locator(".start-backdrop"), { targetPosition: { x: 32, y: 32 } });
+  await expect(shortcut).toBeVisible();
+  await expect(menu).toBeHidden();
+});

@@ -16,6 +16,7 @@ import type { WindowState } from "../os/types";
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
 const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
 const NO_HIDDEN_SHORTCUTS: string[] = [];
+const NO_EXTRA_SHORTCUTS: string[] = [];
 const NO_ICON_ORDER: string[] = [];
 const utilities = ["monitor", "settings"];
 
@@ -25,6 +26,7 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
   const shortcutNames = useOS(s => s.settings.desktopShortcutNames ?? EMPTY_SHORTCUT_NAMES);
   const hiddenShortcuts = useOS(s => s.settings.hiddenDesktopShortcuts ?? NO_HIDDEN_SHORTCUTS);
+  const extraShortcuts = useOS(s => s.settings.desktopExtraShortcuts ?? NO_EXTRA_SHORTCUTS);
   const iconOrder = useOS(s => s.settings.desktopIconOrder ?? NO_ICON_ORDER);
   const effects = useOS(s => s.settings.effects);
   const custom = useCustom(s => s.apps);
@@ -34,6 +36,16 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
     ...DESKTOP_SHORTCUTS.map(id => ({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) })),
     ...installed.slice(0, 6).map(app => ({ id: `custom:${app.id}`, name: app.name })),
   ];
+  // Çekirdek'ten masaüstüne sürüklenen ek simgeler (var olanlar atlanır).
+  for (const id of extraShortcuts) {
+    if (apps.some(a => a.id === id)) continue;
+    if (id.startsWith("custom:")) {
+      const found = custom.find(a => `custom:${a.id}` === id);
+      if (found) apps.push({ id, name: found.name });
+    } else {
+      apps.push({ id, name: id === "computer" ? t("files.nav.computer") : t(`app.${id}`) });
+    }
+  }
   const hidden = installed.length - Math.min(installed.length, 6);
   const visibleApps = apps.filter(app => !hiddenShortcuts.includes(app.id));
   const orderedApps = autoArrange
@@ -478,6 +490,15 @@ export function StartMenu() {
     setPinMenu(null);
     useOS.getState().patchSettings({ startPinnedApps: toggleStartPin(pinList, id) });
   };
+  /* Karoyu masaüstüne bırakmak kalıcı masaüstü simgesi oluşturur (gizliyse gösterir). */
+  const addDesktopShortcut = (id: string) => {
+    const os = useOS.getState();
+    const extras = os.settings.desktopExtraShortcuts ?? [];
+    os.patchSettings({
+      desktopExtraShortcuts: extras.includes(id) ? extras : [...extras, id],
+      hiddenDesktopShortcuts: (os.settings.hiddenDesktopShortcuts ?? []).filter(h => h !== id),
+    });
+  };
   const toggleDockPin = (id: string) => {
     setPinMenu(null);
     useOS.getState().patchSettings({ dockPinnedApps: togglePinnedApp(dockPinList, id) });
@@ -520,7 +541,16 @@ export function StartMenu() {
     os.setPhase("off");
   };
   return (
-    <div className="start-backdrop" onClick={close}>
+    <div className="start-backdrop" onClick={close}
+      onDragOver={e => { if (e.dataTransfer.types.includes("application/x-babelos-app")) e.preventDefault(); }}
+      onDrop={e => {
+        const appId = e.dataTransfer.getData("application/x-babelos-app");
+        if (!appId) return;
+        e.preventDefault();
+        setDropTileId(null);
+        addDesktopShortcut(appId);
+        close();
+      }}>
       <div className="start-menu babel-core" role="dialog" aria-label={t("start.title")} data-start-menu data-babel-core
         onClick={e => e.stopPropagation()}>
         <div className="babel-core-head">
@@ -545,12 +575,13 @@ export function StartMenu() {
         <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
             <button key={app.id} className={`start-app${focusedKey === `app:${app.id}` ? " is-kbd-focus" : ""}${dropTileId === app.id ? " is-drop-target" : ""}`} data-start-app={app.id} data-nav-key={`app:${app.id}`} onMouseEnter={() => setFocusedKey(`app:${app.id}`)} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}
-              draggable={!term && !showAll}
-              onDragStart={e => { e.dataTransfer.setData("application/x-babelos-start-pin", app.id); e.dataTransfer.effectAllowed = "move"; }}
+              draggable
+              onDragStart={e => { e.dataTransfer.setData("application/x-babelos-start-pin", app.id); e.dataTransfer.setData("application/x-babelos-app", app.id); e.dataTransfer.effectAllowed = "move"; }}
               onDragOver={e => { if (!term && !showAll && e.dataTransfer.types.includes("application/x-babelos-start-pin")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropTileId(app.id); } }}
               onDragLeave={() => setDropTileId(cur => (cur === app.id ? null : cur))}
               onDrop={e => {
-                e.preventDefault();
+                if (term || showAll) return; // diğer görünümlerde bırakma arka plana kabarcıklanır (masaüstü simgesi)
+                e.preventDefault(); e.stopPropagation();
                 const source = e.dataTransfer.getData("application/x-babelos-start-pin");
                 setDropTileId(null);
                 if (source && source !== app.id) useOS.getState().patchSettings({ startPinnedApps: movePinnedApp(pinList, source, app.id) });
