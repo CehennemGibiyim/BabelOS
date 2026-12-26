@@ -81,6 +81,8 @@ export interface Settings {
   startPinnedApps?: string[];
   /** Babel barı sabit uygulama kimlikleri; tanımsızsa varsayılan liste. */
   dockPinnedApps?: string[];
+  /** Çekirdek'ten masaüstüne sürüklenerek eklenen masaüstü simge kimlikleri. */
+  desktopExtraShortcuts?: string[];
   /** Çalışma alanı özel adları (dizin n-1 → n. masaüstünün adı); boşsa varsayılan etiket. */
   workspaceNames?: string[];
   wallpaper: string;
