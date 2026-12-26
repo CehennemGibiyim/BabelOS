@@ -27,3 +27,8 @@ export function resolveStartPinned(list: readonly string[] | undefined, knownIds
 export function toggleStartPin(list: readonly string[], appId: string): string[] {
   return list.includes(appId) ? list.filter((id) => id !== appId) : [...list, appId];
 }
+
+/** Babel barı sabitleri aynı çözümleme/geçiş mantığını kullanır; varsaydığı varsayılan liste ortaktır. */
+export const DEFAULT_DOCK_PINNED: readonly string[] = DEFAULT_START_PINNED;
+export const resolvePinnedApps = resolveStartPinned;
+export const togglePinnedApp = toggleStartPin;
