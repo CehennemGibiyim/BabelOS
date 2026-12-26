@@ -9,7 +9,7 @@ import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 import { MAX_RECENT_APPS } from "../os/recentApps";
-import { resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../os/startPins";
+import { movePinnedApp, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../os/startPins";
 import { workspaceDisplayName } from "../os/workspaceCards";
 import type { WindowState } from "../os/types";
 
@@ -108,6 +108,7 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   const t = useT();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dockMenu, setDockMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
   const windows = useOS(s => s.windows);
   const activeWorkspace = useOS(s => s.activeWorkspace);
   const workspaces = useOS(s => s.settings.workspaces);
@@ -146,8 +147,19 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
     };
     const openWins = windows.filter((w) => w.appId === id);
     return (
-      <button key={id} className="dock-button" data-app={id} data-running={!!win}
+      <button key={id} className={`dock-button${dropId === id ? " is-drop-target" : ""}`} data-app={id} data-running={!!win}
         data-active={win && win.id === active} aria-label={name} onClick={activate}
+        draggable={dockPins.includes(id)}
+        onDragStart={e => { e.dataTransfer.setData("application/x-babelos-dock-pin", id); e.dataTransfer.effectAllowed = "move"; }}
+        onDragOver={e => { if (e.dataTransfer.types.includes("application/x-babelos-dock-pin")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropId(id); } }}
+        onDragLeave={() => setDropId(cur => (cur === id ? null : cur))}
+        onDrop={e => {
+          e.preventDefault();
+          const source = e.dataTransfer.getData("application/x-babelos-dock-pin");
+          setDropId(null);
+          if (source && source !== id) useOS.getState().patchSettings({ dockPinnedApps: movePinnedApp(dockPins, source, id) });
+        }}
+        onDragEnd={() => setDropId(null)}
         onContextMenu={e => {
           e.preventDefault(); e.stopPropagation();
           setDockMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 248)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 170)) });
