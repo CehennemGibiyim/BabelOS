@@ -193,13 +193,19 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
       </button>
       {workspaces > 1 && (
         <div className="dock-ws" role="group" aria-label={t("dock.ws.group")}>
-          {Array.from({ length: workspaces }, (_, i) => (
-            <button key={i} type="button" className={`dock-ws-dot${activeWorkspace === i + 1 ? " on" : ""}`}
-              aria-label={workspaceDisplayName(workspaceNames, i + 1) ?? t("dock.ws", { n: i + 1 })}
-              title={workspaceDisplayName(workspaceNames, i + 1) ?? t("dock.ws", { n: i + 1 })}
-              aria-current={activeWorkspace === i + 1 ? "true" : undefined}
-              onClick={() => useOS.getState().setActiveWorkspace(i + 1)}>{i + 1}</button>
-          ))}
+          {Array.from({ length: workspaces }, (_, i) => {
+            const wsName = workspaceDisplayName(workspaceNames, i + 1);
+            const wsLabel = wsName ?? t("dock.ws", { n: i + 1 });
+            return (
+              <button key={i} type="button" className={`dock-ws-dot${activeWorkspace === i + 1 ? " on" : ""}${wsName ? " has-name" : ""}`}
+                aria-label={wsLabel} title={wsLabel}
+                aria-current={activeWorkspace === i + 1 ? "true" : undefined}
+                onClick={() => useOS.getState().setActiveWorkspace(i + 1)}>
+                <span className="dock-ws-num" aria-hidden="true">{i + 1}</span>
+                {wsName && <span className="dock-ws-label">{wsName}</span>}
+              </button>
+            );
+          })}
         </div>
       )}
       <button className="dock-button launcher-button" aria-label={t("menu.apps")}
