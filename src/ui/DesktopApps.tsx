@@ -184,11 +184,11 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   return (
     <>
     {dockAutoHide && <button type="button" className="dock-reveal" aria-label={t("set.taskbar.reveal")} title={t("set.taskbar.reveal")} onClick={() => useOS.getState().patchSettings({ dockAutoHide: false })} />}
-    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} data-autohide={dockAutoHide} aria-label={t("set.taskbar.title")}>
+    <nav className={`dock ${extra.length > 2 ? "dock-overflow" : ""}`} data-alignment={dockAlignment} data-autohide={dockAutoHide} data-babel-bar aria-label={t("set.taskbar.title")}>
       <button className="dock-button start-button" data-start-button aria-label={t("start.title")}
         aria-expanded={startMenu}
         onClick={() => useOS.setState({ startMenu: !startMenu, launcher: false, spotlight: false })}>
-        <AppIcon id="babel" />
+        <span className="babel-orb-core" aria-hidden="true">B</span>
         <span className="dock-tip">{t("start.title")}</span>
       </button>
       {workspaces > 1 && (
@@ -400,7 +400,6 @@ export function StartMenu() {
   const [powerOpen, setPowerOpen] = useState(false);
   const [pinMenu, setPinMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const settings = useOS(s => s.settings);
-  const position = settings.startMenuPosition ?? "left";
   const custom = useCustom(s => s.apps);
   const close = () => useOS.setState({ startMenu: false });
   useEffect(() => {
@@ -471,13 +470,12 @@ export function StartMenu() {
   };
   return (
     <div className="start-backdrop" onClick={close}>
-      <div className="start-menu" role="dialog" aria-label={t("start.title")} data-start-menu data-position={position}
+      <div className="start-menu babel-core" role="dialog" aria-label={t("start.title")} data-start-menu data-babel-core
         onClick={e => e.stopPropagation()}>
-        <div className="start-position" role="group" aria-label={t("start.position")}>
-          {(["left", "center", "right"] as const).map(value => <button key={value} type="button"
-            aria-pressed={position === value} onClick={() => useOS.getState().patchSettings({ startMenuPosition: value })}>
-            {t(`start.position${value[0].toUpperCase()}${value.slice(1)}`)}
-          </button>)}
+        <div className="babel-core-head">
+          <span className="babel-orb-core is-mini" aria-hidden="true">B</span>
+          <span className="babel-core-brand"><b>BABEL</b><small>{t("start.coreTagline")}</small></span>
+          <span className="babel-core-title">{t("start.core")}</span>
         </div>
         <label className="start-search">
           <Search size={15} aria-hidden="true" />
@@ -485,17 +483,8 @@ export function StartMenu() {
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
         </label>
-        {!term && recentShown.length > 0 && (
-          <div className="start-recent" data-start-recent>
-            <div className="start-section-label">{t("start.recent")}</div>
-            {recentShown.map(app => (
-              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
-                <AppIcon id={app.id} className="start-recent-icon" />
-                <span className="truncate">{app.name}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="babel-core-body">
+          <div className="babel-core-main">
         <div className="start-section-head">
           <div className="start-section-label">{term ? t("menu.search") : showAll ? t("start.all") : t("start.pinned")}</div>
           {!term && <button className="start-view-all" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}>
@@ -548,6 +537,19 @@ export function StartMenu() {
         <button className="start-all" onClick={() => { close(); useOS.getState().setLauncher(true); }}>
           {t("menu.apps")} <ArrowUpRight size={14} aria-hidden="true" />
         </button>
+          </div>
+        {!term && recentShown.length > 0 && (
+          <aside className="start-recent babel-core-side" data-start-recent>
+            <div className="start-section-label">{t("start.recent")}</div>
+            {recentShown.map(app => (
+              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
+                <AppIcon id={app.id} className="start-recent-icon" />
+                <span className="truncate">{app.name}</span>
+              </button>
+            ))}
+          </aside>
+        )}
+        </div>
         <div className="start-footer">
           <button className="start-user" title={t("set.user.name")}
             onClick={() => { close(); useOS.getState().openApp("settings", { tab: "kullanici" }); }}>
