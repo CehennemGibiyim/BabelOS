@@ -110,3 +110,34 @@ test("Başlat menüsü: son kullanılan uygulamalar MRU sırasıyla listelenir, 
   // Temizlik.
   await files.getByRole("button", { name: "Kapat" }).click();
 });
+
+test("Başlat: sağ tıkla sabitleme kalıcıdır, kaldırma da öyle", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await expect(menu).toBeVisible();
+
+  // Tüm uygulamalar: Ayarlar varsayılan sabitlerde yok.
+  await menu.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  const tile = menu.locator('[data-start-app="settings"]');
+  await expect(tile).toBeVisible();
+  await tile.click({ button: "right" });
+  await expect(menu.locator("[data-start-pin-toggle]")).toContainText("Başlat'a sabitle");
+  await menu.locator("[data-start-pin-toggle]").click();
+
+  // Sabitlenenler görünümünde Ayarlar karo olarak belirir.
+  await menu.getByRole("button", { name: "Sabitlenenlere dön" }).click();
+  await expect(menu.locator('[data-start-app="settings"]')).toBeVisible();
+
+  // Kalıcılık: sayfa yenilenip menü yeniden açılsa da sabitlidir.
+  await page.reload();
+  await page.locator("[data-start-button]").click();
+  const menu2 = page.locator("[data-start-menu]");
+  await expect(menu2.locator('[data-start-app="settings"]')).toBeVisible();
+
+  // Sağ tıkla kaldır.
+  await menu2.locator('[data-start-app="settings"]').click({ button: "right" });
+  await expect(menu2.locator("[data-start-pin-toggle]")).toContainText("Sabitlemeyi kaldır");
+  await menu2.locator("[data-start-pin-toggle]").click();
+  await expect(menu2.locator('[data-start-app="settings"]')).toHaveCount(0);
+});

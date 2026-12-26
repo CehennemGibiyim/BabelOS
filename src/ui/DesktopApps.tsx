@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { ArrowUpRight, LayoutGrid, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
@@ -9,6 +9,7 @@ import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 import { MAX_RECENT_APPS } from "../os/recentApps";
+import { DEFAULT_START_PINNED, resolveStartPinned, toggleStartPin } from "../os/startPins";
 import { workspaceDisplayName } from "../os/workspaceCards";
 import type { WindowState } from "../os/types";
 
@@ -16,7 +17,7 @@ export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", 
 const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
 const NO_HIDDEN_SHORTCUTS: string[] = [];
 const NO_ICON_ORDER: string[] = [];
-const pinned = ["assistant", "files", "browser", "store", "extensions", "terminal", "code", "forge", "writer", "image"];
+const pinned = DEFAULT_START_PINNED;
 const utilities = ["monitor", "settings"];
 
 export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortBy?: "default" | "name"; autoArrange?: boolean }) {
@@ -391,6 +392,7 @@ export function StartMenu() {
   const [q, setQ] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
+  const [pinMenu, setPinMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const settings = useOS(s => s.settings);
   const position = settings.startMenuPosition ?? "left";
   const custom = useCustom(s => s.apps);
@@ -404,6 +406,8 @@ export function StartMenu() {
     ...APPS.map(a => ({ id: a.id, name: t(`app.${a.id}`) })),
     ...custom.map(a => ({ id: `custom:${a.id}`, name: a.name })),
   ];
+  const nameById = new Map(all.map(a => [a.id, a.name]));
+  const pinList = resolveStartPinned(settings.startPinnedApps, nameById.keys());
   const term = q.trim().toLocaleLowerCase();
   const fsRoot = useOS(s => s.fs);
   const fileEntries = useMemo(() => buildFileEntries(fsRoot), [fsRoot]);
@@ -420,7 +424,7 @@ export function StartMenu() {
     ? (searchResult?.app ?? []).map(a => ({ id: a.id, name: a.title }))
     : showAll
       ? [...all].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-      : pinned.map(id => ({ id, name: t(`app.${id}`) }));
+      : pinList.map(id => ({ id, name: nameById.get(id) ?? id }));
   const open = (id: string) => { close(); useOS.getState().openApp(id); };
   const openSearchEntry = (entry: SearchEntry) => {
     close();
@@ -430,7 +434,6 @@ export function StartMenu() {
   };
   /* Son kullanılanlar: MRU listesindeki bilinen uygulamalar; satıra
      tıklamak açık pencereye odaklanır ya da uygulamayı açar. */
-  const nameById = new Map(all.map(a => [a.id, a.name]));
   const recentShown = (settings.recentApps ?? [])
     .filter(id => nameById.has(id))
     .slice(0, MAX_RECENT_APPS)
@@ -441,6 +444,15 @@ export function StartMenu() {
     close();
     if (win) { os.setActiveWorkspace(win.workspace ?? 1); os.focusWindow(win.id); }
     else os.openApp(id);
+  };
+  /* Sağ tık: Başlat'a sabitle/kaldır menüsü (dock bağlam menüsü deseni). */
+  const openPinMenu = (e: ReactMouseEvent, id: string) => {
+    e.preventDefault(); e.stopPropagation();
+    setPinMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 268)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 96)) });
+  };
+  const togglePin = (id: string) => {
+    setPinMenu(null);
+    useOS.getState().patchSettings({ startPinnedApps: toggleStartPin(pinList, id) });
   };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
@@ -471,7 +483,7 @@ export function StartMenu() {
           <div className="start-recent" data-start-recent>
             <div className="start-section-label">{t("start.recent")}</div>
             {recentShown.map(app => (
-              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)}>
+              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
                 <AppIcon id={app.id} className="start-recent-icon" />
                 <span className="truncate">{app.name}</span>
               </button>
@@ -486,7 +498,7 @@ export function StartMenu() {
         </div>
         <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
-            <button key={app.id} className="start-app" onClick={() => open(app.id)}>
+            <button key={app.id} className="start-app" data-start-app={app.id} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
               <AppIcon id={app.id} />
               <span className="truncate">{app.name}</span>
             </button>
@@ -514,6 +526,17 @@ export function StartMenu() {
                 <span className="start-search-hint truncate">{entry.hint}</span>
               </button>
             ))}
+          </div>
+        )}
+        {pinMenu && (
+          <div className="menu-dismiss" style={{ position: "fixed" }} onClick={() => setPinMenu(null)}
+            onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setPinMenu(null); }}>
+            <div className="tray-popup context-popup" style={{ left: pinMenu.x, top: pinMenu.y }} onClick={e => e.stopPropagation()}
+              role="menu" aria-label={nameById.get(pinMenu.id) ?? pinMenu.id} data-start-pin-menu>
+              <button type="button" className="menu-option" role="menuitem" data-start-pin-toggle onClick={() => togglePin(pinMenu.id)}>
+                {pinList.includes(pinMenu.id) ? t("start.unpin") : t("start.pin")}
+              </button>
+            </div>
           </div>
         )}
         <button className="start-all" onClick={() => { close(); useOS.getState().setLauncher(true); }}>
