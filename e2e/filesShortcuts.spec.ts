@@ -112,4 +112,29 @@ test.describe("Dosyalar kısayollar ve seçim", () => {
     await files.getByRole("button", { name: "Geri" }).click();
     await expect(row).toBeVisible();
   });
+
+  test("Klasörü sağ tıkla sık kullanılanlara ekle/kaldır; kayıt kalıcıdır", async ({ page }) => {
+    await page.goto("./");
+    await page.locator('.dock-button[data-app="files"]').click();
+    await expect(page.locator('[data-file-row="Belgeler"]')).toBeVisible();
+
+    // Dosya satırına sağ tık → Sık kullanılanlara ekle → kenar çubuğunda görünür.
+    await page.locator('[data-file-row="Belgeler"]').click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Dosya menüsü" });
+    await expect(menu.locator("[data-toggle-favorite]")).toContainText("Sık kullanılanlara ekle");
+    await menu.locator("[data-toggle-favorite]").click();
+    const fav = page.locator('[data-favorite-folder="/home/babel/Belgeler"]');
+    await expect(fav).toBeVisible();
+    await expect(fav).toContainText("Belgeler");
+
+    // Yeniden yüklemede de durur (ayar kalıcı saklanır).
+    await page.reload();
+    await page.locator('.dock-button[data-app="files"]').click();
+    await expect(page.locator('[data-favorite-folder="/home/babel/Belgeler"]')).toBeVisible();
+
+    // Kenar çubuğu favorisine sağ tık → kaldır.
+    await page.locator('[data-favorite-folder="/home/babel/Belgeler"]').click({ button: "right" });
+    await page.locator("[data-remove-favorite]").click();
+    await expect(page.locator('[data-favorite-folder="/home/babel/Belgeler"]')).toHaveCount(0);
+  });
 });

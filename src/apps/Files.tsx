@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
+import { isFavoriteFolder, resolveFavoriteFolders, toggleFavoriteFolder } from "../os/favoriteFolders";
 import { getDriveInventory, operateDrive, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
@@ -109,6 +110,9 @@ export function Files({ win }: { win: WindowState }) {
   const sel = sels.length === 1 ? sels[0] : null;
   /** Sağ tık menüsü: node=null ise boş alan menüsü. */
   const [ctx, setCtx] = useState<null | { x: number; y: number; node: { name: string; type: string } | null }>(null);
+  /** Kenar çubuğu favorisi sağ tık menüsü (absolute yol ile). */
+  const [favCtx, setFavCtx] = useState<null | { x: number; y: number; path: string }>(null);
+  const favoriteFolders = useMemo(() => resolveFavoriteFolders(settings.favoriteFolders, fs), [settings.favoriteFolders, fs]);
   const [props, setProps] = useState<string | null>(null);
   const [creating, setCreating] = useState<null | "dir" | "file">(null);
   const [name, setName] = useState("");
@@ -290,6 +294,26 @@ export function Files({ win }: { win: WindowState }) {
             {s.label}
           </button>
         ))}
+        {favoriteFolders.length > 0 && (
+          <>
+            <div className="mb-1 mt-3 text-[10px] uppercase tracking-widest text-white/30">{t("files.nav.favorites")}</div>
+            {favoriteFolders.map((fav) => (
+              <button
+                key={fav.path}
+                data-favorite-folder={fav.path}
+                onClick={() => navigate(fav.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setFavCtx({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 120), path: fav.path });
+                }}
+                className={`rounded-lg px-2.5 py-1.5 text-left text-[12px] transition ${cwd === fav.path ? "bg-violet-500/25 text-white" : "text-white/55 hover:bg-white/[0.07]"}`}
+              >
+                {fav.name}
+              </button>
+            ))}
+          </>
+        )}
         <div className="mt-auto rounded-xl border border-white/10 bg-white/[0.04] p-3 text-[11px] text-white/45">
           <div className="text-white/70">{t("files.count", { count: usage.files })}</div>
           <div>{t("files.dirs", { dirs: usage.dirs, bytes: formatBytes(usage.bytes) })}</div>
@@ -683,6 +707,13 @@ export function Files({ win }: { win: WindowState }) {
                 {ctx.node.type === "dir" && fsClipboard && (
                   <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); pasteInto(p); }}>{t("files.paste")}</button>
                 )}
+                {ctx.node.type === "dir" && (
+                  <button className="menu-option" role="menuitem" data-toggle-favorite onClick={() => {
+                    const p = normalize(`${cwd}/${ctx.node!.name}`);
+                    setCtx(null);
+                    useOS.getState().patchSettings({ favoriteFolders: toggleFavoriteFolder(settings.favoriteFolders, p) });
+                  }}>{isFavoriteFolder(settings.favoriteFolders, normalize(`${cwd}/${ctx.node!.name}`)) ? t("files.ctx.removeFavorite") : t("files.ctx.addFavorite")}</button>
+                )}
                 <hr />
                 <button className="menu-option" role="menuitem" onClick={() => {
                   const node = ctx.node!;
@@ -703,6 +734,19 @@ export function Files({ win }: { win: WindowState }) {
                 )}
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Kenar çubuğu favorisi sağ tık menüsü */}
+      {favCtx && (
+        <div className="menu-dismiss" onClick={() => setFavCtx(null)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setFavCtx(null); }}>
+          <div className="tray-popup context-popup" style={{ left: favCtx.x, top: favCtx.y }} onClick={(e) => e.stopPropagation()} role="menu" aria-label={t("files.ctx.aria")}>
+            <button className="menu-option" role="menuitem" data-remove-favorite onClick={() => {
+              const p = favCtx.path;
+              setFavCtx(null);
+              useOS.getState().patchSettings({ favoriteFolders: toggleFavoriteFolder(settings.favoriteFolders, p) });
+            }}>{t("files.ctx.removeFavorite")}</button>
           </div>
         </div>
       )}

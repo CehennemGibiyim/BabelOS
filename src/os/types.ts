@@ -83,6 +83,8 @@ export interface Settings {
   dockPinnedApps?: string[];
   /** Çekirdek'ten masaüstüne sürüklenerek eklenen masaüstü simge kimlikleri. */
   desktopExtraShortcuts?: string[];
+  /** Dosyalar kenar çubuğundaki sık kullanılan klasör yolları (mutlak, sanal disk). */
+  favoriteFolders?: string[];
   /** Çalışma alanı özel adları (dizin n-1 → n. masaüstünün adı); boşsa varsayılan etiket. */
   workspaceNames?: string[];
   wallpaper: string;
