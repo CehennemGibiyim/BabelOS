@@ -85,7 +85,7 @@ export function Docs({ win }: { win: WindowState }) {
         )}
         <Markdown text={t(section.mdKey)} />
         <div className="mt-8 flex justify-between border-t border-white/[0.08] pt-4 text-[11.5px] text-white/35">
-          <span>BabelOS 0.12.0 — Nebula · MIT</span>
+          <span>BabelOS 0.12.1 — Nebula · MIT</span>
           <span>{SECTIONS.findIndex((s) => s.id === sec) + 1} / {SECTIONS.length}</span>
         </div>
       </div>

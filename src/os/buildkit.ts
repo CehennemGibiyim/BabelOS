@@ -34,7 +34,7 @@ npm install && npm run dev        # http://localhost:5173
 npm run build                     # dist/index.html → tek dosya
 
 # 2) ISO derle (Arch tabanlı, ~25 dk)
-sudo ./build.sh                   # out/babelos-0.12.0-x86_64.iso
+sudo ./build.sh                   # out/babelos-0.12.1-x86_64.iso
 
 # 3) Sanal makinede dene
 make qemu
@@ -61,7 +61,7 @@ MIT — kopyala, değiştir, dağıt. Ücretli hiçbir servise bağımlılık yo
 `;
 
 const MAKEFILE = `# BabelOS derleme hedefleri
-VERSION  ?= 0.12.0
+VERSION  ?= 0.12.1
 PROFILE  ?= babelos-profile
 OUT      ?= out
 
@@ -156,7 +156,7 @@ set -e -u
 
 iso_name="babelos"
 iso_label="BABEL_OS"
-iso_version="0.12.0"
+iso_version="0.12.1"
 install_dir="babel"
 bootmodes=('bios.syslinux' 'uefi.systemd-boot')  # BIOS + UEFI — install-smoke job'u OVMF ile UEFI'yi de doğrular
 
@@ -1743,7 +1743,7 @@ def nucleus(messages):
         except Exception as e:
             return "Dosya okunamadı: " + str(e)
     if any(k in low for k in ("iso", "kurulum", "derle")):
-        return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.12.0-x86_64.iso\\n"
+        return ("BabelOS ISO'su: sudo ./build.sh → out/babelos-0.12.1-x86_64.iso\\n"
                 "Kurulum devre dışı: gerçek disklerde kullanmayın.")
     if any(k in low for k in ("kod", "fonksiyon", "python", "javascript")):
         return ("def grupla(liste, anahtar):\\n"

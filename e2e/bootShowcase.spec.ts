@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 test("BIOS satırları ISO sürümünü ve yeni ağ yeteneklerini gösterir", async ({ page }) => {
   await page.goto("./#boot");
   const bios = page.locator("div.bg-black.font-mono");
-  await expect(bios).toContainText("BabelOS Live ISO 0.12.0");
+  await expect(bios).toContainText("BabelOS Live ISO 0.12.1");
   await expect(bios).toContainText("nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd");
   await expect(bios).toContainText("babeld: store-proxy + AI gateway listening");
   await expect(bios).toContainText("70+ locales");
