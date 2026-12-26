@@ -2427,8 +2427,23 @@ def _proc_snapshot():
     return rows
 
 
+def _proc_cpu_times():
+    """Toplam CPU jiffies (toplam, boşta) — sistem CPU% hesabı için; okunamazsa None."""
+    try:
+        with open("/proc/stat", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith("cpu "):
+                    parts = [int(v) for v in line.split()[1:9]]
+                    idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
+                    return sum(parts), idle
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def collect_processes(sample_seconds=0.2):
     """Salt-okunur süreç envanteri (Görev Yöneticisi kaynağı): iki /proc örneği arası CPU%."""
+    cpu_first = _proc_cpu_times()
     first = _proc_snapshot()
     if first is None:
         return None, "/proc süreci envanteri alınamadı"
@@ -2436,6 +2451,7 @@ def collect_processes(sample_seconds=0.2):
     second = _proc_snapshot()
     if second is None:
         return None, "/proc süreci envanteri alınamadı"
+    cpu_second = _proc_cpu_times()
     try:
         tck = os.sysconf("SC_CLK_TCK") or 100
     except (ValueError, OSError, AttributeError):
@@ -2445,14 +2461,17 @@ def collect_processes(sample_seconds=0.2):
     except (ValueError, OSError, AttributeError):
         page_kb = 4
     total_kb = None
+    available_kb = None
     try:
         with open("/proc/meminfo", encoding="utf-8", errors="replace") as handle:
             for line in handle:
                 if line.startswith("MemTotal:"):
                     total_kb = int(line.split()[1])
-                    break
+                elif line.startswith("MemAvailable:"):
+                    available_kb = int(line.split()[1])
     except (OSError, ValueError, IndexError):
         total_kb = None
+        available_kb = None
     try:
         import pwd
     except ImportError:
@@ -2490,7 +2509,22 @@ def collect_processes(sample_seconds=0.2):
             "user": user_name(row["uid"]),
         })
     processes.sort(key=lambda item: (-item["cpuPercent"], -item["rssKb"], item["pid"]))
-    return {"source": "host", "sampleSeconds": sample_seconds, "total": len(processes), "processes": processes[:250]}, None
+    # Sistem toplamları (Monitor performans grafiği): aynı örnek aralığında /proc/stat,
+    # bellek toplamları /proc/meminfo'dan. Okunamazsa null — istemci uydurma yapmaz.
+    cpu_percent = None
+    if cpu_first and cpu_second:
+        total_delta = cpu_second[0] - cpu_first[0]
+        idle_delta = cpu_second[1] - cpu_first[1]
+        if total_delta > 0:
+            cpu_percent = round(max(0.0, min(100.0, (1.0 - idle_delta / total_delta) * 100.0)), 1)
+    mem_used_kb = max(0, total_kb - available_kb) if (total_kb and available_kb is not None) else None
+    system = {
+        "cpuPercent": cpu_percent,
+        "memTotalKb": total_kb or 0,
+        "memUsedKb": mem_used_kb or 0,
+        "memPercent": round(mem_used_kb / total_kb * 100, 1) if (total_kb and mem_used_kb is not None) else None,
+    }
+    return {"source": "host", "sampleSeconds": sample_seconds, "total": len(processes), "processes": processes[:250], "system": system}, None
 
 
 def _ancestor_pids():

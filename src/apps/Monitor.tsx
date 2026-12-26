@@ -4,6 +4,7 @@ import { useOS } from "../os/store";
 import { Bar, Panel } from "../ui/kit";
 import { BABELD_API, apiBase } from "../os/babeld";
 import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
+import { perfSeriesPath, perfStats, pushPerfSample, type PerfSample } from "../os/perfHistory";
 
 export function Monitor() {
   const t = useT();
@@ -45,6 +46,9 @@ export function Monitor() {
   const [hostBusy, setHostBusy] = useState<number | null>(null);
   const hostBusyRef = useRef(false);
 
+  // Performans geçmişi örnekleri: yerel kabukta babeld sistem toplamları, web demosunda örnek seri.
+  const [perf, setPerf] = useState<PerfSample[]>([]);
+
   const loadHost = useCallback(async () => {
     if (hostBusyRef.current) return;
     const res = await fetchHostProcesses();
@@ -53,6 +57,10 @@ export function Monitor() {
       setHostProcs(res.processes);
       setHostTotal(res.total);
       setHostError(null);
+      const sys = res.system;
+      if (sys && (sys.cpuPercent !== null || sys.memPercent !== null)) {
+        setPerf(prev => pushPerfSample(prev, { at: Date.now(), cpu: sys.cpuPercent, mem: sys.memPercent }));
+      }
     } else {
       setHostError(res.error ?? "unavailable");
     }
@@ -87,6 +95,18 @@ export function Monitor() {
 
   const mem = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
   const memPct = mem ? (mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100 : 42;
+
+  // Web demosunda örnek serisi CPU tikiyle beslenir (panelde rozetle işaretlenir).
+  useEffect(() => {
+    if (local) return;
+    setPerf(prev => pushPerfSample(prev, { at: Date.now(), cpu: load, mem: memPct }));
+    // memPct her render'da yeniden hesaplanır; örnek anı `load` değişimidir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, local]);
+
+  const cpuPath = perfSeriesPath(perf, "cpu", 600, 150);
+  const memPath = perfSeriesPath(perf, "mem", 600, 150);
+  const stats = perfStats(perf);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -128,6 +148,39 @@ export function Monitor() {
             <button onClick={() => openApp("verify")} className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
               {t("mon.verify")}
             </button>
+          </div>
+        </Panel>
+      </div>
+
+      <div className="px-4 pb-3">
+        <Panel
+          title={t("mon.perf")}
+          right={!local ? <span className="text-[10px] text-white/35">{t("mon.perfDemo")}</span> : undefined}
+        >
+          <div data-perf-chart data-perf-points={perf.length}>
+            {perf.length ? (
+              <>
+                <svg viewBox="0 0 600 150" preserveAspectRatio="none" className="h-36 w-full" role="img" aria-label={t("mon.perf")}>
+                  {[25, 50, 75].map(p => (
+                    <line key={p} x1={0} x2={600} y1={150 - (p / 100) * 150} y2={150 - (p / 100) * 150} stroke="#ffffff" strokeOpacity={0.07} strokeWidth={1} />
+                  ))}
+                  {memPath.area && <path d={memPath.area} fill="rgba(45,212,191,0.14)" />}
+                  {cpuPath.area && <path d={cpuPath.area} fill="rgba(167,139,250,0.16)" />}
+                  {memPath.line && <path d={memPath.line} fill="none" stroke="#2dd4bf" strokeWidth={1.6} />}
+                  {cpuPath.line && <path d={cpuPath.line} fill="none" stroke="#a78bfa" strokeWidth={1.6} />}
+                </svg>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/55">
+                  {stats.cpuNow !== null && (
+                    <span><span className="text-violet-300">CPU</span> %{stats.cpuNow.toFixed(0)} · {t("mon.perfAvg")} %{stats.cpuAvg?.toFixed(0)} · {t("mon.perfMax")} %{stats.cpuMax?.toFixed(0)}</span>
+                  )}
+                  {stats.memNow !== null && (
+                    <span><span className="text-teal-300">{t("mon.mem")}</span> %{stats.memNow.toFixed(0)} · {t("mon.perfAvg")} %{stats.memAvg?.toFixed(0)} · {t("mon.perfMax")} %{stats.memMax?.toFixed(0)}</span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p role="status" className="py-6 text-center text-[12px] text-white/45">{t("mon.perfWaiting")}</p>
+            )}
           </div>
         </Panel>
       </div>

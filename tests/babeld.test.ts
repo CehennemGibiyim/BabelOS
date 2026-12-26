@@ -265,6 +265,13 @@ assert any(p["pid"] == os.getpid() for p in report["processes"]), "kendi süreci
 mine = next(p for p in report["processes"] if p["pid"] == os.getpid())
 assert mine["name"] and mine["rssKb"] > 0 and mine["cpuPercent"] >= 0 and mine["state"], mine
 assert all(p["pid"] > 0 and p["cpuPercent"] >= 0 and p["rssKb"] >= 0 for p in report["processes"])
+# Sistem toplamları (performans grafiği): /proc/stat + /proc/meminfo'dan; yüzde aralıkta olmalı
+system = report.get("system") or {}
+assert system.get("memTotalKb", 0) > 0, system
+assert system.get("cpuPercent") is None or 0 <= system["cpuPercent"] <= 100, system
+assert system.get("memPercent") is None or 0 <= system["memPercent"] <= 100, system
+assert 0 <= system.get("memUsedKb", 0) <= system["memTotalKb"], system
+assert b._proc_cpu_times() is None or len(b._proc_cpu_times()) == 2
 result, error = b.kill_process(1)
 assert error, "pid 1 asla hedef alınamaz"
 result, error = b.kill_process(os.getpid())

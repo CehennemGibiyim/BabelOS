@@ -21,11 +21,21 @@ export interface HostProcess {
   user: string;
 }
 
+/** Sistem toplamları (performans grafiği kaynağı); bilinmeyen alanlar null. */
+export interface HostSystemLoad {
+  cpuPercent: number | null;
+  memPercent: number | null;
+  memTotalKb: number;
+  memUsedKb: number;
+}
+
 export interface HostProcessReport {
   available: boolean;
   processes: HostProcess[];
   /** Envanterdeki toplam süreç sayısı (sunucu 250 ile sınırlar). */
   total: number;
+  /** babeld'in sistem toplamları; eski/eksik yanıtta null (uydurma yapılmaz). */
+  system: HostSystemLoad | null;
   error: string | null;
 }
 
@@ -59,6 +69,26 @@ export function normalizeBabeldProcesses(payload: unknown): { processes: HostPro
   return { processes, total: Math.max(declared, processes.length) };
 }
 
+const pctOrNull = (value: unknown): number | null => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(100, Math.max(0, value));
+};
+
+/** babeld `system` alanını HostSystemLoad'a çevirir; en az bir yüzde yoksa null. */
+export function normalizeSystemLoad(payload: unknown): HostSystemLoad | null {
+  if (!payload || typeof payload !== "object") return null;
+  const it = payload as Record<string, unknown>;
+  const cpuPercent = pctOrNull(it.cpuPercent);
+  const memPercent = pctOrNull(it.memPercent);
+  if (cpuPercent === null && memPercent === null) return null;
+  return {
+    cpuPercent,
+    memPercent,
+    memTotalKb: Math.max(0, Math.trunc(num(it.memTotalKb, 0))),
+    memUsedKb: Math.max(0, Math.trunc(num(it.memUsedKb, 0))),
+  };
+}
+
 export async function fetchHostProcesses(timeoutMs = 8000): Promise<HostProcessReport> {
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -70,9 +100,10 @@ export async function fetchHostProcesses(timeoutMs = 8000): Promise<HostProcessR
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as unknown;
     const { processes, total } = normalizeBabeldProcesses(data);
-    return { available: true, processes, total, error: null };
+    const systemRaw = data && typeof data === "object" ? (data as Record<string, unknown>).system : undefined;
+    return { available: true, processes, total, system: normalizeSystemLoad(systemRaw), error: null };
   } catch (e) {
-    return { available: false, processes: [], total: 0, error: e instanceof Error ? e.message : String(e) };
+    return { available: false, processes: [], total: 0, system: null, error: e instanceof Error ? e.message : String(e) };
   } finally {
     if (timer) clearTimeout(timer);
   }
