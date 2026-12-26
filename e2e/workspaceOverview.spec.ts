@@ -294,6 +294,10 @@ test.describe("Masaüstüne genel bakış", () => {
     await expect(page.locator('[data-ws-card="2"] .ws-card-head')).toContainText("Oyun");
     await expect(overview).toBeVisible();
     await expect(page.locator(".dock-ws-dot").nth(1)).toHaveAttribute("aria-label", "Oyun");
+    // Adlandırılmış masaüstü dock'ta sayı yerine isim etiketiyle; adsız olanı sayı gösterir.
+    await expect(page.locator(".dock-ws-dot").nth(0)).toHaveText("1");
+    await expect(page.locator(".dock-ws-dot").nth(1)).toHaveClass(/has-name/);
+    await expect(page.locator(".dock-ws-dot").nth(1)).toContainText("Oyun");
 
     // Temizlik: paneli kapat, Dosyalar'ı kapat, sayıyı 1'e al.
     await page.keyboard.press("Escape");
