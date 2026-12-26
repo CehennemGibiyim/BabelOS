@@ -137,3 +137,27 @@ test("Başlat: sağ tıkla sabitleme kalıcıdır, kaldırma da öyle", async ({
   await menu2.locator("[data-start-pin-toggle]").click();
   await expect(menu2.locator('[data-start-app="settings"]')).toHaveCount(0);
 });
+
+test("Babel Çekirdeği klavye gezinmesi: ok tuşları, sarma ve Enter", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await expect(menu).toBeVisible();
+
+  // Temiz bağlam: son kullanılanlar boş, sıra varsayılan sabitliler.
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.locator('[data-start-app="assistant"]')).toHaveClass(/is-kbd-focus/);
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.locator('[data-start-app="files"]')).toHaveClass(/is-kbd-focus/);
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.locator('[data-start-app="assistant"]')).toHaveClass(/is-kbd-focus/);
+
+  // Baştan yukarı sarar: son sabitli (image).
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.locator('[data-start-app="image"]')).toHaveClass(/is-kbd-focus/);
+
+  // Enter odaklı uygulamayı açar ve paneli kapatır.
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".os-window", { hasText: "Görüntü Stüdyosu" }).last()).toBeVisible({ timeout: 15000 });
+  await expect(menu).toBeHidden();
+});

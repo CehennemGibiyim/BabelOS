@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowUpRight, LayoutGrid, LockKeyhole, Monitor, Power, RotateCw, Search, X } from "lucide-react";
 import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
@@ -403,6 +403,7 @@ export function StartMenu() {
   const [showAll, setShowAll] = useState(false);
   const [powerOpen, setPowerOpen] = useState(false);
   const [pinMenu, setPinMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const settings = useOS(s => s.settings);
   const custom = useCustom(s => s.apps);
   const close = () => useOS.setState({ startMenu: false });
@@ -468,6 +469,34 @@ export function StartMenu() {
     setPinMenu(null);
     useOS.getState().patchSettings({ dockPinnedApps: togglePinnedApp(dockPinList, id) });
   };
+  /* Klavye gezinmesi: son kullanılanlar -> karolar -> dosya/ayar sonuçları sırası. */
+  const navItems: { key: string; run: () => void }[] = [];
+  if (!term) for (const app of recentShown) navItems.push({ key: `recent:${app.id}`, run: () => openRecent(app.id) });
+  for (const app of shown) navItems.push({ key: `app:${app.id}`, run: () => open(app.id) });
+  if (term) {
+    for (const entry of searchResult?.file ?? []) navItems.push({ key: `file:${entry.id}`, run: () => openSearchEntry(entry) });
+    for (const entry of searchResult?.setting ?? []) navItems.push({ key: `setting:${entry.id}`, run: () => openSearchEntry(entry) });
+  }
+  useEffect(() => { setFocusedKey(null); }, [term, showAll]);
+  useEffect(() => {
+    if (!focusedKey) return;
+    document.querySelector(`[data-nav-key="${focusedKey}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [focusedKey]);
+  const moveFocus = (dir: 1 | -1) => {
+    if (!navItems.length) return;
+    const cur = navItems.findIndex(n => n.key === focusedKey);
+    const next = cur < 0 ? (dir > 0 ? 0 : navItems.length - 1) : (cur + dir + navItems.length) % navItems.length;
+    setFocusedKey(navItems[next].key);
+  };
+  const onSearchKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (navItems.find(n => n.key === focusedKey) ?? navItems[0])?.run();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); moveFocus(1); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); moveFocus(-1); }
+    else if (e.key === "Home") { e.preventDefault(); if (navItems[0]) setFocusedKey(navItems[0].key); }
+    else if (e.key === "End") { e.preventDefault(); const last = navItems[navItems.length - 1]; if (last) setFocusedKey(last.key); }
+  };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
     const os = useOS.getState();
@@ -490,7 +519,7 @@ export function StartMenu() {
           <Search size={15} aria-hidden="true" />
           <input autoFocus value={q} aria-label={t("menu.search")} placeholder={t("menu.search")}
             onChange={e => setQ(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
+            onKeyDown={onSearchKeyDown} />
         </label>
         <div className="babel-core-body">
           <div className="babel-core-main">
@@ -502,7 +531,7 @@ export function StartMenu() {
         </div>
         <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
-            <button key={app.id} className="start-app" data-start-app={app.id} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
+            <button key={app.id} className={`start-app${focusedKey === `app:${app.id}` ? " is-kbd-focus" : ""}`} data-start-app={app.id} data-nav-key={`app:${app.id}`} onMouseEnter={() => setFocusedKey(`app:${app.id}`)} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
               <AppIcon id={app.id} />
               <span className="truncate">{app.name}</span>
             </button>
@@ -513,7 +542,7 @@ export function StartMenu() {
           <div className="start-search-group" data-search-group="files">
             <div className="start-section-label">{t("search.files.title")}</div>
             {searchResult!.file.map(entry => (
-              <button key={entry.id} type="button" className="start-search-row" onClick={() => openSearchEntry(entry)}>
+              <button key={entry.id} type="button" className={`start-search-row${focusedKey === `file:${entry.id}` ? " is-kbd-focus" : ""}`} data-nav-key={`file:${entry.id}`} onMouseEnter={() => setFocusedKey(`file:${entry.id}`)} onClick={() => openSearchEntry(entry)}>
                 <Search size={14} aria-hidden="true" />
                 <span className="truncate">{entry.title}</span>
                 <span className="start-search-hint truncate">{entry.hint}</span>
@@ -525,7 +554,7 @@ export function StartMenu() {
           <div className="start-search-group" data-search-group="settings">
             <div className="start-section-label">{t("search.settings.title")}</div>
             {searchResult!.setting.map(entry => (
-              <button key={entry.id} type="button" className="start-search-row" onClick={() => openSearchEntry(entry)}>
+              <button key={entry.id} type="button" className={`start-search-row${focusedKey === `setting:${entry.id}` ? " is-kbd-focus" : ""}`} data-nav-key={`setting:${entry.id}`} onMouseEnter={() => setFocusedKey(`setting:${entry.id}`)} onClick={() => openSearchEntry(entry)}>
                 <span className="truncate">{entry.title}</span>
                 <span className="start-search-hint truncate">{entry.hint}</span>
               </button>
@@ -554,7 +583,7 @@ export function StartMenu() {
           <aside className="start-recent babel-core-side" data-start-recent>
             <div className="start-section-label">{t("start.recent")}</div>
             {recentShown.map(app => (
-              <button key={app.id} type="button" className="start-search-row" data-recent-app={app.id} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
+              <button key={app.id} type="button" className={`start-search-row${focusedKey === `recent:${app.id}` ? " is-kbd-focus" : ""}`} data-recent-app={app.id} data-nav-key={`recent:${app.id}`} onMouseEnter={() => setFocusedKey(`recent:${app.id}`)} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
                 <AppIcon id={app.id} className="start-recent-icon" />
                 <span className="truncate">{app.name}</span>
               </button>
