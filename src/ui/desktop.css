@@ -997,6 +997,7 @@
 }
 .start-search-row:hover { background: #ffffff14; }
 .start-search-hint { color: #93a4c9; font-size: 11px; margin-inline-start: auto; }
+.start-search-host { flex: none; padding: 1px 7px; border-radius: 999px; background: #ffffff14; border: 1px solid #ffffff17; color: #93a4c9; font-size: 10px; line-height: 1.5; }
 .launcher-search-group { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
 .start-all {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;

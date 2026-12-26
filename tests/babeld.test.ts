@@ -344,6 +344,45 @@ assert result is None and error, (result, error)
 result, error = b.set_update_frequency("daily")
 assert error is None and result["frequency"] == "daily", (result, error)
 
+# --- host dosya araması (Başlat): ev kökü, gizli/ağır dizin atlama, kök kaçağı ---
+import tempfile
+search_home = tempfile.mkdtemp(prefix="babel-search-home-")
+for d in ("Belgeler", "Projeler/derin", ".gizli", "node_modules/paket",
+          "l1/l2/l3/l4/l5/l6", "l1/l2/l3/l4/l5/l6/l7"):
+    os.makedirs(os.path.join(search_home, d), exist_ok=True)
+for rel in ("Belgeler/proje-raporu.pdf", "Projeler/derin/not.txt", ".gizli/not.txt",
+            "node_modules/not.txt", "kökdosya.txt", "l1/l2/l3/l4/l5/l6/sinirda.txt",
+            "l1/l2/l3/l4/l5/l6/l7/dipte.txt"):
+    with open(os.path.join(search_home, rel), "w") as fh:
+        fh.write("x")
+try:
+    os.symlink(os.path.join(search_home, "Belgeler"), os.path.join(search_home, "baglanti"))
+    link_ok = True
+except OSError:
+    link_ok = False
+os.environ["HOME"] = search_home
+result, error = b.search_host_files("proje")  # "Projeler" dizini de eşleşir
+assert error is None and sorted(i["relative"] for i in result["items"]) == ["Belgeler/proje-raporu.pdf", "Projeler"], (result, error)
+assert result["root"] == os.path.realpath(search_home), result
+result, error = b.search_host_files("NOT")  # büyük/küçük duyarsız; gizli + node_modules atlanır
+assert sorted(i["relative"] for i in result["items"]) == ["Projeler/derin/not.txt"], result
+result, error = b.search_host_files("kök")
+assert [i["relative"] for i in result["items"]] == ["kökdosya.txt"], result
+result, error = b.search_host_files("sinirda")  # 6. katman dirpath'inde listelenir
+assert [i["relative"] for i in result["items"]] == ["l1/l2/l3/l4/l5/l6/sinirda.txt"], result
+result, error = b.search_host_files("dipte")  # 7. katmana inilmez
+assert result["items"] == [], result
+if link_ok:
+    result, error = b.search_host_files("baglanti")  # sembolik bağ sonuca girmez
+    assert result["items"] == [], result
+result, error = b.search_host_files("not", "/etc")  # ev dışı kök reddedilir
+assert result is None and error, (result, error)
+result, error = b.search_host_files("derin", "~/Projeler")  # ev altı kök kabul
+assert error is None and [i["relative"] for i in result["items"]] == ["Projeler/derin"], (result, error)
+assert result["items"][0]["isDir"] is True, result
+result, error = b.search_host_files("   ")
+assert error is None and result["items"] == [], result
+
 print("ALL UNIT OK")
 `;
   const r = spawnSync(py, ["-", scriptPath, rootDir], { input: unit, encoding: "utf8", env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` } });
@@ -859,6 +898,46 @@ test("babeld v1: canlı — HTTP sağlığı, chat + araç niyeti, WebSocket ak�
     // close çerçevesi
     sock.write(wsFrame(Buffer.from([0x03, 0xe8]), 8));
     sock.end();
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("babeld: dosya araması — belirteç kapısı, ev kökü sınırı, göreli sonuçlar", { skip, timeout: 60000 }, async () => {
+  const home = mkdtempSync(join(tmp, "search-home-"));
+  mkdirSync(join(home, "Belgeler"), { recursive: true });
+  writeFileSync(join(home, "Belgeler", "proje-raporu.pdf"), "x");
+  mkdirSync(join(home, ".gizli"), { recursive: true });
+  writeFileSync(join(home, ".gizli", "proje-gizli.txt"), "x");
+  const searchTokenFile = join(tmp, "babeld-search.token");
+  const child = spawn(py, [scriptPath, "--http", "127.0.0.1:0", "--root", rootDir, "--token-file", searchTokenFile], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, HOME: home, PATH: `${fakeBin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` },
+  });
+  try {
+    const port = await waitForPort(child);
+    token = readFileSync(searchTokenFile, "utf8");
+    const base = `http://127.0.0.1:${port}`;
+
+    // belirteçsiz → 401
+    const anon = await fetch(`${base}/api/runtime/files/search?q=proje`);
+    assert.equal(anon.status, 401);
+
+    // yabancı Origin → 403 (yerel oturum kapısı)
+    const evil = await api(`${base}/api/runtime/files/search?q=proje`, { headers: { origin: "https://evil.example" } });
+    assert.equal(evil.status, 403);
+
+    // geçerli arama — gizli dizindeki dosya sonuçlara girmez
+    const ok = await api(`${base}/api/runtime/files/search?q=proje`);
+    assert.equal(ok.status, 200);
+    const body = (await ok.json()) as { source: string; items: { relative: string; path: string; isDir: boolean }[] };
+    assert.equal(body.source, "host");
+    assert.deepEqual(body.items.map(i => i.relative), ["Belgeler/proje-raporu.pdf"]);
+    assert.equal(body.items[0].path, join(home, "Belgeler", "proje-raporu.pdf"));
+
+    // ev dışı kök → 400
+    const escape = await api(`${base}/api/runtime/files/search?q=proje&root=${encodeURIComponent("/etc")}`);
+    assert.equal(escape.status, 400);
   } finally {
     child.kill("SIGKILL");
   }

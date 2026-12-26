@@ -228,3 +228,35 @@ test("Eklenen masaüstü simgesi sağ tıklama menüsünden kaldırılır", asyn
   await page.locator("[data-remove-shortcut]").click();
   await expect(shortcut).toHaveCount(0);
 });
+
+test("Başlat araması: babeld host dosya sonucu rozetle görünür, tıklayınca Dosyalar açılır", async ({ page }) => {
+  // Gerçek babeld yok: /babelapi isteği sahte host yanıtıyla karşılanır.
+  await page.route("**/babelapi/runtime/files/search*", route => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({
+      source: "host",
+      root: "/home/babel",
+      items: [{
+        name: "proje-raporu.pdf",
+        path: "/home/babel/Belgeler/proje-raporu.pdf",
+        relative: "Belgeler/proje-raporu.pdf",
+        isDir: false,
+        size: 2048,
+      }],
+    }),
+  }));
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  await expect(menu).toBeVisible();
+
+  await menu.locator("input").fill("proje");
+  const row = menu.locator("[data-host-file]");
+  await expect(row).toBeVisible({ timeout: 15000 });
+  await expect(row).toContainText("proje-raporu.pdf");
+  await expect(row).toContainText("Ana bilgisayar");
+
+  await row.click();
+  await expect(page.locator(".os-window").filter({ hasText: "Dosyalar" }).last()).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("[data-start-menu]")).toHaveCount(0);
+});
