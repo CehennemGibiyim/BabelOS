@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   fetchHostProcesses,
   normalizeBabeldProcesses,
+  normalizeSystemLoad,
   rssLabel,
   terminateHostProcess,
 } from "../src/os/processes";
@@ -53,16 +54,19 @@ test("processes: envanter çekilir; HTTP hatası uydurmasız taşınır", async 
       source: "host",
       total: 1,
       processes: [{ pid: 1, ppid: 0, name: "systemd", state: "S", cpuPercent: 0, rssKb: 10240, memPercent: 0.1, user: "root" }],
+      system: { cpuPercent: 23.4, memPercent: 41.2, memTotalKb: 16777216, memUsedKb: 6912000 },
     }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
     const ok = await fetchHostProcesses();
     assert.equal(ok.available, true);
     assert.equal(ok.processes[0].name, "systemd");
     assert.equal(ok.error, null);
+    assert.deepEqual(ok.system, { cpuPercent: 23.4, memPercent: 41.2, memTotalKb: 16777216, memUsedKb: 6912000 });
 
     globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
     const down = await fetchHostProcesses();
     assert.equal(down.available, false);
     assert.deepEqual(down.processes, []);
+    assert.equal(down.system, null);
     assert.match(down.error ?? "", /503/);
 
     globalThis.fetch = (async () => { throw new Error("ECONNREFUSED"); }) as typeof fetch;
@@ -72,6 +76,20 @@ test("processes: envanter çekilir; HTTP hatası uydurmasız taşınır", async 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("processes: sistem toplamları kenetlenir, yüzde yoksa null döner (uydurma yok)", () => {
+  assert.deepEqual(
+    normalizeSystemLoad({ cpuPercent: 130, memPercent: -4, memTotalKb: 1000.9, memUsedKb: -2 }),
+    { cpuPercent: 100, memPercent: 0, memTotalKb: 1000, memUsedKb: 0 },
+  );
+  assert.deepEqual(
+    normalizeSystemLoad({ cpuPercent: null, memPercent: 55 }),
+    { cpuPercent: null, memPercent: 55, memTotalKb: 0, memUsedKb: 0 },
+  );
+  assert.equal(normalizeSystemLoad({ cpuPercent: "çok", memPercent: null }), null);
+  assert.equal(normalizeSystemLoad(null), null);
+  assert.equal(normalizeSystemLoad(undefined), null);
 });
 
 test("processes: sonlandırma yalnız pid + confirm=true gövdesiyle gider, sunucu hatası taşınır", async () => {

@@ -9,3 +9,19 @@ test("Monitor web demosunda ana bilgisayar süreçleri uydurmaz", async ({ page 
   // Demo ortamında sahte host satırlarına Sonlandır düğmesi sunulmaz.
   await expect(panel.getByRole("button", { name: "Sonlandır" })).toHaveCount(0);
 });
+
+test("Monitor performans geçmişi grafiği web demosunda örnek veriyle birikir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="monitor"]').click();
+  const win = page.locator(".os-window").filter({ hasText: "Performans geçmişi" });
+  await expect(win).toBeVisible();
+
+  const chart = win.locator("[data-perf-chart]");
+  await expect(chart).toBeVisible();
+  // "örnek veri" rozeti panel başlığındadır (grafik alanının dışında).
+  await expect(win).toContainText("örnek veri");
+
+  // Örnek serisi tiklerle birikir (1.2 sn aralık); çizgiler oluşur.
+  await expect(chart).toHaveAttribute("data-perf-points", /^[2-9]$|^\d{2,}$/, { timeout: 15000 });
+  await expect(chart.locator("svg path").first()).toBeAttached();
+});
