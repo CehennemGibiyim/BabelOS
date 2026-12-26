@@ -79,6 +79,8 @@ export interface Settings {
   recentApps?: string[];
   /** Başlat "Sabitlenenler" uygulama kimlikleri (custom: önekiyle); tanımsızsa varsayılan liste. */
   startPinnedApps?: string[];
+  /** Babel barı sabit uygulama kimlikleri; tanımsızsa varsayılan liste. */
+  dockPinnedApps?: string[];
   /** Çalışma alanı özel adları (dizin n-1 → n. masaüstünün adı); boşsa varsayılan etiket. */
   workspaceNames?: string[];
   wallpaper: string;

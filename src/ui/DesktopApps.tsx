@@ -9,7 +9,7 @@ import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 import { MAX_RECENT_APPS } from "../os/recentApps";
-import { DEFAULT_START_PINNED, resolveStartPinned, toggleStartPin } from "../os/startPins";
+import { resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../os/startPins";
 import { workspaceDisplayName } from "../os/workspaceCards";
 import type { WindowState } from "../os/types";
 
@@ -17,7 +17,6 @@ export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", 
 const EMPTY_SHORTCUT_NAMES: Record<string, string> = {};
 const NO_HIDDEN_SHORTCUTS: string[] = [];
 const NO_ICON_ORDER: string[] = [];
-const pinned = DEFAULT_START_PINNED;
 const utilities = ["monitor", "settings"];
 
 export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortBy?: "default" | "name"; autoArrange?: boolean }) {
@@ -116,10 +115,12 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   const startMenu = useOS(s => s.startMenu);
   const dockAlignment = useOS(s => s.settings.dockAlignment ?? "center");
   const dockAutoHide = useOS(s => s.settings.dockAutoHide ?? false);
+  const dockPinnedSetting = useOS(s => s.settings.dockPinnedApps);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
+  const dockPins = resolvePinnedApps(dockPinnedSetting, [...APPS.map(a => a.id), ...installed]);
   const running = [...new Set(windows.map(w => w.appId))];
-  const extra = running.filter(id => !pinned.includes(id) && !utilities.includes(id));
+  const extra = running.filter(id => !dockPins.includes(id) && !utilities.includes(id));
   for (const id of installed.slice(-3)) {
     if (!extra.includes(id)) extra.push(id);
   }
@@ -221,10 +222,10 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
         <span className="dock-tip">{t("overview.title")}</span>
       </button>
       <span className="dock-divider" />
-      {pinned.map(icon)}
+      {dockPins.map(icon)}
       {extra.map(icon)}
       <span className="dock-divider dock-utilities" />
-      {utilities.map(icon)}
+      {utilities.filter(id => !dockPins.includes(id)).map(icon)}
     </nav>
     {dockMenu && (() => {
       const menuId = dockMenu.id;
@@ -246,6 +247,9 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
                 for (const w of wins) os.closeWindow(w.id);
               })}><X size={16} />{t(wins.length > 1 ? "ctx.closeAllWindows" : "ctx.closeWindow")}</button>
             )}
+            <button className="menu-option" role="menuitem" data-dock-pin-toggle onClick={act(() => {
+              useOS.getState().patchSettings({ dockPinnedApps: togglePinnedApp(dockPins, menuId) });
+            })}>{dockPins.includes(menuId) ? t("dock.unpin") : t("dock.pin")}</button>
           </div>
         </div>
       );
@@ -413,6 +417,7 @@ export function StartMenu() {
   ];
   const nameById = new Map(all.map(a => [a.id, a.name]));
   const pinList = resolveStartPinned(settings.startPinnedApps, nameById.keys());
+  const dockPinList = resolvePinnedApps(settings.dockPinnedApps, nameById.keys());
   const term = q.trim().toLocaleLowerCase();
   const fsRoot = useOS(s => s.fs);
   const fileEntries = useMemo(() => buildFileEntries(fsRoot), [fsRoot]);
@@ -453,11 +458,15 @@ export function StartMenu() {
   /* Sağ tık: Başlat'a sabitle/kaldır menüsü (dock bağlam menüsü deseni). */
   const openPinMenu = (e: ReactMouseEvent, id: string) => {
     e.preventDefault(); e.stopPropagation();
-    setPinMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 268)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 96)) });
+    setPinMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 268)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 132)) });
   };
   const togglePin = (id: string) => {
     setPinMenu(null);
     useOS.getState().patchSettings({ startPinnedApps: toggleStartPin(pinList, id) });
+  };
+  const toggleDockPin = (id: string) => {
+    setPinMenu(null);
+    useOS.getState().patchSettings({ dockPinnedApps: togglePinnedApp(dockPinList, id) });
   };
   const power = (action: "lock" | "sleep" | "restart" | "shutdown") => {
     close();
@@ -530,6 +539,9 @@ export function StartMenu() {
               role="menu" aria-label={nameById.get(pinMenu.id) ?? pinMenu.id} data-start-pin-menu>
               <button type="button" className="menu-option" role="menuitem" data-start-pin-toggle onClick={() => togglePin(pinMenu.id)}>
                 {pinList.includes(pinMenu.id) ? t("start.unpin") : t("start.pin")}
+              </button>
+              <button type="button" className="menu-option" role="menuitem" data-dock-pin-toggle onClick={() => toggleDockPin(pinMenu.id)}>
+                {dockPinList.includes(pinMenu.id) ? t("dock.unpin") : t("dock.pin")}
               </button>
             </div>
           </div>

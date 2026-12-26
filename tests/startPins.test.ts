@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_START_PINNED, resolveStartPinned, toggleStartPin } from "../src/os/startPins";
+import { DEFAULT_DOCK_PINNED, DEFAULT_START_PINNED, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../src/os/startPins";
 
 const KNOWN = [...DEFAULT_START_PINNED, "settings", "custom:ornek"];
 
@@ -18,4 +18,10 @@ test("toggleStartPin: yoksa sona ekler, varsa kaldırır", () => {
   assert.deepEqual(toggleStartPin(base, "settings"), ["files", "browser", "settings"]);
   assert.deepEqual(toggleStartPin(base, "files"), ["browser"]);
   assert.deepEqual(toggleStartPin(toggleStartPin(base, "settings"), "settings"), base);
+});
+
+test("bar sabitleri (dockPinnedApps): varsayılan ortak liste, geçiş aynı", () => {
+  assert.deepEqual(resolvePinnedApps(undefined, KNOWN), [...DEFAULT_DOCK_PINNED]);
+  assert.deepEqual(togglePinnedApp(["files"], "weather"), ["files", "weather"]);
+  assert.deepEqual(togglePinnedApp(["files", "weather"], "weather"), ["files"]);
 });

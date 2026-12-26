@@ -87,3 +87,34 @@ test("pencere başlık çubuğu sağ tık: sistem menüsü büyütür ve kapatı
   await winMenu.getByRole("menuitem", { name: "Kapat" }).click();
   await expect(page.locator(".os-window", { hasText: "Dosyalar" })).toHaveCount(0);
 });
+
+test("Babel barına sabitleme: Çekirdek ve dock sağ tıkından, kalıcı", async ({ page }) => {
+  await page.goto("./");
+  const dockWeather = page.locator('.dock-button[data-app="weather"]');
+  await expect(dockWeather).toHaveCount(0);
+
+  // Çekirdek panelinden sağ tıkla bar'a sabitle (Hava Durumu varsayılan sabitlerde yok).
+  await page.locator("[data-start-button]").click();
+  const core = page.locator("[data-start-menu]");
+  await core.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  await core.locator('[data-start-app="weather"]').click({ button: "right" });
+  await expect(core.locator("[data-dock-pin-toggle]")).toContainText("Babel barına sabitle");
+  await core.locator("[data-dock-pin-toggle]").click();
+  await page.keyboard.press("Escape");
+  await expect(dockWeather).toBeVisible();
+
+  // Bar düğmesiyle aç; çalışırken sabitlemeyi kaldır — simge çalışıyor diye kalır.
+  await dockWeather.click();
+  await expect(page.locator(".os-window", { hasText: "Hava Durumu" }).last()).toBeVisible({ timeout: 15000 });
+  await dockWeather.click({ button: "right" });
+  const dockMenu = page.locator("[data-dock-menu]");
+  await expect(dockMenu.locator("[data-dock-pin-toggle]")).toContainText("Babel barından kaldır");
+  await dockMenu.locator("[data-dock-pin-toggle]").click();
+  await expect(dockWeather).toBeVisible();
+
+  // Pencereyi dock menüsünden kapatınca simge bar'dan düşer.
+  await dockWeather.click({ button: "right" });
+  await dockMenu.getByRole("menuitem", { name: "Pencereyi kapat" }).click();
+  await expect(page.locator(".os-window", { hasText: "Hava Durumu" })).toHaveCount(0);
+  await expect(dockWeather).toHaveCount(0);
+});
