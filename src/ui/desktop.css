@@ -499,7 +499,7 @@
 .dock-button.start-button { border-radius: 999px; }
 @media (hover: hover) { .dock-button:hover .babel-orb-core { transform: translateY(-6px) scale(1.1); } }
 .dock-overflow { overflow: auto; scrollbar-width: none; }
-.dock-button.is-drop-target { box-shadow: inset 0 0 0 2px var(--accent, #7c5cff); }
+.is-drop-target { box-shadow: inset 0 0 0 2px var(--accent, #7c5cff); }
 
 /* Application library and quick search */
 .launch-backdrop {

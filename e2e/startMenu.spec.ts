@@ -161,3 +161,30 @@ test("Babel Çekirdeği klavye gezinmesi: ok tuşları, sarma ve Enter", async (
   await expect(page.locator(".os-window", { hasText: "Görüntü Stüdyosu" }).last()).toBeVisible({ timeout: 15000 });
   await expect(menu).toBeHidden();
 });
+
+test("Babel Çekirdeği: sabit karolar sürüklenerek sıralanır, sıra kalıcıdır", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  const browser = menu.locator('[data-start-app="browser"]');
+  const assistant = menu.locator('[data-start-app="assistant"]');
+  await expect(browser).toBeVisible();
+
+  const before = (id: string) => menu.locator(`[data-start-app="${id}"]`).boundingBox();
+  const isBefore = async (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    a.y < b.y - 4 || (Math.abs(a.y - b.y) <= 4 && a.x < b.x);
+  expect(await isBefore((await before("browser"))!, (await before("assistant"))!)).toBe(false);
+
+  // Tarayıcı karosunu Asistan'ın üzerine sürükle: önüne geçer.
+  await browser.dragTo(assistant);
+  await expect.poll(async () => isBefore((await before("browser"))!, (await before("assistant"))!)).toBe(true);
+
+  // Kalıcılık: yenile + paneli yeniden aç.
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator("[data-start-button]").click();
+  const menu2 = page.locator("[data-start-menu]");
+  const b2 = (await menu2.locator('[data-start-app="browser"]').boundingBox())!;
+  const a2 = (await menu2.locator('[data-start-app="assistant"]').boundingBox())!;
+  expect(b2.y < a2.y - 4 || (Math.abs(b2.y - a2.y) <= 4 && b2.x < a2.x)).toBe(true);
+});

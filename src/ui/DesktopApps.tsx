@@ -416,6 +416,7 @@ export function StartMenu() {
   const [powerOpen, setPowerOpen] = useState(false);
   const [pinMenu, setPinMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [dropTileId, setDropTileId] = useState<string | null>(null);
   const settings = useOS(s => s.settings);
   const custom = useCustom(s => s.apps);
   const close = () => useOS.setState({ startMenu: false });
@@ -543,7 +544,18 @@ export function StartMenu() {
         </div>
         <div className="start-grid" data-view={showAll && !term ? "all" : "pinned"}>
           {shown.map(app => (
-            <button key={app.id} className={`start-app${focusedKey === `app:${app.id}` ? " is-kbd-focus" : ""}`} data-start-app={app.id} data-nav-key={`app:${app.id}`} onMouseEnter={() => setFocusedKey(`app:${app.id}`)} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
+            <button key={app.id} className={`start-app${focusedKey === `app:${app.id}` ? " is-kbd-focus" : ""}${dropTileId === app.id ? " is-drop-target" : ""}`} data-start-app={app.id} data-nav-key={`app:${app.id}`} onMouseEnter={() => setFocusedKey(`app:${app.id}`)} onClick={() => open(app.id)} onContextMenu={e => openPinMenu(e, app.id)}
+              draggable={!term && !showAll}
+              onDragStart={e => { e.dataTransfer.setData("application/x-babelos-start-pin", app.id); e.dataTransfer.effectAllowed = "move"; }}
+              onDragOver={e => { if (!term && !showAll && e.dataTransfer.types.includes("application/x-babelos-start-pin")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropTileId(app.id); } }}
+              onDragLeave={() => setDropTileId(cur => (cur === app.id ? null : cur))}
+              onDrop={e => {
+                e.preventDefault();
+                const source = e.dataTransfer.getData("application/x-babelos-start-pin");
+                setDropTileId(null);
+                if (source && source !== app.id) useOS.getState().patchSettings({ startPinnedApps: movePinnedApp(pinList, source, app.id) });
+              }}
+              onDragEnd={() => setDropTileId(null)}>
               <AppIcon id={app.id} />
               <span className="truncate">{app.name}</span>
             </button>
