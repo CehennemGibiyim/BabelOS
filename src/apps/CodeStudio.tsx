@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { chatOnce } from "../os/ai";
 import { getNode } from "../os/fs";
+import { CODE_SAMPLE_PATH } from "../os/jumpLists";
 import { useT } from "../os/i18n";
 import { languageOf, previewHTML, runJS, type RunOutput } from "../os/sandbox";
 import { useCustom } from "../os/custom";
@@ -12,7 +13,7 @@ export function CodeStudio({ win }: { win: WindowState }) {
   const { fs, writePath, settings, notify, openApp } = useOS();
   const t = useT();
   const editor = useRef<HTMLTextAreaElement>(null);
-  const initialPath = (win.props?.path as string) ?? "/home/babel/Projeler/merhaba.js";
+  const initialPath = (win.props?.path as string) ?? CODE_SAMPLE_PATH;
   const node = getNode(fs, initialPath);
   const [code, setCode] = useState(node?.type === "file" ? node.content ?? "" : "// yeni dosya\nconsole.log('BabelOS sandbox hazır');\n");
   const [path, setPath] = useState(initialPath);

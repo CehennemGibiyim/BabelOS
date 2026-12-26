@@ -2,6 +2,7 @@ import { useState } from "react";
 import { chatOnce } from "../os/ai";
 import { useT } from "../os/i18n";
 import { getNode } from "../os/fs";
+import { WRITER_NEW_DOC_PATH } from "../os/jumpLists";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
@@ -18,7 +19,7 @@ const ACTIONS: { labelKey: string; sys: string }[] = [
 export function Writer({ win }: { win: WindowState }) {
   const t = useT();
   const { settings, writePath, notify } = useOS();
-  const path = (win.props?.path as string) ?? "/home/babel/Belgeler/yeni-dokuman.md";
+  const path = (win.props?.path as string) ?? WRITER_NEW_DOC_PATH;
   const node = getNode(useOS.getState().fs, path);
   const [text, setText] = useState(node?.type === "file" ? node.content ?? "" : "# Yeni doküman\n\nBuraya yazmaya başla. Sağdaki zeka eylemlerini kullanabilirsin.\n");
   const [out, setOut] = useState("");
