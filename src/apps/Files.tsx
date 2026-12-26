@@ -77,6 +77,17 @@ export function Files({ win }: { win: WindowState }) {
     setHostGrant({ token: picked.token, name: picked.name || t("files.host.selected"), relative: "" });
     setHostEntries(result.entries || []);
   };
+  /** Başlat aramasından gelen host hedefi: köprü varsa seçim penceresini o dizinde aç. */
+  const hostSeed = typeof win.props?.hostPath === "string" ? win.props.hostPath : "";
+  const hostSeedUsed = useRef(false);
+  useEffect(() => {
+    if (!hostSeedUsed.current && hostSeed && hostBridge) {
+      hostSeedUsed.current = true;
+      void openHostFolder(hostSeed);
+    }
+    // openHostFolder her render'da yeniden oluşur; tek sefer koruması ref'tedir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostSeed, hostBridge]);
 
   useEffect(() => {
     if (cwd !== "/" || view !== "fs") return;

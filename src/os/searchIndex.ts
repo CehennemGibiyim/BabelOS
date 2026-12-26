@@ -18,7 +18,13 @@ export interface SearchEntry {
   hint: string;
   /** Yalnız dosyalarda: dizin mi? */
   isDir?: boolean;
+  /** Yalnız dosyalarda: babeld üzerinden gerçek ana bilgisayar dosyası mı?
+   *  id bu durumda `HOST_ENTRY_PREFIX + mutlak yol` biçimindedir. */
+  host?: boolean;
 }
+
+/** Host dosya girdisi id öneki — sanal yol kimlikleriyle çakışmayı önler. */
+export const HOST_ENTRY_PREFIX = "host:";
 
 export const SEARCH_KIND_ORDER: SearchKind[] = ["app", "file", "setting"];
 
@@ -94,4 +100,12 @@ export function buildFileEntries(root: FSNode, max = 400): SearchEntry[] {
 /** Dosya girdisinden açılacak dizin (dosyanın kendisi yerine üst dizini). */
 export function fileOpenPath(entry: SearchEntry): string {
   return entry.isDir ? entry.id : parentOf(entry.id);
+}
+
+/** Host girdisinden Dosyalar'da açılacak mutlak dizin (dosyada üst dizin). */
+export function hostOpenDir(entry: SearchEntry): string {
+  const abs = entry.id.startsWith(HOST_ENTRY_PREFIX) ? entry.id.slice(HOST_ENTRY_PREFIX.length) : entry.id;
+  if (entry.isDir) return abs;
+  const slash = abs.lastIndexOf("/");
+  return slash > 0 ? abs.slice(0, slash) : "/";
 }

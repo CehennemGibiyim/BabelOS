@@ -2205,6 +2205,62 @@ def operate_block_device(device, action):
     return {"state": "unmounted", "device": device}, None
 
 
+SEARCH_SKIP_DIRS = {"node_modules", "__pycache__", ".venv", "venv", "target", ".tox", ".npm"}
+SEARCH_MAX_DEPTH = 6
+SEARCH_MAX_VISITED = 30000
+SEARCH_MAX_RESULTS = 40
+
+
+def search_host_files(query, root_param=""):
+    """Kullanıcı ev dizini altında ada göre sınırlı dosya araması (Başlat).
+
+    Kök yalnız ev dizininin kendisi ya da altı olabilir (realpath ile);
+    gizli dizinler, ağır geliştirici dizinleri ve sembolik bağlar atlanır,
+    bağlantılar izlenmez. Sonuçlar üst sınırlarla kesilir. Salt-okunur.
+    """
+    home = os.path.realpath(os.path.expanduser("~"))
+    root = home
+    if root_param:
+        cand = os.path.realpath(os.path.expanduser(root_param))
+        if cand != home and not cand.startswith(home + os.sep):
+            return None, "arama kökü yalnız kullanıcı dizini altında olabilir"
+        root = cand
+    q = (query or "").strip().casefold()
+    items = []
+    if not q or not os.path.isdir(root):
+        return {"source": "host", "root": root, "items": items}, None
+    visited = 0
+    exhausted = False
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        rel_dir = os.path.relpath(dirpath, root)
+        depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
+        dirnames[:] = [d for d in dirnames
+                       if not d.startswith(".") and d not in SEARCH_SKIP_DIRS
+                       and not os.path.islink(os.path.join(dirpath, d))]
+        if depth >= SEARCH_MAX_DEPTH:
+            dirnames[:] = []
+        for name in list(dirnames) + list(filenames):
+            visited += 1
+            if visited > SEARCH_MAX_VISITED or len(items) >= SEARCH_MAX_RESULTS:
+                exhausted = True
+                break
+            full = os.path.join(dirpath, name)
+            if os.path.islink(full):
+                continue
+            if q not in name.casefold():
+                continue
+            try:
+                size = os.lstat(full).st_size
+            except OSError:
+                size = 0
+            items.append({"name": name, "path": full,
+                          "relative": os.path.relpath(full, home),
+                          "isDir": os.path.isdir(full), "size": size})
+        if exhausted:
+            break
+    return {"source": "host", "root": root, "items": items}, None
+
+
 def list_block_devices():
     """Read-only inventory of disks and partitions; never mounts or modifies them."""
     executable = shutil.which("lsblk")
@@ -3265,6 +3321,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/runtime/update", "/babelapi/runtime/update"):
             # Zamanlanmış güncelleme denetimi durumu (timer + durum dosyası); belirteç kapılı.
             self._send(200, collect_update())
+        elif path in ("/api/runtime/files/search", "/babelapi/runtime/files/search"):
+            # Ev dizini altında sınırlı dosya araması (Başlat); belirteç kapılı.
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            result, error = search_host_files((qs.get("q") or [""])[0], (qs.get("root") or [""])[0])
+            if error:
+                self._send(400, {"error": error})
+            else:
+                self._send(200, result)
         elif path == "/v1/models":
             self._send(200, {"models": ["llama3.2", "qwen2.5:7b", "phi3", "nucleus-local"]})
         elif path == "/log":
