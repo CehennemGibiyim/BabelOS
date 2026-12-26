@@ -394,13 +394,13 @@ assert error is None and result["items"] == [], result
 startup_home = tempfile.mkdtemp(prefix="babel-startup-home-")
 auto_dir = os.path.join(startup_home, ".config", "autostart")
 os.makedirs(auto_dir)
-with open(os.path.join(auto_dir, "ornek.desktop"), "w") as fh:
+with open(os.path.join(auto_dir, "ornek.desktop"), "w", encoding="utf-8") as fh:
     fh.write("[Desktop Entry]\nType=Application\nName=Örnek Uygulama\nExec=ornek --flag\nIcon=ornek-simge\n")
-with open(os.path.join(auto_dir, "eski.desktop.disabled"), "w") as fh:
+with open(os.path.join(auto_dir, "eski.desktop.disabled"), "w", encoding="utf-8") as fh:
     fh.write("[Desktop Entry]\nName=Eski Uygulama\nExec=eski\n")
-with open(os.path.join(auto_dir, "adsiz.desktop"), "w") as fh:
+with open(os.path.join(auto_dir, "adsiz.desktop"), "w", encoding="utf-8") as fh:
     fh.write("[Desktop Entry]\nExec=adsiz-cmd\n")
-with open(os.path.join(auto_dir, "yok-say.txt"), "w") as fh:
+with open(os.path.join(auto_dir, "yok-say.txt"), "w", encoding="utf-8") as fh:
     fh.write("x")
 os.environ["HOME"] = startup_home
 os.environ.pop("XDG_CONFIG_HOME", None)
