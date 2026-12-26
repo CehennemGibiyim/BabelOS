@@ -82,7 +82,7 @@ export function renderApp(win: WindowState) {
     case "weather":
       return <Weather />;
     case "monitor":
-      return <Monitor />;
+      return <Monitor win={win} />;
     case "settings":
       return <Settings win={win} />;
     case "control":

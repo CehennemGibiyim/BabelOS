@@ -6,6 +6,7 @@ import { useTrust } from "../os/trust";
 import { activeRuleExtensions } from "../os/extensionPolicy";
 import { rulesForAddress } from "../os/extensionPackage";
 import { useT } from "../os/i18n";
+import { BROWSER_HOME_URL } from "../os/jumpLists";
 import { Btn } from "../ui/kit";
 
 const LINKS = [
@@ -17,7 +18,7 @@ const LINKS = [
 
 export function Browser({ win }: { win?: { props?: Record<string, unknown> } }) {
   const t = useT();
-  const initial = typeof win?.props?.url === "string" ? (win.props.url as string) : "https://tr.wikipedia.org/wiki/Yapay_zek%C3%A2";
+  const initial = typeof win?.props?.url === "string" ? (win.props.url as string) : BROWSER_HOME_URL;
   const [url, setUrl] = useState(initial);
   const [input, setInput] = useState(url);
   const [mode, setMode] = useState<"frame" | "reader">("frame");

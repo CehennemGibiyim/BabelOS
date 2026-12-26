@@ -6,12 +6,23 @@ import { BABELD_API, apiBase } from "../os/babeld";
 import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
 import { perfSeriesPath, perfStats, pushPerfSample, type PerfSample } from "../os/perfHistory";
 import { fetchStartupEntries, setStartupEnabled, type StartupEntry } from "../os/startup";
+import type { WindowState } from "../os/types";
 
-export function Monitor() {
+export function Monitor({ win }: { win?: WindowState }) {
   const t = useT();
   const { processes, log, kill, openApp, settings, notify } = useOS();
   const [tick, setTick] = useState(0);
   const [hist, setHist] = useState<number[]>([]);
+
+  /* Dock atlama listesinden "Başlangıç uygulamaları" ile açıldıysa
+     paneli görünüme kaydır (bir kez). */
+  const panelGoal = win?.props?.panel === "startup" ? "startup" : null;
+  const winId = win?.id;
+  useEffect(() => {
+    if (!panelGoal || !winId) return;
+    const el = document.querySelector<HTMLElement>(`[data-window-id="${CSS.escape(winId)}"] [data-${panelGoal}]`);
+    el?.scrollIntoView({ block: "start" });
+  }, [panelGoal, winId]);
 
   useEffect(() => {
     const t = setInterval(() => setTick((v) => v + 1), 1200);
