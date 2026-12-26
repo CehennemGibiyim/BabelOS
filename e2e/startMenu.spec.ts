@@ -53,7 +53,7 @@ test("Babel Çekirdeği ortalanmış cam panel olarak açılır", async ({ page 
   await page.locator("[data-start-button]").click();
   const menu = page.locator("[data-start-menu]");
   await expect(menu).toBeVisible();
-  await expect(menu).toHaveAttribute("data-babel-core", "");
+  await expect(menu).toHaveAttribute("data-babel-core", "true");
   await expect(menu.locator(".babel-core-brand b")).toHaveText("BABEL");
   const layout = await menu.evaluate(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right }));
   const vw = page.viewportSize()?.width ?? 0;
