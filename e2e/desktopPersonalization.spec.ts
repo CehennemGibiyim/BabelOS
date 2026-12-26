@@ -24,6 +24,8 @@ test("desktop icon sort and auto-arrange preferences survive reload", async ({ p
 });
 
 test("eklenen masaüstü simgesi otomatik düzenleme kapalıyken varsayılanlarla karışık sıralanır", async ({ page }) => {
+  // Uzun görünüm alanı: simge sütunu (8 simge) tamamen görünür kalsın.
+  await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto("./");
 
   // 1) Çekirdek'ten Hava Durumu'nu masaüstüne sürükle (ek simge oluşur).
