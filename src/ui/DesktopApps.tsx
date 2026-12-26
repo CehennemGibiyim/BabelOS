@@ -4,7 +4,8 @@ import { APPS } from "../os/appmeta";
 import { useCustom } from "../os/custom";
 import { removeApp } from "../os/forge";
 import { useT } from "../os/i18n";
-import { buildFileEntries, fileOpenPath, searchEntries, type SearchEntry } from "../os/searchIndex";
+import { hostSearchEntries, searchHostFiles } from "../os/hostSearch";
+import { buildFileEntries, fileOpenPath, hostOpenDir, searchEntries, type SearchEntry } from "../os/searchIndex";
 import { useOS } from "../os/store";
 import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
@@ -282,6 +283,22 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   );
 }
 
+/** babeld host dosya araması: 250 ms gecikme, iptal edilebilir; kapalıyken/kısa sorguda boş. */
+function useHostSearchEntries(query: string, enabled: boolean): SearchEntry[] {
+  const [hits, setHits] = useState<SearchEntry[]>([]);
+  useEffect(() => {
+    if (!enabled || query.trim().length < 2) { setHits([]); return; }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      void searchHostFiles(query, ctrl.signal).then(found => {
+        if (!ctrl.signal.aborted) setHits(hostSearchEntries(found));
+      });
+    }, 250);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [query, enabled]);
+  return hits;
+}
+
 export function Launcher({ quick }: { quick: boolean }) {
   const t = useT();
   const [query, setQuery] = useState("");
@@ -307,14 +324,16 @@ export function Launcher({ quick }: { quick: boolean }) {
   const results = all.filter(a => `${a.name} ${a.id}`.toLocaleLowerCase().includes(term));
   const fsRoot = useOS(s => s.fs);
   const fileEntries = useMemo(() => (quick && term ? buildFileEntries(fsRoot) : []), [quick, term, fsRoot]);
+  const hostEntries = useHostSearchEntries(query, quick);
   const searchHits = useMemo(() => {
     if (!term || !quick) return null;
     const entries: SearchEntry[] = [
       ...fileEntries,
+      ...hostEntries,
       ...CP_SEARCH_TABS.map(tab => ({ kind: "setting" as const, id: tab.id, title: t(tab.key), hint: t("app.control") })),
     ];
     return searchEntries(entries, text.replace(/^[>!]\s*/, ""), { app: 0, file: 4, setting: 3 });
-  }, [term, quick, text, fileEntries, t]);
+  }, [term, quick, text, fileEntries, hostEntries, t]);
   const close = () => useOS.setState({ launcher: false, spotlight: false });
   const open = (id: string, seed?: string) => {
     openedApp.current = true;
@@ -324,7 +343,8 @@ export function Launcher({ quick }: { quick: boolean }) {
   const openSearchEntry = (entry: SearchEntry) => {
     openedApp.current = true;
     close();
-    if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
+    if (entry.kind === "file" && entry.host) useOS.getState().openApp("files", { hostPath: hostOpenDir(entry) });
+    else if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
     else useOS.getState().openApp("control", { tab: entry.id });
   };
   const submit = () => {
@@ -372,8 +392,8 @@ export function Launcher({ quick }: { quick: boolean }) {
               <div className="start-section-label">{t("search.files.title")}</div>
               {searchHits!.file.map(entry => (
                 <div key={entry.id} className="launcher-entry">
-                  <button className="launcher-app" onClick={() => openSearchEntry(entry)} title={entry.hint}>
-                    <Search size={16} aria-hidden="true" /><span>{entry.title}</span>
+                  <button className="launcher-app" onClick={() => openSearchEntry(entry)} title={entry.hint} data-host-file={entry.host || undefined}>
+                    <Search size={16} aria-hidden="true" /><span>{entry.title}</span>{entry.host && <span className="start-search-host">{t("search.host")}</span>}
                   </button>
                 </div>
               ))}
@@ -447,15 +467,17 @@ export function StartMenu() {
   const term = q.trim().toLocaleLowerCase();
   const fsRoot = useOS(s => s.fs);
   const fileEntries = useMemo(() => buildFileEntries(fsRoot), [fsRoot]);
+  const hostEntries = useHostSearchEntries(q, true);
   const searchResult = useMemo(() => {
     if (!term) return null;
     const entries: SearchEntry[] = [
       ...all.map(a => ({ kind: "app" as const, id: a.id, title: a.name, hint: a.id })),
       ...fileEntries,
+      ...hostEntries,
       ...CP_SEARCH_TABS.map(tab => ({ kind: "setting" as const, id: tab.id, title: t(tab.key), hint: t("app.control") })),
     ];
     return searchEntries(entries, q, { app: 6, file: 6, setting: 5 });
-  }, [term, q, all, fileEntries, t]);
+  }, [term, q, all, fileEntries, hostEntries, t]);
   const shown = term
     ? (searchResult?.app ?? []).map(a => ({ id: a.id, name: a.title }))
     : showAll
@@ -465,6 +487,7 @@ export function StartMenu() {
   const openSearchEntry = (entry: SearchEntry) => {
     close();
     if (entry.kind === "app") useOS.getState().openApp(entry.id);
+    else if (entry.kind === "file" && entry.host) useOS.getState().openApp("files", { hostPath: hostOpenDir(entry) });
     else if (entry.kind === "file") useOS.getState().openApp("files", { path: fileOpenPath(entry) });
     else useOS.getState().openApp("control", { tab: entry.id });
   };
@@ -600,9 +623,10 @@ export function StartMenu() {
           <div className="start-search-group" data-search-group="files">
             <div className="start-section-label">{t("search.files.title")}</div>
             {searchResult!.file.map(entry => (
-              <button key={entry.id} type="button" className={`start-search-row${focusedKey === `file:${entry.id}` ? " is-kbd-focus" : ""}`} data-nav-key={`file:${entry.id}`} onMouseEnter={() => setFocusedKey(`file:${entry.id}`)} onClick={() => openSearchEntry(entry)}>
+              <button key={entry.id} type="button" className={`start-search-row${focusedKey === `file:${entry.id}` ? " is-kbd-focus" : ""}`} data-nav-key={`file:${entry.id}`} data-host-file={entry.host || undefined} onMouseEnter={() => setFocusedKey(`file:${entry.id}`)} onClick={() => openSearchEntry(entry)}>
                 <Search size={14} aria-hidden="true" />
                 <span className="truncate">{entry.title}</span>
+                {entry.host && <span className="start-search-host">{t("search.host")}</span>}
                 <span className="start-search-hint truncate">{entry.hint}</span>
               </button>
             ))}
