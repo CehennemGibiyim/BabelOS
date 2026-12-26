@@ -48,20 +48,16 @@ test("Başlat menüsü sabitlenenler ile alfabetik tüm uygulamalar arasında ge
   await expect(grid.getByRole("button", { name: "Dosyalar" })).toBeVisible();
 });
 
-test("Başlat menüsü konumu sol, orta ve sağ arasında değişir", async ({ page }) => {
+test("Babel Çekirdeği ortalanmış cam panel olarak açılır", async ({ page }) => {
   await page.goto("./");
   await page.locator("[data-start-button]").click();
   const menu = page.locator("[data-start-menu]");
-  await expect(menu).toHaveAttribute("data-position", "left");
-  for (const position of ["center", "right", "left"] as const) {
-    const label = position === "center" ? "Orta" : position === "right" ? "Sağ" : "Sol";
-    await menu.getByRole("button", { name: label }).click();
-    await expect(menu).toHaveAttribute("data-position", position);
-    const layout = await menu.evaluate(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width }));
-    if (position === "center") expect(Math.abs((layout.left + layout.right) / 2 - 640)).toBeLessThan(3);
-    if (position === "left") expect(layout.left).toBeLessThan(30);
-    if (position === "right") expect(layout.right).toBeGreaterThan(1250);
-  }
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute("data-babel-core", "");
+  await expect(menu.locator(".babel-core-brand b")).toHaveText("BABEL");
+  const layout = await menu.evaluate(el => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right }));
+  const vw = page.viewportSize()?.width ?? 0;
+  expect(Math.abs((layout.left + layout.right) / 2 - vw / 2)).toBeLessThan(28);
 });
 
 test("Başlat menüsü: dışarı tıklama kapatır, tüm uygulamalar Launcher'ı açar", async ({ page }) => {
