@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
   Check, ChevronDown, ChevronUp, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
   Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
@@ -74,9 +74,10 @@ type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tra
 type DaemonState = "checking" | "up" | "down";
 
 /** babeld sağlık durumu: yalnız yerel kabukta yoklanır; web demosunda dürüstçe "web" sayılır. */
-function useBabeldStatus(): { local: boolean; daemon: DaemonState } {
+function useBabeldStatus(): { local: boolean; daemon: DaemonState; recheck: () => void } {
   const local = apiBase() === BABELD_API;
   const [daemon, setDaemon] = useState<DaemonState>("checking");
+  const checkRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!local) return;
     let cancelled = false;
@@ -85,11 +86,12 @@ function useBabeldStatus(): { local: boolean; daemon: DaemonState } {
         .then((r) => { if (!cancelled) setDaemon(r.ok ? "up" : "down"); })
         .catch(() => { if (!cancelled) setDaemon("down"); });
     };
+    checkRef.current = check;
     check();
     const id = setInterval(check, 30000);
     return () => { cancelled = true; clearInterval(id); };
   }, [local]);
-  return { local, daemon };
+  return { local, daemon, recheck: () => checkRef.current() };
 }
 
 function BabeldStatus({ local, daemon }: { local: boolean; daemon: DaemonState }) {
@@ -139,6 +141,25 @@ export function MenuBar() {
   const dismissNotifHistory = useOS(s => s.dismissNotifHistory);
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  /** Tepsi göstergesi sağ tık menüsü (her göstergenin kendi öğeleri var). */
+  type TrayCtxKind = "babeld" | "battery" | "network" | "clock";
+  const [trayCtx, setTrayCtx] = useState<{ kind: TrayCtxKind; x: number; y: number } | null>(null);
+  const openTrayMenu = (kind: TrayCtxKind) => (e: ReactMouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setPanel(null);
+    setTrayCtx({
+      kind,
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 274)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 180)),
+    });
+  };
+  useEffect(() => {
+    if (!trayCtx) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setTrayCtx(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [trayCtx]);
   const openApp = useOS(s => s.openApp);
   const locale = useOS(s => s.settings.locale);
   const windows = useOS(s => s.windows);
@@ -336,10 +357,10 @@ export function MenuBar() {
             >
               <ChevronUp size={15} />
             </button>
-            <BabeldStatus local={babeld.local} daemon={babeld.daemon} />
-            <BatteryIndicator />
-            <ConnectionStatus />
-            {settings.showClock && <TrayClock />}
+            <span onContextMenu={openTrayMenu("babeld")} data-tray-indicator="babeld"><BabeldStatus local={babeld.local} daemon={babeld.daemon} /></span>
+            <span onContextMenu={openTrayMenu("battery")} data-tray-indicator="battery"><BatteryIndicator /></span>
+            <span onContextMenu={openTrayMenu("network")} data-tray-indicator="network"><ConnectionStatus /></span>
+            {settings.showClock && <span onContextMenu={openTrayMenu("clock")} data-tray-indicator="clock"><TrayClock /></span>}
           </div>
           {panel === "tray" && (
             <div className="tray-popup tray-detail-popup" role="dialog" aria-label={t("tray.area")} data-tray-popover>
@@ -392,6 +413,31 @@ export function MenuBar() {
           )}
         </div>
       </div>
+      {trayCtx && (
+        <div className="menu-dismiss" style={{ position: "fixed" }} onClick={() => setTrayCtx(null)}
+          onContextMenu={e => { e.preventDefault(); setTrayCtx(null); }}>
+          <div className="tray-popup context-popup" role="menu" aria-label={t("tray.area")} data-tray-menu={trayCtx.kind}
+            style={{ left: trayCtx.x, top: trayCtx.y }} onClick={e => e.stopPropagation()}>
+            {trayCtx.kind === "babeld" && <>
+              <div className="tray-detail-row"><span>{t("mon.babeld")}</span><b>{babeldWord}</b></div>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); babeld.recheck(); }}>{t("tray.menu.recheck")}</button>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); launch("monitor"); }}>{t("tray.menu.monitor")}</button>
+            </>}
+            {trayCtx.kind === "battery" && <>
+              <div className="tray-detail-row"><span>{t("tray.battery")}</span><b>{batt ? `${Math.round(batt.level * 100)}% · ${batt.charging ? t("power.charging") : t("power.onBattery")}` : t("tray.batteryUnknown")}</b></div>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); launch("control", "power"); }}>{t("tray.menu.power")}</button>
+            </>}
+            {trayCtx.kind === "network" && <>
+              <div className="tray-detail-row"><span>{t("tray.network")}</span><b>{navigator.onLine ? t("menu.online") : t("menu.offline")}</b></div>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); launch("control", "network"); }}>{t("tray.menu.network")}</button>
+            </>}
+            {trayCtx.kind === "clock" && <>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); launch("control", "datetime"); }}>{t("tray.menu.datetime")}</button>
+              <button type="button" className="menu-option" role="menuitem" onClick={() => { setTrayCtx(null); useOS.getState().patchSettings({ showClock: !settings.showClock }); }}>{settings.showClock ? t("tray.menu.hideClock") : t("tray.menu.showClock")}</button>
+            </>}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
