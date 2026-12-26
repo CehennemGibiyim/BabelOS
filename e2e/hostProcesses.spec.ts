@@ -18,7 +18,8 @@ test("Monitor performans geçmişi grafiği web demosunda örnek veriyle birikir
 
   const chart = win.locator("[data-perf-chart]");
   await expect(chart).toBeVisible();
-  await expect(chart).toContainText("örnek veri");
+  // "örnek veri" rozeti panel başlığındadır (grafik alanının dışında).
+  await expect(win).toContainText("örnek veri");
 
   // Örnek serisi tiklerle birikir (1.2 sn aralık); çizgiler oluşur.
   await expect(chart).toHaveAttribute("data-perf-points", /^[2-9]$|^\d{2,}$/, { timeout: 15000 });
