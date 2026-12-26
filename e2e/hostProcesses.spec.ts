@@ -25,3 +25,14 @@ test("Monitor performans geçmişi grafiği web demosunda örnek veriyle birikir
   await expect(chart).toHaveAttribute("data-perf-points", /^[2-9]$|^\d{2,}$/, { timeout: 15000 });
   await expect(chart.locator("svg path").first()).toBeAttached();
 });
+
+test("Monitor başlangıç bölümü web demosunda dürüstçe yok der", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="monitor"]').click();
+  const panel = page.locator("[data-startup]");
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("Başlangıç uygulamaları");
+  await expect(panel).toContainText("Web demosunda ana bilgisayar başlangıç uygulamaları yoktur");
+  await expect(panel.getByRole("button", { name: "Devre dışı bırak" })).toHaveCount(0);
+});
