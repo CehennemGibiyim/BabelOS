@@ -26,12 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: |
-          set -o pipefail
-          npm test 2>&1 | tee /tmp/testout.txt
-      - if: failure()
-        run: |
-          echo "::error title=unit-output::$(tail -c 3000 /tmp/testout.txt | sed -e 's/%/%25/g' -e 's/\r/%0D/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')"
+      - run: npm test
       - run: npm run build
       - name: Verify single-file output
         run: |
