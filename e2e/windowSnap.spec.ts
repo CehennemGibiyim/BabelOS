@@ -105,8 +105,9 @@ test("snapped group windows move together when one is dragged", async ({ page })
   const midB = await winB.boundingBox();
   await page.mouse.up();
   const dbg = await winA.locator(".window-titlebar").getAttribute("data-snapgroup-debug");
+  const mvDbg = await winA.locator(".window-titlebar").getAttribute("data-move-debug");
   await expect.poll(async () => ((await winA.boundingBox())?.x ?? 0) > 40).toBeTruthy();
-  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30, { message: `GEOM ${JSON.stringify(geom)} B0=${JSON.stringify(boxB0)} MID_A=${JSON.stringify(midA)} MID_B=${JSON.stringify(midB)} DBG=${dbg ?? "yok"}` }).toBeTruthy();
+  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30, { message: `GEOM ${JSON.stringify(geom)} B0=${JSON.stringify(boxB0)} MID_A=${JSON.stringify(midA)} MID_B=${JSON.stringify(midB)} DBG=${dbg ?? "yok"} MVDBG=${mvDbg ?? "yok"}` }).toBeTruthy();
   const boxB1 = await winB.boundingBox();
   if (!boxB1) throw new Error("B window has no layout box");
   expect(boxB1.y).toBeGreaterThan(boxB0.y + 10);

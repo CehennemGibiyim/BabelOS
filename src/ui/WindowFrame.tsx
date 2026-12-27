@@ -102,10 +102,14 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
         if (ddx || ddy) {
           for (const m of drag.current.members) {
             if (m.id === win.id) continue;
-            setBounds(m.id, {
-              x: Math.max(-20, Math.min(window.innerWidth - 120, m.x + ddx)),
-              y: Math.max(48, Math.min(window.innerHeight - 112, m.y + ddy)),
-            });
+            const nx = Math.max(-20, Math.min(window.innerWidth - 120, m.x + ddx));
+            const ny = Math.max(48, Math.min(window.innerHeight - 112, m.y + ddy));
+            // TEMP tanı (sonra kaldırılacak): üye taşıma hedefi.
+            (document.querySelector(`[data-window-id="${win.id}"] .window-titlebar`) as HTMLElement | null)?.setAttribute(
+              "data-move-debug",
+              JSON.stringify({ ddx, ddy, member: m.id, from: `${m.x},${m.y}`, to: `${nx},${ny}`, members: drag.current.members }),
+            );
+            setBounds(m.id, { x: nx, y: ny });
           }
         }
       };
