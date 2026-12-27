@@ -1,13 +1,17 @@
 /* ------------------------------------------------------------------ *
  *  Dock atlama listeleri — simgeye sağ tıklayınca hızlı görevler.
  *
- *  Her öge hedef uygulamayı props ile açar; props verildiğinde
- *  openApp yeni pencere oluşturur (Windows atlama listesi davranışı).
- *  Dosyalar listesi ayrıca kullanıcının sık kullanılan klasörlerini
- *  (#160) dinamik öge olarak içerir.
+ *  İki bölüm: "Hızlı görevler" (sabit yerler/görevler) ve kullanıcının
+ *  son kullanılanları (Dosyalar klasörleri, Kod/Yazar dosyaları,
+ *  Tarayıcı adresleri). Her öge hedef uygulamayı props ile açar;
+ *  props verildiğinde openApp yeni pencere oluşturur (Windows
+ *  atlama listesi davranışı). Dosyalar listesi ayrıca sık kullanılan
+ *  klasörleri (#160) hızlı görev olarak içerir.
  * ------------------------------------------------------------------ */
 
+import { getNode, normalize } from "./fs";
 import { resolveFavoriteFolders } from "./favoriteFolders";
+import { recentFilesFor, type RecentFilesMap } from "./recentFiles";
 import type { FSNode } from "./types";
 
 /** Tarayıcının varsayılan açılış adresi (Browser ile ortak sabit). */
@@ -17,6 +21,8 @@ export const WRITER_NEW_DOC_PATH = "/home/babel/Belgeler/yeni-dokuman.md";
 /** Kod Stüdyosu'nun örnek dosyası (CodeStudio ile ortak sabit). */
 export const CODE_SAMPLE_PATH = "/home/babel/Projeler/merhaba.js";
 
+export type JumpSection = "tasks" | "recent";
+
 export interface JumpItem {
   id: string;
   /** i18n etiketi (label verilmezse kullanılır). */
@@ -25,10 +31,12 @@ export interface JumpItem {
   label?: string;
   appId: string;
   props?: Record<string, unknown>;
+  section: JumpSection;
 }
 
 export interface JumpContext {
   favoriteFolders?: readonly string[];
+  recentFiles?: RecentFilesMap;
   fs?: FSNode;
 }
 
@@ -56,44 +64,107 @@ const SETTINGS_TABS: { tab: string; labelKey: string }[] = [
   { tab: "update", labelKey: "set.tab.update" },
 ];
 
+function baseName(path: string): string {
+  return path === "/" ? "/" : (path.split("/").pop() ?? path);
+}
+
+/** Var olan dizinlere çözülmüş son klasörler (görev ögeleriyle çakışanlar elenir). */
+function recentDirItems(ctx: JumpContext, excluded: ReadonlySet<string>): JumpItem[] {
+  if (!ctx.fs) return [];
+  const out: JumpItem[] = [];
+  const seen = new Set<string>(excluded);
+  for (const raw of recentFilesFor(ctx.recentFiles, "files")) {
+    const path = normalize(raw);
+    if (seen.has(path)) continue;
+    const node = getNode(ctx.fs, path);
+    if (!node || node.type !== "dir") continue;
+    seen.add(path);
+    out.push({ id: `files:recent:${path}`, label: baseName(path), appId: "files", props: { path }, section: "recent" });
+  }
+  return out;
+}
+
+/** Var olan dosyalara çözülmüş son dosyalar (Kod/Yazar ortak biçimi). */
+function recentFileItems(ctx: JumpContext, appId: string): JumpItem[] {
+  if (!ctx.fs) return [];
+  const out: JumpItem[] = [];
+  const seen = new Set<string>();
+  for (const raw of recentFilesFor(ctx.recentFiles, appId)) {
+    const path = normalize(raw);
+    if (seen.has(path)) continue;
+    const node = getNode(ctx.fs, path);
+    if (!node || node.type !== "file") continue;
+    seen.add(path);
+    out.push({ id: `${appId}:recent:${path}`, label: baseName(path), appId, props: { path }, section: "recent" });
+  }
+  return out;
+}
+
+/** Son kullanılan tarayıcı adresleri (ana sayfa ögesiyle çakışan elenir). */
+function recentUrlItems(ctx: JumpContext): JumpItem[] {
+  const out: JumpItem[] = [];
+  const seen = new Set<string>([BROWSER_HOME_URL]);
+  for (const raw of recentFilesFor(ctx.recentFiles, "browser")) {
+    const url = raw.trim();
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push({
+      id: `browser:recent:${url}`,
+      label: url.length > 48 ? `${url.slice(0, 47)}…` : url,
+      appId: "browser",
+      props: { url },
+      section: "recent",
+    });
+  }
+  return out;
+}
+
 /** Uygulamanın atlama listesi; bilinmeyen uygulamalar için boş dizi. */
 export function jumpListFor(appId: string, ctx: JumpContext = {}): JumpItem[] {
   switch (appId) {
     case "files": {
       const items: JumpItem[] = FILES_PLACES.map(p => ({
-        id: p.id, labelKey: p.labelKey, appId: "files", props: { path: p.path },
+        id: p.id, labelKey: p.labelKey, appId: "files", props: { path: p.path }, section: "tasks" as const,
       }));
+      const known = new Set(FILES_PLACES.map(p => p.path));
       if (ctx.fs) {
-        const known = new Set(FILES_PLACES.map(p => p.path));
         for (const fav of resolveFavoriteFolders(ctx.favoriteFolders, ctx.fs)) {
           if (known.has(fav.path)) continue;
-          items.push({ id: `files:fav:${fav.path}`, label: fav.name, appId: "files", props: { path: fav.path } });
+          known.add(fav.path);
+          items.push({ id: `files:fav:${fav.path}`, label: fav.name, appId: "files", props: { path: fav.path }, section: "tasks" });
         }
       }
-      return items;
+      return [...items, ...recentDirItems(ctx, known)];
     }
     case "terminal":
-      return [{ id: "terminal:new", labelKey: "jump.terminal.new", appId: "terminal", props: {} }];
+      return [{ id: "terminal:new", labelKey: "jump.terminal.new", appId: "terminal", props: {}, section: "tasks" }];
     case "browser":
       return [
-        { id: "browser:home", labelKey: "jump.browser.home", appId: "browser", props: { url: BROWSER_HOME_URL } },
-        { id: "browser:new", labelKey: "jump.browser.new", appId: "browser", props: {} },
+        { id: "browser:home", labelKey: "jump.browser.home", appId: "browser", props: { url: BROWSER_HOME_URL }, section: "tasks" },
+        { id: "browser:new", labelKey: "jump.browser.new", appId: "browser", props: {}, section: "tasks" },
+        ...recentUrlItems(ctx),
       ];
     case "code":
-      return [{ id: "code:run", labelKey: "jump.code.run", appId: "code", props: { path: CODE_SAMPLE_PATH, mode: "run" } }];
+      return [
+        { id: "code:run", labelKey: "jump.code.run", appId: "code", props: { path: CODE_SAMPLE_PATH, mode: "run" }, section: "tasks" },
+        ...recentFileItems(ctx, "code"),
+      ];
     case "writer":
-      return [{ id: "writer:new", labelKey: "jump.writer.new", appId: "writer", props: { path: WRITER_NEW_DOC_PATH } }];
+      return [
+        { id: "writer:new", labelKey: "jump.writer.new", appId: "writer", props: { path: WRITER_NEW_DOC_PATH }, section: "tasks" },
+        ...recentFileItems(ctx, "writer"),
+      ];
     case "docs":
-      return [{ id: "docs:tour", labelKey: "jump.docs.tour", appId: "docs", props: { tour: true } }];
+      return [{ id: "docs:tour", labelKey: "jump.docs.tour", appId: "docs", props: { tour: true }, section: "tasks" }];
     case "monitor":
-      return [{ id: "monitor:startup", labelKey: "mon.startup", appId: "monitor", props: { panel: "startup" } }];
+      return [{ id: "monitor:startup", labelKey: "mon.startup", appId: "monitor", props: { panel: "startup" }, section: "tasks" }];
     case "control":
       return CONTROL_TABS.map(t => ({
-        id: `control:${t.tab}`, labelKey: t.labelKey, appId: "control", props: { tab: t.tab },
+        id: `control:${t.tab}`, labelKey: t.labelKey, appId: "control", props: { tab: t.tab }, section: "tasks" as const,
       }));
     case "settings":
       return SETTINGS_TABS.map(t => ({
-        id: `settings:${t.tab}`, labelKey: t.labelKey, appId: "settings", props: { tab: t.tab },
+        id: `settings:${t.tab}`, labelKey: t.labelKey, appId: "settings", props: { tab: t.tab }, section: "tasks" as const,
       }));
     default:
       return [];

@@ -77,6 +77,8 @@ export interface Settings {
   onboardingCompleted?: boolean;
   /** Son açılan uygulamalar (MRU, en yeni başta); Başlat menüsünde gösterilir. */
   recentApps?: string[];
+  /** Uygulama başına son kullanılan yollar/adresler (dock atlama listeleri). */
+  recentFiles?: Record<string, string[]>;
   /** Başlat "Sabitlenenler" uygulama kimlikleri (custom: önekiyle); tanımsızsa varsayılan liste. */
   startPinnedApps?: string[];
   /** Babel barı sabit uygulama kimlikleri; tanımsızsa varsayılan liste. */

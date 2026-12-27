@@ -133,6 +133,7 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
   const dockPinnedSetting = useOS(s => s.settings.dockPinnedApps);
   const fs = useOS(s => s.fs);
   const favoriteFolders = useOS(s => s.settings.favoriteFolders);
+  const recentFiles = useOS(s => s.settings.recentFiles);
   const custom = useCustom(s => s.apps);
   const installed = custom.map(a => `custom:${a.id}`);
   const dockPins = resolvePinnedApps(dockPinnedSetting, [...APPS.map(a => a.id), ...installed]);
@@ -178,7 +179,7 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
         onDragEnd={() => setDropId(null)}
         onContextMenu={e => {
           e.preventDefault(); e.stopPropagation();
-          setDockMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 248)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 360)) });
+          setDockMenu({ id, x: Math.max(8, Math.min(e.clientX, window.innerWidth - 248)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 460)) });
         }}
         onMouseEnter={() => setPreviewId(id)} onMouseLeave={() => setPreviewId((p) => (p === id ? null : p))}
         onFocus={() => setPreviewId(id)} onBlur={() => setPreviewId((p) => (p === id ? null : p))}>
@@ -257,7 +258,9 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
     </nav>
     {dockMenu && (() => {
       const menuId = dockMenu.id;
-      const jumps = jumpListFor(menuId, { favoriteFolders, fs });
+      const jumps = jumpListFor(menuId, { favoriteFolders, recentFiles, fs });
+      const taskJumps = jumps.filter(i => i.section !== "recent");
+      const recentJumps = jumps.filter(i => i.section === "recent");
       const wins = windows.filter(w => w.appId === menuId);
       const menuName = menuId.startsWith("custom:") ? custom.find(a => `custom:${a.id}` === menuId)?.name : t(`app.${menuId}`);
       const act = (fn: () => void) => () => { setDockMenu(null); fn(); };
@@ -270,11 +273,23 @@ export function Dock({ active, overviewOpen, onToggleOverview }: { active?: stri
               const top = [...wins].sort((a, b) => b.z - a.z)[0];
               if (!top) os.openApp(menuId); else os.focusWindow(top.id);
             })}><AppIcon id={menuId} />{t("ctx.open")}</button>
-            {jumps.length > 0 && (
+            {taskJumps.length > 0 && (
               <>
                 <hr />
                 <div className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-widest text-white/40">{t("jump.title")}</div>
-                {jumps.map(item => (
+                {taskJumps.map(item => (
+                  <button key={item.id} className="menu-option" role="menuitem" data-jump-item={item.id}
+                    onClick={act(() => useOS.getState().openApp(item.appId, item.props))}>
+                    {item.labelKey ? t(item.labelKey) : item.label}
+                  </button>
+                ))}
+              </>
+            )}
+            {recentJumps.length > 0 && (
+              <>
+                <hr />
+                <div className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-widest text-white/40">{t("jump.recent")}</div>
+                {recentJumps.map(item => (
                   <button key={item.id} className="menu-option" role="menuitem" data-jump-item={item.id}
                     onClick={act(() => useOS.getState().openApp(item.appId, item.props))}>
                     {item.labelKey ? t(item.labelKey) : item.label}

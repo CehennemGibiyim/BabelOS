@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { chatOnce } from "../os/ai";
 import { getNode } from "../os/fs";
 import { CODE_SAMPLE_PATH } from "../os/jumpLists";
+import { pushRecentFile } from "../os/recentFiles";
 import { useT } from "../os/i18n";
 import { languageOf, previewHTML, runJS, type RunOutput } from "../os/sandbox";
 import { useCustom } from "../os/custom";
@@ -28,7 +29,13 @@ export function CodeStudio({ win }: { win: WindowState }) {
 
   useEffect(() => {
     const n = getNode(useOS.getState().fs, path);
-    if (n?.type === "file") setCode(n.content ?? "");
+    if (n?.type === "file") {
+      setCode(n.content ?? "");
+      /* Son kullanılan dosyalar (dock atlama listesi). */
+      const s = useOS.getState();
+      const next = pushRecentFile(s.settings.recentFiles, "code", path);
+      if (next !== s.settings.recentFiles) s.patchSettings({ recentFiles: next });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 

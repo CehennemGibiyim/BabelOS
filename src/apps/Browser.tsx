@@ -7,6 +7,8 @@ import { activeRuleExtensions } from "../os/extensionPolicy";
 import { rulesForAddress } from "../os/extensionPackage";
 import { useT } from "../os/i18n";
 import { BROWSER_HOME_URL } from "../os/jumpLists";
+import { pushRecentFile } from "../os/recentFiles";
+import { useOS } from "../os/store";
 import { Btn } from "../ui/kit";
 
 const LINKS = [
@@ -27,6 +29,14 @@ export function Browser({ win }: { win?: { props?: Record<string, unknown> } }) 
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [currentUrl, setCurrentUrl] = useState(url);
+
+  /* Son kullanılan adresler (dock atlama listesi): gezilen sayfayı kaydet. */
+  useEffect(() => {
+    if (!/^https?:\/\//i.test(currentUrl)) return;
+    const s = useOS.getState();
+    const next = pushRecentFile(s.settings.recentFiles, "browser", currentUrl);
+    if (next !== s.settings.recentFiles) s.patchSettings({ recentFiles: next });
+  }, [currentUrl]);
   const [canBack, setCanBack] = useState(false);
   const [canForward, setCanForward] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
