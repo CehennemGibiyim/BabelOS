@@ -73,25 +73,25 @@ test("son gezilen klasör Dosyalar atlama listesinde recent olarak görünür", 
   await expect(page.locator('[data-window-id^="files-"]')).toHaveCount(2);
 });
 
-test("Yazar'da açılan belge atlama listesine recent olarak işlenir", async ({ page }) => {
+test("Kod Stüdyosu'nda açılan dosya atlama listesine recent olarak işlenir", async ({ page }) => {
   await page.goto("./");
 
-  // Dosyalar → Belgeler → hosgeldin.md çift tık: Yazar belgede açılır.
+  // Dosyalar → Belgeler → hosgeldin.md çift tık: Kod Stüdyosu dosyada açılır.
   await page.locator('.dock-button[data-app="files"]').click();
   const files = page.getByRole("dialog", { name: "Dosyalar" });
   await files.getByRole("button", { name: "Belgeler", exact: true }).click();
   await files.locator('[data-file-row="hosgeldin.md"]').dblclick();
-  const writer = page.getByRole("dialog", { name: "Yazar" });
-  await expect(writer).toBeVisible();
+  const code = page.getByRole("dialog", { name: "Kod Stüdyosu" });
+  await expect(code).toBeVisible();
 
-  // Yazar simgesi sağ tık menüsü: belge son kullanılanlarda görünür.
-  await page.locator('.dock-button[data-app="writer"]').click({ button: "right" });
+  // Kod simgesi sağ tık menüsü: dosya son kullanılanlarda görünür.
+  await page.locator('.dock-button[data-app="code"]').click({ button: "right" });
   const menu = page.locator("[data-dock-menu]");
-  const recent = menu.locator('[data-jump-item="writer:recent:/home/babel/Belgeler/hosgeldin.md"]');
+  const recent = menu.locator('[data-jump-item="code:recent:/home/babel/Belgeler/hosgeldin.md"]');
   await expect(recent).toBeVisible();
   await expect(recent).toContainText("hosgeldin.md");
 
-  // Ögeye tıklamak belgeyi ikinci Yazar penceresinde açar.
+  // Ögeye tıklamak dosyayı ikinci Kod penceresinde açar.
   await recent.click();
-  await expect(page.locator('[data-window-id^="writer-"]')).toHaveCount(2);
+  await expect(page.locator('[data-window-id^="code-"]')).toHaveCount(2);
 });
