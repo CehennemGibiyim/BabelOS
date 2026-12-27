@@ -85,12 +85,24 @@ test("snapped group windows move together when one is dragged", async ({ page })
   if (!boxA || !boxB0) throw new Error("window boxes missing");
   const startX = boxA.x + boxA.width / 2;
   const startY = boxA.y + boxA.height / 2;
+  // TEMP tanı: sürükleme öncesi geometri + hesaplanan alan (sonra kaldırılacak).
+  const geom = await page.evaluate(() => {
+    const desktop = document.querySelector(".desktop") as HTMLElement;
+    const dock = desktop?.querySelector(".dock") as HTMLElement;
+    const top = Number.parseFloat(getComputedStyle(desktop).getPropertyValue("--bar-h")) || 48;
+    const dockTop = dock && desktop ? dock.getBoundingClientRect().top - desktop.getBoundingClientRect().top : window.innerHeight - 70;
+    const rects = [...document.querySelectorAll(".os-window")].map((el) => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      return { id: el.getAttribute("data-window-id"), x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    return { top, dockTop, area: { x: 6, y: top + 8, w: Math.max(200, desktop.clientWidth - 12), h: Math.max(260, Math.floor(dockTop - top - 18)) }, rects };
+  });
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + 80, startY + 40, { steps: 10 });
   await page.mouse.up();
   await expect.poll(async () => ((await winA.boundingBox())?.x ?? 0) > 40).toBeTruthy();
-  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30).toBeTruthy();
+  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30, { message: `GEOM ${JSON.stringify(geom)} B0=${JSON.stringify(boxB0)}` }).toBeTruthy();
   const boxB1 = await winB.boundingBox();
   if (!boxB1) throw new Error("B window has no layout box");
   expect(boxB1.y).toBeGreaterThan(boxB0.y + 10);
