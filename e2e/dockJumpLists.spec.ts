@@ -79,7 +79,7 @@ test("Yazar'da açılan belge atlama listesine recent olarak işlenir", async ({
   // Dosyalar → Belgeler → hosgeldin.md çift tık: Yazar belgede açılır.
   await page.locator('.dock-button[data-app="files"]').click();
   const files = page.getByRole("dialog", { name: "Dosyalar" });
-  await files.getByRole("button", { name: "Belgeler" }).click();
+  await files.getByRole("button", { name: "Belgeler", exact: true }).click();
   await files.locator('[data-file-row="hosgeldin.md"]').dblclick();
   const writer = page.getByRole("dialog", { name: "Yazar" });
   await expect(writer).toBeVisible();
