@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { chatOnce } from "../os/ai";
 import { useT } from "../os/i18n";
 import { getNode } from "../os/fs";
 import { WRITER_NEW_DOC_PATH } from "../os/jumpLists";
+import { pushRecentFile } from "../os/recentFiles";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { Btn } from "../ui/kit";
@@ -21,6 +22,17 @@ export function Writer({ win }: { win: WindowState }) {
   const { settings, writePath, notify } = useOS();
   const path = (win.props?.path as string) ?? WRITER_NEW_DOC_PATH;
   const node = getNode(useOS.getState().fs, path);
+
+  /* Son kullanılan belgeler (dock atlama listesi): açılan dosyayı kaydet. */
+  const openedPath = path;
+  const openedIsFile = node?.type === "file";
+  useEffect(() => {
+    if (!openedIsFile) return;
+    const s = useOS.getState();
+    const next = pushRecentFile(s.settings.recentFiles, "writer", openedPath);
+    if (next !== s.settings.recentFiles) s.patchSettings({ recentFiles: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [text, setText] = useState(node?.type === "file" ? node.content ?? "" : "# Yeni doküman\n\nBuraya yazmaya başla. Sağdaki zeka eylemlerini kullanabilirsin.\n");
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState("");

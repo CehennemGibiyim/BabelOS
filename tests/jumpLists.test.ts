@@ -109,5 +109,84 @@ describe("jumpListFor: i18n anahtarları", () => {
       }
     }
     assert.ok(STRINGS["jump.title"] && en["jump.title"]);
+    assert.ok(STRINGS["jump.recent"] && en["jump.recent"]);
+  });
+});
+
+describe("jumpListFor: son kullanılanlar", () => {
+  it("görev ögeleri tasks bölümünde işaretli", () => {
+    assert.ok(jumpListFor("terminal").every(i => i.section === "tasks"));
+    assert.ok(jumpListFor("files", { fs: seedDisk() }).every(i => i.section === "tasks"));
+  });
+
+  it("Dosyalar: var olan dizinler recent bölümüne gelir; yer/favori çakışması, dosya ve kayıp elenir", () => {
+    const items = jumpListFor("files", {
+      fs: seedDisk(),
+      favoriteFolders: ["/var/log"],
+      recentFiles: {
+        files: ["/apps", "/home/babel/Belgeler", "/var/log", "/home/babel/Belgeler/hosgeldin.md", "/yok/klasor"],
+      },
+    });
+    const recent = items.filter(i => i.section === "recent");
+    assert.deepEqual(recent.map(i => i.id), ["files:recent:/apps"]);
+    assert.equal(recent[0].label, "apps");
+    assert.equal(recent[0].props?.path, "/apps");
+    // Standart yer ve favori görev ögesi olarak kalır.
+    assert.ok(items.some(i => i.id === "files:docs" && i.section === "tasks"));
+    assert.ok(items.some(i => i.id === "files:fav:/var/log" && i.section === "tasks"));
+  });
+
+  it("Kod: var olan dosyalar recent olur; dizin elenir; kip taşınmaz", () => {
+    const items = jumpListFor("code", {
+      fs: seedDisk(),
+      recentFiles: { code: ["/home/babel/Projeler/merhaba.js", "/home/babel/Belgeler/hosgeldin.md", "/home/babel/Projeler"] },
+    });
+    const recent = items.filter(i => i.section === "recent");
+    assert.deepEqual(recent.map(i => i.label), ["merhaba.js", "hosgeldin.md"]);
+    assert.equal(recent[0].props?.path, "/home/babel/Projeler/merhaba.js");
+    assert.equal(recent[0].props?.mode, undefined);
+  });
+
+  it("Yazar: belgeler recent olur", () => {
+    const items = jumpListFor("writer", {
+      fs: seedDisk(),
+      recentFiles: { writer: ["/home/babel/Belgeler/hosgeldin.md"] },
+    });
+    const recent = items.filter(i => i.section === "recent");
+    assert.equal(recent.length, 1);
+    assert.equal(recent[0].label, "hosgeldin.md");
+  });
+
+  it("Tarayıcı: adresler recent olur; ana sayfa ve http dışı elenir; uzun etiket kırpılır", () => {
+    const longUrl = `https://example.com/${"a".repeat(60)}`;
+    const items = jumpListFor("browser", {
+      recentFiles: { browser: ["https://example.com/a", BROWSER_HOME_URL, "ftp://x.ornek", `  ${longUrl}  `] },
+    });
+    const recent = items.filter(i => i.section === "recent");
+    assert.deepEqual(recent.map(i => i.props?.url), ["https://example.com/a", longUrl]);
+    assert.equal(recent[1].label?.length, 48);
+    assert.ok(recent[1].label?.endsWith("…"));
+  });
+
+  it("recent bağlamı yoksa yalnız görevler döner", () => {
+    assert.ok(jumpListFor("code", { fs: seedDisk() }).every(i => i.section === "tasks"));
+    assert.ok(jumpListFor("browser").every(i => i.section === "tasks"));
+  });
+
+  it("recent'lerle bile kimlikler tekil", () => {
+    const ctx = {
+      fs: seedDisk(),
+      favoriteFolders: ["/usr/share"],
+      recentFiles: {
+        files: ["/apps", "/usr/share"],
+        code: ["/home/babel/Projeler/merhaba.js"],
+        writer: ["/home/babel/Belgeler/hosgeldin.md"],
+        browser: ["https://example.com"],
+      },
+    };
+    for (const app of APPS_WITH_JUMPS) {
+      const ids = jumpListFor(app, ctx).map(i => i.id);
+      assert.equal(new Set(ids).size, ids.length, app);
+    }
   });
 });

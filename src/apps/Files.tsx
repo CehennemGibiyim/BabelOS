@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
 import { isFavoriteFolder, resolveFavoriteFolders, toggleFavoriteFolder } from "../os/favoriteFolders";
+import { pushRecentFile } from "../os/recentFiles";
 import { getDriveInventory, operateDrive, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
@@ -89,6 +90,14 @@ export function Files({ win }: { win: WindowState }) {
     // openHostFolder her render'da yeniden oluşur; tek sefer koruması ref'tedir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostSeed, hostBridge]);
+
+  /* Son kullanılan klasörler (dock atlama listesi): sanal gezintiyi kaydet. */
+  useEffect(() => {
+    if (view !== "fs" || hostSeed) return;
+    const s = useOS.getState();
+    const next = pushRecentFile(s.settings.recentFiles, "files", cwd);
+    if (next !== s.settings.recentFiles) s.patchSettings({ recentFiles: next });
+  }, [cwd, view, hostSeed]);
 
   useEffect(() => {
     if (cwd !== "/" || view !== "fs") return;
