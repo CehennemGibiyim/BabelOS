@@ -136,6 +136,8 @@ export interface Notification {
   icon: string;
   tone: "info" | "ok" | "warn" | "err";
   at: number;
+  /** Bildirim merkezi açıldığında okundu işaretlenir (rozet sayısı). */
+  read?: boolean;
 }
 
 export interface ChatMessage {

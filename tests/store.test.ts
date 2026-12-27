@@ -100,3 +100,43 @@ test("bozuk çöp kayıtları atlanır", () => {
   assert.deepEqual(parseTrash(raw).map((t) => t.id), ["t-1"]);
   assert.deepEqual(parseTrash("{"), []);
 });
+
+test("bildirim: geçmişe okunmamış işlenir, balkon (toast) görünür", () => {
+  os().clearNotifHistory();
+  os().patchSettings({ quietNotifications: false });
+  const toastsBefore = os().notifications.length;
+  os().notify("deneme başlığı", "gövde", "✎", "ok");
+  assert.equal(os().notifHistory[0].title, "deneme başlığı");
+  assert.equal(os().notifHistory[0].read, false);
+  assert.equal(typeof os().notifHistory[0].at, "number");
+  assert.equal(os().notifications.length, toastsBefore + 1);
+  assert.equal(os().notifications[0].title, "deneme başlığı");
+});
+
+test("bildirim: markNotifsRead tümünü okundu yapar; ikinci çağrı no-op", () => {
+  os().notify("ikinci bildirim");
+  os().markNotifsRead();
+  assert.ok(os().notifHistory.length >= 2);
+  assert.ok(os().notifHistory.every((n) => n.read === true));
+  const ref = os().notifHistory;
+  os().markNotifsRead();
+  assert.equal(os().notifHistory, ref);
+});
+
+test("bildirim: sessiz modda balkon çıkmaz ama geçmiş yine kaydedilir", () => {
+  os().patchSettings({ quietNotifications: true });
+  const historyBefore = os().notifHistory.length;
+  os().notify("sessiz deneme");
+  assert.equal(os().notifHistory.length, historyBefore + 1);
+  assert.equal(os().notifHistory[0].title, "sessiz deneme");
+  assert.equal(os().notifHistory[0].read, false);
+  assert.ok(!os().notifications.some((n) => n.title === "sessiz deneme"));
+  os().patchSettings({ quietNotifications: false });
+});
+
+test("bildirim: temizleme geçmişi boşaltır", () => {
+  os().notify("silinecek");
+  assert.ok(os().notifHistory.length > 0);
+  os().clearNotifHistory();
+  assert.equal(os().notifHistory.length, 0);
+});
