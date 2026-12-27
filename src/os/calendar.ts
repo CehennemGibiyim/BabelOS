@@ -19,15 +19,24 @@ export function addMonths(year: number, month: number, delta: number): { year: n
   return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
 }
 
-/** Dilin haftabaşı günü (0=Pazar … 6=Cumartesi); bilinmezse Pazartesi. */
+/**
+ * Dilin haftabaşı günü (0=Pazar … 6=Cumartesi); bilinmezse Pazartesi.
+ * `weekInfo` yeni V8/Node sürümlerinde kaldırıldı; yoksa bilinen
+ * diller için küçük yedek tabloya düşülür (bölge kuralı baskındır).
+ */
+const WEEK_START_BY_LANGUAGE: Record<string, number> = { en: 0, ar: 6, fa: 6 };
+const WEEK_START_BY_REGION: Record<string, number> = { GB: 1, AU: 1 };
+
 export function weekStartForLocale(locale: string): number {
   try {
-    const first = (new Intl.Locale(locale) as Intl.Locale & { weekInfo?: { firstDay?: number } }).weekInfo?.firstDay;
+    const loc = new Intl.Locale(locale);
+    const first = (loc as Intl.Locale & { weekInfo?: { firstDay?: number } }).weekInfo?.firstDay;
     if (typeof first === "number" && first >= 1 && first <= 7) return first % 7;
+    if (loc.region && WEEK_START_BY_REGION[loc.region] !== undefined) return WEEK_START_BY_REGION[loc.region];
+    return WEEK_START_BY_LANGUAGE[loc.language] ?? 1;
   } catch {
-    /* eski çalışma zamanı: varsayılan Pazartesi */
+    return 1;
   }
-  return 1;
 }
 
 /** Ay ızgarası: her satır 7 hücre (haftabaşı `weekStart` ile başlar). */
