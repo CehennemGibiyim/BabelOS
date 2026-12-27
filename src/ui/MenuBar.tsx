@@ -9,6 +9,7 @@ import { apiBase, BABELD_API } from "../os/babeld";
 import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
 import { BatteryIndicator, useBattery } from "./BatteryIndicator";
+import { TrayCalendar } from "./TrayCalendar";
 
 function LanguageMenu({ close }: { close: () => void }) {
   const locale = useOS(s => s.settings.locale);
@@ -69,7 +70,7 @@ function ConnectionStatus() {
   );
 }
 
-type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tray";
+type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tray" | "calendar";
 
 type DaemonState = "checking" | "up" | "down";
 
@@ -363,7 +364,14 @@ export function MenuBar() {
             <span onContextMenu={openTrayMenu("babeld")} data-tray-indicator="babeld"><BabeldStatus local={babeld.local} daemon={babeld.daemon} /></span>
             <span onContextMenu={openTrayMenu("battery")} data-tray-indicator="battery"><BatteryIndicator /></span>
             <span onContextMenu={openTrayMenu("network")} data-tray-indicator="network"><ConnectionStatus /></span>
-            {settings.showClock && <span onContextMenu={openTrayMenu("clock")} data-tray-indicator="clock"><TrayClock /></span>}
+            {settings.showClock && (
+              <button type="button" className="tray-button" data-clock-button data-tray-indicator="clock"
+                aria-label={t("tray.calendar.title")} title={t("tray.calendar.title")}
+                aria-expanded={panel === "calendar"} onClick={() => toggle("calendar")}
+                onContextMenu={openTrayMenu("clock")}>
+                <TrayClock />
+              </button>
+            )}
           </div>
           {panel === "tray" && (
             <div className="tray-popup tray-detail-popup" role="dialog" aria-label={t("tray.area")} data-tray-popover>
@@ -396,6 +404,11 @@ export function MenuBar() {
                 <span>{t("tray.network")}</span>
                 <b>{navigator.onLine ? t("menu.online") : t("menu.offline")}</b>
               </div>
+            </div>
+          )}
+          {panel === "calendar" && (
+            <div className="tray-popup calendar-popup" role="dialog" aria-label={t("tray.calendar.title")} data-calendar>
+              <TrayCalendar />
             </div>
           )}
         </div>

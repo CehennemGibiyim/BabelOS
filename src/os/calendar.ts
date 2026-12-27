@@ -1,0 +1,48 @@
+/* ------------------------------------------------------------------ *
+ *  Ay takvimi hesapları (tepsi saat baloncuğu).
+ *
+ *  Izgara Pazartesi/Pazar başlangıçlı olabilir; başlangıç günü
+ *  dilin Intl hafta bilgisine göre seçilir (Intl firstDay ISO
+ *  numaralıdır: 1=Pazartesi … 7=Pazar; JS getDay'e %7 ile çevrilir).
+ * ------------------------------------------------------------------ */
+
+export interface CalCell {
+  y: number;
+  /** 0-11 */
+  m: number;
+  d: number;
+}
+
+/** Ayı delta kadar kaydırır (yıl taşmaları dahil). */
+export function addMonths(year: number, month: number, delta: number): { year: number; month: number } {
+  const total = year * 12 + month + delta;
+  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
+}
+
+/** Dilin haftabaşı günü (0=Pazar … 6=Cumartesi); bilinmezse Pazartesi. */
+export function weekStartForLocale(locale: string): number {
+  try {
+    const first = (new Intl.Locale(locale) as Intl.Locale & { weekInfo?: { firstDay?: number } }).weekInfo?.firstDay;
+    if (typeof first === "number" && first >= 1 && first <= 7) return first % 7;
+  } catch {
+    /* eski çalışma zamanı: varsayılan Pazartesi */
+  }
+  return 1;
+}
+
+/** Ay ızgarası: her satır 7 hücre (haftabaşı `weekStart` ile başlar). */
+export function monthGrid(year: number, month: number, weekStart: number): (CalCell | null)[][] {
+  const offset = (new Date(year, month, 1).getDay() - weekStart + 7) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (CalCell | null)[] = [];
+  for (let i = 0; i < offset; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push({ y: year, m: month, d });
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (CalCell | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+export function isSameDay(cell: CalCell, date: Date): boolean {
+  return cell.y === date.getFullYear() && cell.m === date.getMonth() && cell.d === date.getDate();
+}
