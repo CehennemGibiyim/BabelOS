@@ -73,6 +73,7 @@ interface OSState {
   dismissNotice: (id: string) => void;
   clearNotifHistory: () => void;
   dismissNotifHistory: (id: string) => void;
+  markNotifsRead: () => void;
   setSysClipboard: (text: string) => void;
   addLog: (level: LogEntry["level"], msg: string) => void;
   writePath: (path: string, content: string) => boolean;
@@ -372,7 +373,7 @@ export const useOS = create<OSState>((set, get) => ({
     })),
 
   notify: (title, body = "", icon = "🜁", tone = "info") => {
-    const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now() };
+    const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now(), read: false };
     const quiet = get().settings.quietNotifications === true;
     set((s) => ({
       notifications: quiet ? s.notifications : [n, ...s.notifications].slice(0, 5),
@@ -384,6 +385,11 @@ export const useOS = create<OSState>((set, get) => ({
   dismissNotice: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
   clearNotifHistory: () => set({ notifHistory: [] }),
   dismissNotifHistory: (id) => set((s) => ({ notifHistory: (s.notifHistory ?? []).filter((n) => n.id !== id) })),
+  markNotifsRead: () => set((s) => {
+    const list = s.notifHistory ?? [];
+    if (list.every((n) => n.read)) return s;
+    return { notifHistory: list.map((n) => (n.read ? n : { ...n, read: true })) };
+  }),
   setSysClipboard: (text) => set({ sysClipboard: text }),
 
   addLog: (level, msg) => set((s) => ({ log: [...s.log, { at: Date.now(), level, msg }].slice(-260) })),

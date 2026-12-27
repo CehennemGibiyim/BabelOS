@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
-  Check, ChevronDown, ChevronUp, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
+  Bell, BellOff, Check, ChevronDown, ChevronUp, Globe, LoaderCircle, LockKeyhole, Monitor, Power, RotateCw, X,
   Search, Settings2, SlidersHorizontal, Wifi, WifiOff,
 } from "lucide-react";
 import { CURATED, isLearned, learnLocale, LOCALES, needsTopUp, useT } from "../os/i18n";
@@ -139,6 +139,8 @@ export function MenuBar() {
   const settings = useOS(s => s.settings);
   const clearNotifHistory = useOS(s => s.clearNotifHistory);
   const dismissNotifHistory = useOS(s => s.dismissNotifHistory);
+  const markNotifsRead = useOS(s => s.markNotifsRead);
+  const unreadNotifs = notifHistory.filter((n) => !n.read).length;
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   /** Tepsi göstergesi sağ tık menüsü (her göstergenin kendi öğeleri var). */
@@ -269,14 +271,15 @@ export function MenuBar() {
         </button>
         <button
           className="tray-button tray-notif"
-          title={t("notif.center")}
-          aria-label={t("notif.center")}
+          title={settings.quietNotifications ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
+          aria-label={settings.quietNotifications ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
           aria-expanded={panel === "notif"}
-          onClick={() => toggle("notif")}
+          onClick={() => { const opening = panel !== "notif"; toggle("notif"); if (opening) markNotifsRead(); }}
           data-notif-button
+          data-notif-unread={unreadNotifs}
         >
-          🔔
-          {notifHistory.length > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(notifHistory.length, 9)}</span>}
+          {settings.quietNotifications ? <BellOff size={15} /> : <Bell size={15} />}
+          {!settings.quietNotifications && unreadNotifs > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(unreadNotifs, 9)}</span>}
         </button>
         {panel === "quick" && (
           <div className="tray-popup quick-popup" role="dialog" aria-label={t("quick.title")} data-quick-panel>
@@ -332,10 +335,10 @@ export function MenuBar() {
             <div className="max-h-72 overflow-y-auto px-2 pb-2">
               {!notifHistory.length && <div className="px-2 py-6 text-center text-[12px] text-white/40">{t("notif.empty")}</div>}
               {notifHistory.map((n) => (
-                <div key={n.id + n.at} className="mb-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-2" data-notif-item>
+                <div key={n.id + n.at} className={`mb-1.5 rounded-lg border px-2.5 py-2 ${n.read ? "border-white/10 bg-white/[0.05]" : "border-white/20 bg-white/[0.09]"}`} data-notif-item data-notif-read={n.read ? "true" : "false"}>
                   <div className="flex items-center gap-2 text-[12px]">
                     <span aria-hidden>{n.icon}</span>
-                    <span className="font-medium text-white/90">{n.title}</span>
+                    <span className={n.read ? "font-medium text-white/75" : "font-semibold text-white"}>{n.title}</span>
                     <span className="ml-auto text-[10px] text-white/45">{new Date(n.at).toLocaleTimeString(useOS.getState().settings.locale, { hour: "2-digit", minute: "2-digit" })}</span>
                     <button aria-label={t("notif.dismiss")} title={t("notif.dismiss")} onClick={() => dismissNotifHistory(n.id)} className="grid size-6 shrink-0 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white"><X size={13} /></button>
                   </div>
