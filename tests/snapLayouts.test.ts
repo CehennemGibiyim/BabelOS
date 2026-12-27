@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { layoutRect, remainingRect, type SnapRect } from "../src/os/snapLayouts.ts";
+import { layoutRect, remainingRect, snappedLayoutOf, snapGroupMembers, type SnapRect, type SnapWindowLike } from "../src/os/snapLayouts.ts";
 
 const area: SnapRect = { x: 6, y: 56, w: 1428, h: 700 };
 
@@ -67,5 +67,62 @@ describe("remainingRect", () => {
     assert.equal(remainingRect("center-third", area), null);
     assert.equal(remainingRect("top-left", area), null);
     assert.equal(remainingRect("bottom-right", area), null);
+  });
+});
+
+describe("snappedLayoutOf", () => {
+  it("düzen dikdörtgenini tanır ve serbest pencereyi tanımaz", () => {
+    assert.equal(snappedLayoutOf(layoutRect("left", area), area), "left");
+    assert.equal(snappedLayoutOf({ x: 100, y: 100, w: 800, h: 600 }, area), null);
+  });
+
+  it("Meta+Ok gibi birkaç piksel kayık dikdörtgeni de tanır", () => {
+    const r = layoutRect("left", area);
+    assert.equal(snappedLayoutOf({ ...r, x: r.x + 2 }, area), "left");
+  });
+
+  it("sağ yarı sol kenarı birkaç piksel kayıkken de tanınır", () => {
+    const r = layoutRect("right", area);
+    assert.equal(snappedLayoutOf({ ...r, x: r.x - 3 }, area), "right");
+  });
+
+  it("Meta+Ok sağ yarısının 8px kayması da tanınır", () => {
+    const r = layoutRect("right", area);
+    assert.equal(snappedLayoutOf({ ...r, x: r.x + 8 }, area), "right");
+  });
+});
+
+describe("snapGroupMembers", () => {
+  const win = (id: string, layout: Parameters<typeof layoutRect>[0], extra: Partial<SnapWindowLike> = {}): SnapWindowLike => ({
+    id, ...layoutRect(layout, area), z: 1, workspace: 1, ...extra,
+  });
+
+  it("sürüklenmeyen serbest pencere yalnız kalır", () => {
+    const wins = [win("a", "left"), { id: "b", x: 100, y: 100, w: 800, h: 600, z: 2, workspace: 1 }];
+    assert.deepEqual(snapGroupMembers(wins, "b", area), ["b"]);
+  });
+
+  it("çakışmayan tutturulmuş pencereler grubu kurar", () => {
+    const wins = [win("a", "left"), win("b", "right")];
+    assert.deepEqual(new Set(snapGroupMembers(wins, "a", area)), new Set(["a", "b"]));
+  });
+
+  it("üst üste binen adaylardan öndeki kazanır", () => {
+    const wins = [win("a", "left"), win("b", "right", { z: 3 }), win("c", "right", { z: 1 })];
+    assert.deepEqual(new Set(snapGroupMembers(wins, "a", area)), new Set(["a", "b"]));
+  });
+
+  it("büyütülmüş ya da farklı çalışma alanındaki pencereler katılmaz", () => {
+    const wins = [
+      win("a", "left"),
+      win("b", "right", { maximized: true }),
+      win("c", "top-left", { workspace: 2 }),
+    ];
+    assert.deepEqual(snapGroupMembers(wins, "a", area), ["a"]);
+  });
+
+  it("çakışan aynı yuva iki kez gruba girmez", () => {
+    const wins = [win("a", "left"), win("b", "left", { z: 5 })];
+    assert.deepEqual(snapGroupMembers(wins, "a", area), ["a"]);
   });
 });
