@@ -113,8 +113,13 @@ function BabeldStatus({ local, daemon }: { local: boolean; daemon: DaemonState }
   );
 }
 
-/** Tepsi saati — yalnız saat:dakika; tam tarih ayrıntı baloncuğundadır. */
-function TrayClock() {
+/**
+ * Tepsi saati düğmesi — yalnız saat:dakika metni görünür; tıklamak
+ * takvim baloncuğunu açar. Erişilebilir ad görünür metni içerdiği için
+ * aynı `now` durumundan üretilir (label-content-name-mismatch yok).
+ */
+function TrayClock({ expanded, onToggle, onContextMenu }: { expanded: boolean; onToggle: () => void; onContextMenu: (e: ReactMouseEvent) => void }) {
+  const t = useT();
   const locale = useOS((s) => s.settings.locale);
   const clock24 = useOS((s) => s.settings.clock24);
   const [now, setNow] = useState(() => new Date());
@@ -127,10 +132,14 @@ function TrayClock() {
       document.removeEventListener("visibilitychange", update);
     };
   }, [now]);
+  const timeText = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: clock24 ? "h23" : "h12" });
+  const label = `${timeText} · ${t("tray.calendar.title")}`;
   return (
-    <time className="tray-clock" dateTime={now.toISOString()} dir="ltr">
-      {now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: clock24 ? "h23" : "h12" })}
-    </time>
+    <button type="button" className="tray-button" data-clock-button data-tray-indicator="clock"
+      aria-label={label} title={label} aria-expanded={expanded}
+      onClick={onToggle} onContextMenu={onContextMenu}>
+      <time className="tray-clock" dateTime={now.toISOString()} dir="ltr">{timeText}</time>
+    </button>
   );
 }
 
@@ -365,12 +374,7 @@ export function MenuBar() {
             <span onContextMenu={openTrayMenu("battery")} data-tray-indicator="battery"><BatteryIndicator /></span>
             <span onContextMenu={openTrayMenu("network")} data-tray-indicator="network"><ConnectionStatus /></span>
             {settings.showClock && (
-              <button type="button" className="tray-button" data-clock-button data-tray-indicator="clock"
-                aria-label={t("tray.calendar.title")} title={t("tray.calendar.title")}
-                aria-expanded={panel === "calendar"} onClick={() => toggle("calendar")}
-                onContextMenu={openTrayMenu("clock")}>
-                <TrayClock />
-              </button>
+              <TrayClock expanded={panel === "calendar"} onToggle={() => toggle("calendar")} onContextMenu={openTrayMenu("clock")} />
             )}
           </div>
           {panel === "tray" && (
