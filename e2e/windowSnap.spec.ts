@@ -54,16 +54,25 @@ test("snapped group windows move together when one is dragged", async ({ page })
   const idA = await firstWin.getAttribute("data-window-id");
   if (!idA) throw new Error("Files window id missing");
   const winA = page.locator(`[data-window-id="${idA}"]`);
+  // Focus the window itself so the Meta+Arrow shortcut is not typing-guarded.
+  await winA.locator(".window-titlebar").click();
   await page.keyboard.press("Meta+ArrowLeft");
-  await expect.poll(async () => (await winA.boundingBox())?.width ?? 0).toBeGreaterThan(650);
+  await expect.poll(async () => {
+    const b = await winA.boundingBox();
+    return b ? b.x < 20 && Math.abs(b.width - 710) < 5 : false;
+  }).toBeTruthy();
   await page.locator('.dock-button[data-app="writer"]').click();
   const secondWin = page.locator(".os-window").filter({ has: page.locator(".window-titlebar") }).last();
   await expect(secondWin).toBeVisible();
   const idB = await secondWin.getAttribute("data-window-id");
   if (!idB) throw new Error("Writer window id missing");
   const winB = page.locator(`[data-window-id="${idB}"]`);
+  await winB.locator(".window-titlebar").click();
   await page.keyboard.press("Meta+ArrowRight");
-  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > 700).toBeTruthy();
+  await expect.poll(async () => {
+    const b = await winB.boundingBox();
+    return b ? b.x > 700 && Math.abs(b.width - 710) < 5 : false;
+  }).toBeTruthy();
   // Wait for entry animations to settle so titlebar boxes are stable.
   await expect.poll(async () => (await winA.boundingBox())?.x ?? -1).toBeLessThan(20);
   await expect.poll(async () => {
