@@ -101,8 +101,11 @@ export function remainingRect(layout: SnapLayout, area: SnapRect): SnapRect | nu
  *  dikdörtgenine denk düşüyorsa "tutturulmuş" sayılır (6px tolerans;
  *  kenar-sürükleme ve Meta+Ok yolları aynı geometriyi birkaç piksel
  *  farkla üretir). Sürüklenen pencerenin grubu, aynı çalışma
- *  alanındaki tutturulmuş ve çakışmayan pencerelerden oluşur;
- *  grup sürükleme başlangıcında çözülür, ayrıca kayıt tutulmaz.
+ * alanındaki tutturulmuş ve çakışmayan pencerelerden oluşur;
+ * grup sürükleme başlangıcında çözülür, ayrıca kayıt tutulmaz.
+ * Tolerans 10px: Meta+Ok sağ yarısı düzen dikdörtgeninden 8px kayık
+ * üretilir; komşu düzenler en az yarı ekran uzakta olduğundan
+ * karışma riski yoktur.
  * ------------------------------------------------------------------ */
 
 export interface SnapWindowLike {
@@ -116,7 +119,7 @@ export interface SnapWindowLike {
   workspace?: number;
 }
 
-const RECT_TOLERANCE = 6;
+const RECT_TOLERANCE = 10;
 
 function rectEquals(a: SnapRect, b: SnapRect): boolean {
   return (

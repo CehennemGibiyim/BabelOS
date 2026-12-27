@@ -85,6 +85,11 @@ describe("snappedLayoutOf", () => {
     const r = layoutRect("right", area);
     assert.equal(snappedLayoutOf({ ...r, x: r.x - 3 }, area), "right");
   });
+
+  it("Meta+Ok sağ yarısının 8px kayması da tanınır", () => {
+    const r = layoutRect("right", area);
+    assert.equal(snappedLayoutOf({ ...r, x: r.x + 8 }, area), "right");
+  });
 });
 
 describe("snapGroupMembers", () => {
