@@ -93,3 +93,70 @@ export function remainingRect(layout: SnapLayout, area: SnapRect): SnapRect | nu
       return null;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ *  Tutturma grupları — saklı durum yerine geometri çıkarımı.
+ *
+ *  Bir pencere, dikdörtgeni güncel çalışma alanı için bir düzen
+ *  dikdörtgenine denk düşüyorsa "tutturulmuş" sayılır (6px tolerans;
+ *  kenar-sürükleme ve Meta+Ok yolları aynı geometriyi birkaç piksel
+ *  farkla üretir). Sürüklenen pencerenin grubu, aynı çalışma
+ *  alanındaki tutturulmuş ve çakışmayan pencerelerden oluşur;
+ *  grup sürükleme başlangıcında çözülür, ayrıca kayıt tutulmaz.
+ * ------------------------------------------------------------------ */
+
+export interface SnapWindowLike {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z?: number;
+  maximized?: boolean;
+  workspace?: number;
+}
+
+const RECT_TOLERANCE = 6;
+
+function rectEquals(a: SnapRect, b: SnapRect): boolean {
+  return (
+    Math.abs(a.x - b.x) <= RECT_TOLERANCE &&
+    Math.abs(a.y - b.y) <= RECT_TOLERANCE &&
+    Math.abs(a.w - b.w) <= RECT_TOLERANCE &&
+    Math.abs(a.h - b.h) <= RECT_TOLERANCE
+  );
+}
+
+/** Dikdörtgen hangi tutturma düzenine denk düşüyor (varsa)? */
+export function snappedLayoutOf(rect: SnapRect, area: SnapRect): SnapLayout | null {
+  for (const layout of SNAP_LAYOUTS) {
+    if (rectEquals(rect, layoutRect(layout, area))) return layout;
+  }
+  return null;
+}
+
+function rectsOverlap(a: SnapRect, b: SnapRect): boolean {
+  const iw = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const ih = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return iw > 4 && ih > 4;
+}
+
+/**
+ * Sürüklenen pencerenin tutturma grubu üyeleri (sürüklenen dahil).
+ * Sürüklenen tutturulmadıysa ya da büyütülmüşse grup yalnız kendisidir.
+ * Üst üste binen aynı yuva adaylarında öndeki (büyük z) kazanır.
+ */
+export function snapGroupMembers(windows: SnapWindowLike[], draggedId: string, area: SnapRect): string[] {
+  const rectOf = (w: SnapWindowLike): SnapRect => ({ x: w.x, y: w.y, w: w.w, h: w.h });
+  const dragged = windows.find((w) => w.id === draggedId);
+  if (!dragged || dragged.maximized || !snappedLayoutOf(rectOf(dragged), area)) return [draggedId];
+  const ws = dragged.workspace ?? 1;
+  const accepted: SnapWindowLike[] = [dragged];
+  const candidates = windows
+    .filter((w) => w.id !== draggedId && (w.workspace ?? 1) === ws && !w.maximized && snappedLayoutOf(rectOf(w), area))
+    .sort((a, b) => (b.z ?? 0) - (a.z ?? 0));
+  for (const cand of candidates) {
+    if (accepted.every((w) => !rectsOverlap(rectOf(w), rectOf(cand)))) accepted.push(cand);
+  }
+  return accepted.map((w) => w.id);
+}

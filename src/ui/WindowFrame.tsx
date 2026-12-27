@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Copy, Minus, PanelLeft, PanelRight, Square, X } from "lucide-react";
 import { useT } from "../os/i18n";
-import { layoutRect, remainingRect, type SnapLayout, type SnapRect } from "../os/snapLayouts";
+import { layoutRect, remainingRect, snapGroupMembers, type SnapLayout, type SnapRect } from "../os/snapLayouts";
 import { useOS } from "../os/store";
 import type { WindowState } from "../os/types";
 import { AppIcon } from "./AppIcon";
@@ -69,20 +69,38 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
     if (layoutsTimer.current) window.clearTimeout(layoutsTimer.current);
     setLayoutsOpen(false);
   };
-  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; wx: number; wy: number; members: { id: string; x: number; y: number }[]; moved: boolean } | null>(null);
   const resize = useRef<{ dir: Dir; x: number; y: number; w: number; h: number; ox: number; oy: number } | null>(null);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (win.maximized || e.button !== 0 || (e.target as Element).closest("button")) return;
-      drag.current = { dx: e.clientX - win.x, dy: e.clientY - win.y, sx: e.clientX, sy: e.clientY, moved: false };
+      // Tutturma grubu sürükleme başında geometriden çözülür.
+      const winsNow = useOS.getState().windows;
+      const memberIds = snapGroupMembers(winsNow, win.id, measureSnapArea());
+      drag.current = {
+        dx: e.clientX - win.x, dy: e.clientY - win.y, sx: e.clientX, sy: e.clientY,
+        wx: win.x, wy: win.y, moved: false,
+        members: memberIds.map((id) => { const w = winsNow.find((x) => x.id === id); return { id, x: w?.x ?? win.x, y: w?.y ?? win.y }; }),
+      };
       const move = (ev: PointerEvent) => {
         if (!drag.current) return;
         if (Math.abs(ev.clientX - drag.current.sx) + Math.abs(ev.clientY - drag.current.sy) > 4) drag.current.moved = true;
-        setBounds(win.id, {
-          x: Math.max(-20, Math.min(window.innerWidth - 120, ev.clientX - drag.current.dx)),
-          y: Math.max(48, Math.min(window.innerHeight - 112, ev.clientY - drag.current.dy)),
-        });
+        const tx = Math.max(-20, Math.min(window.innerWidth - 120, ev.clientX - drag.current.dx));
+        const ty = Math.max(48, Math.min(window.innerHeight - 112, ev.clientY - drag.current.dy));
+        setBounds(win.id, { x: tx, y: ty });
+        // Grup öteki üyeleri aynı kaymayla taşınır (tutturma grupları).
+        const ddx = tx - drag.current.wx;
+        const ddy = ty - drag.current.wy;
+        if (ddx || ddy) {
+          for (const m of drag.current.members) {
+            if (m.id === win.id) continue;
+            setBounds(m.id, {
+              x: Math.max(-20, Math.min(window.innerWidth - 120, m.x + ddx)),
+              y: Math.max(48, Math.min(window.innerHeight - 112, m.y + ddy)),
+            });
+          }
+        }
       };
       const up = (ev: PointerEvent) => {
         const wasDragging = drag.current?.moved === true;
