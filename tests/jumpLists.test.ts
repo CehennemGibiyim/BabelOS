@@ -3,9 +3,11 @@ import { describe, it } from "node:test";
 import { seedDisk } from "../src/os/fs.ts";
 import { en, STRINGS } from "../src/os/i18nDict.ts";
 import {
+  aggregateRecentItems,
   BROWSER_HOME_URL,
   CODE_SAMPLE_PATH,
   jumpListFor,
+  MAX_START_RECENT_ITEMS,
   WRITER_NEW_DOC_PATH,
 } from "../src/os/jumpLists.ts";
 
@@ -188,5 +190,49 @@ describe("jumpListFor: son kullanılanlar", () => {
       const ids = jumpListFor(app, ctx).map(i => i.id);
       assert.equal(new Set(ids).size, ids.length, app);
     }
+  });
+});
+
+describe("aggregateRecentItems (Başlat son kullanılanlar)", () => {
+  const ctx = {
+    fs: seedDisk(),
+    recentFiles: {
+      files: ["/apps", "/usr/share"],
+      code: ["/home/babel/Projeler/merhaba.js", "/home/babel/Belgeler/hosgeldin.md"],
+      writer: ["/home/babel/Belgeler/hosgeldin.md"],
+      browser: ["https://example.com/en-yeni", "https://example.com/ikinci"],
+    },
+  };
+
+  it("uygulama içi MRU sırasını katmanlar: her uygulamanın yenisi önce", () => {
+    const items = aggregateRecentItems(ctx);
+    assert.deepEqual(items.map(i => i.id), [
+      "files:recent:/apps",
+      "code:recent:/home/babel/Projeler/merhaba.js",
+      // writer'ın yenisi aynı turda geldiği için hosgeldin.md burada;
+      // code'daki aynı hedef (rank 1) tekilleştirme ile elenir.
+      "writer:recent:/home/babel/Belgeler/hosgeldin.md",
+      "browser:recent:https://example.com/en-yeni",
+      "files:recent:/usr/share",
+      "browser:recent:https://example.com/ikinci",
+    ]);
+  });
+
+  it("aynı hedefi tekilleştirir (writer + code aynı dosya)", () => {
+    const items = aggregateRecentItems(ctx);
+    const paths = items.map(i => String(i.props?.path ?? i.props?.url));
+    assert.equal(new Set(paths).size, paths.length);
+    assert.ok(items.every(i => i.section === "recent"));
+  });
+
+  it("sınıra uyar ve sınır parametresini onurlandırır", () => {
+    assert.ok(aggregateRecentItems(ctx).length <= MAX_START_RECENT_ITEMS);
+    assert.equal(aggregateRecentItems(ctx, 2).length, 2);
+    assert.deepEqual(aggregateRecentItems(ctx, 2).map(i => i.appId), ["files", "code"]);
+  });
+
+  it("bağlam boşsa boş döner; geçersiz kayıtlar elenir", () => {
+    assert.deepEqual(aggregateRecentItems({}), []);
+    assert.deepEqual(aggregateRecentItems({ fs: seedDisk(), recentFiles: { files: ["/yok"] } }), []);
   });
 });

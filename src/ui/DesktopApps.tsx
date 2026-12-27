@@ -11,7 +11,7 @@ import { AppIcon } from "./AppIcon";
 import { prepareWindowClone, thumbnailScale } from "./windowThumbnail";
 import { MAX_RECENT_APPS } from "../os/recentApps";
 import { movePinnedApp, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../os/startPins";
-import { jumpListFor } from "../os/jumpLists";
+import { aggregateRecentItems, jumpListFor } from "../os/jumpLists";
 import { workspaceDisplayName } from "../os/workspaceCards";
 import type { WindowState } from "../os/types";
 
@@ -535,6 +535,13 @@ export function StartMenu() {
     if (win) { os.setActiveWorkspace(win.workspace ?? 1); os.focusWindow(win.id); }
     else os.openApp(id);
   };
+  /* Son kullanılan öğeler (dosya/klasör/adres): hedefi yeni pencerede açar;
+     kayıt dock atlama listeleriyle ortaktır (recentFiles ayarı). */
+  const recentFileItems = aggregateRecentItems({ favoriteFolders: settings.favoriteFolders, recentFiles: settings.recentFiles, fs: fsRoot });
+  const openRecentItem = (item: (typeof recentFileItems)[number]) => {
+    close();
+    useOS.getState().openApp(item.appId, item.props);
+  };
   /* Sağ tık: Başlat'a sabitle/kaldır menüsü (dock bağlam menüsü deseni). */
   const openPinMenu = (e: ReactMouseEvent, id: string) => {
     e.preventDefault(); e.stopPropagation();
@@ -562,7 +569,10 @@ export function StartMenu() {
   };
   /* Klavye gezinmesi: son kullanılanlar -> karolar -> dosya/ayar sonuçları sırası. */
   const navItems: { key: string; run: () => void }[] = [];
-  if (!term) for (const app of recentShown) navItems.push({ key: `recent:${app.id}`, run: () => openRecent(app.id) });
+  if (!term) {
+    for (const app of recentShown) navItems.push({ key: `recent:${app.id}`, run: () => openRecent(app.id) });
+    for (const item of recentFileItems) navItems.push({ key: `recentfile:${item.id}`, run: () => openRecentItem(item) });
+  }
   for (const app of shown) navItems.push({ key: `app:${app.id}`, run: () => open(app.id) });
   if (term) {
     for (const entry of searchResult?.file ?? []) navItems.push({ key: `file:${entry.id}`, run: () => openSearchEntry(entry) });
@@ -692,13 +702,20 @@ export function StartMenu() {
           {t("menu.apps")} <ArrowUpRight size={14} aria-hidden="true" />
         </button>
           </div>
-        {!term && recentShown.length > 0 && (
+        {!term && (recentShown.length > 0 || recentFileItems.length > 0) && (
           <aside className="start-recent babel-core-side" data-start-recent>
             <div className="start-section-label">{t("start.recent")}</div>
             {recentShown.map(app => (
               <button key={app.id} type="button" className={`start-search-row${focusedKey === `recent:${app.id}` ? " is-kbd-focus" : ""}`} data-recent-app={app.id} data-nav-key={`recent:${app.id}`} onMouseEnter={() => setFocusedKey(`recent:${app.id}`)} onClick={() => openRecent(app.id)} onContextMenu={e => openPinMenu(e, app.id)}>
                 <AppIcon id={app.id} className="start-recent-icon" />
                 <span className="truncate">{app.name}</span>
+              </button>
+            ))}
+            {recentFileItems.map(item => (
+              <button key={item.id} type="button" className={`start-search-row${focusedKey === `recentfile:${item.id}` ? " is-kbd-focus" : ""}`} data-start-recent-file={item.id} data-nav-key={`recentfile:${item.id}`} onMouseEnter={() => setFocusedKey(`recentfile:${item.id}`)} onClick={() => openRecentItem(item)}>
+                <AppIcon id={item.appId} className="start-recent-icon" />
+                <span className="truncate">{item.labelKey ? t(item.labelKey) : item.label}</span>
+                <span className="start-search-hint truncate">{t(`app.${item.appId}`)}</span>
               </button>
             ))}
           </aside>

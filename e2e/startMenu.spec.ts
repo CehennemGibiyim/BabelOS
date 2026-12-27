@@ -266,3 +266,28 @@ test("Başlat araması: babeld host dosya sonucu rozetle görünür, tıklayınc
   await expect(page.locator(".os-window").filter({ hasText: "Dosyalar" }).last()).toBeVisible({ timeout: 15000 });
   await expect(page.locator("[data-start-menu]")).toHaveCount(0);
 });
+
+test("son kullanılan klasör Başlat menüsünde görünür ve hedefi açar", async ({ page }) => {
+  await page.goto("./");
+
+  // Dosyalar'da /apps'e git: klasör son kullanılanlara işlenir.
+  await page.locator('.dock-button[data-app="files"]').click();
+  const files = page.getByRole("dialog", { name: "Dosyalar" });
+  await page.keyboard.press("Control+l");
+  const address = files.getByRole("textbox", { name: "Konum yolu" });
+  await address.fill("/apps");
+  await address.press("Enter");
+  await expect(files.locator(".file-list-heading")).toHaveAttribute("aria-label", "Klasör: /apps");
+
+  // Başlat menüsü yan sütunu: /apps ögesi görünür.
+  await page.locator("[data-start-button]").click();
+  const menu = page.locator("[data-start-menu]");
+  const recent = menu.locator('[data-start-recent-file="files:recent:/apps"]');
+  await expect(recent).toBeVisible();
+  await expect(recent).toContainText("apps");
+
+  // Tıklamak menüyü kapatır ve /apps'te ikinci Dosyalar penceresi açar.
+  await recent.click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator('[data-window-id^="files-"]')).toHaveCount(2);
+});
