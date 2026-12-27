@@ -79,36 +79,21 @@ test("snapped group windows move together when one is dragged", async ({ page })
     const b = await winB.boundingBox();
     return b ? Math.abs(b.width - 710) < 5 : false;
   }).toBeTruthy();
-  // Drag A (left half) away from the corner; B (right half) should follow.
+  // Drag the group leftwards: B (right half) is already flush with the
+  // right screen edge, and the window style clamps `left` to
+  // 100% - width - 6, so a rightwards drag is visually absorbed even
+  // though the store moves B correctly. Leftwards both can follow.
   const boxA = await winA.locator(".window-titlebar").boundingBox();
   const boxB0 = await winB.boundingBox();
   if (!boxA || !boxB0) throw new Error("window boxes missing");
   const startX = boxA.x + boxA.width / 2;
   const startY = boxA.y + boxA.height / 2;
-  // TEMP tanı: sürükleme öncesi geometri + hesaplanan alan (sonra kaldırılacak).
-  const geom = await page.evaluate(() => {
-    const desktop = document.querySelector(".desktop") as HTMLElement;
-    const dock = desktop?.querySelector(".dock") as HTMLElement;
-    const top = Number.parseFloat(getComputedStyle(desktop).getPropertyValue("--bar-h")) || 48;
-    const dockTop = dock && desktop ? dock.getBoundingClientRect().top - desktop.getBoundingClientRect().top : window.innerHeight - 70;
-    const rects = [...document.querySelectorAll(".os-window")].map((el) => {
-      const r = (el as HTMLElement).getBoundingClientRect();
-      return { id: el.getAttribute("data-window-id"), x: r.x, y: r.y, w: r.width, h: r.height };
-    });
-    return { top, dockTop, area: { x: 6, y: top + 8, w: Math.max(200, desktop.clientWidth - 12), h: Math.max(260, Math.floor(dockTop - top - 18)) }, rects };
-  });
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(startX + 80, startY + 40, { steps: 10 });
-  // TEMP tanı: mouse hâlâ basılıyken (up olmadan) iki pencerenin rect'i.
-  const midA = await winA.boundingBox();
-  const midB = await winB.boundingBox();
+  await page.mouse.move(startX - 80, startY + 40, { steps: 10 });
   await page.mouse.up();
-  const dbg = await winA.locator(".window-titlebar").getAttribute("data-snapgroup-debug");
-  const mvDbg = await winA.locator(".window-titlebar").getAttribute("data-move-debug");
-  const afterDbg = await winA.locator(".window-titlebar").getAttribute("data-after-debug");
-  await expect.poll(async () => ((await winA.boundingBox())?.x ?? 0) > 40).toBeTruthy();
-  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30, { message: `GEOM ${JSON.stringify(geom)} B0=${JSON.stringify(boxB0)} MID_A=${JSON.stringify(midA)} MID_B=${JSON.stringify(midB)} DBG=${dbg ?? "yok"} MVDBG=${mvDbg ?? "yok"} AFTER=${afterDbg ?? "yok"}` }).toBeTruthy();
+  await expect.poll(async () => ((await winA.boundingBox())?.x ?? 0) < 0).toBeTruthy();
+  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 9999) < boxB0.x - 30).toBeTruthy();
   const boxB1 = await winB.boundingBox();
   if (!boxB1) throw new Error("B window has no layout box");
   expect(boxB1.y).toBeGreaterThan(boxB0.y + 10);
