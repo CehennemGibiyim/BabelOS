@@ -77,7 +77,14 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
       if (win.maximized || e.button !== 0 || (e.target as Element).closest("button")) return;
       // Tutturma grubu sürükleme başında geometriden çözülür.
       const winsNow = useOS.getState().windows;
-      const memberIds = snapGroupMembers(winsNow, win.id, measureSnapArea());
+      const dbgArea = measureSnapArea();
+      const memberIds = snapGroupMembers(winsNow, win.id, dbgArea);
+      // TEMP tanı (sonra kaldırılacak): grup çözümünü DOM'a yaz.
+      (e.currentTarget as HTMLElement).setAttribute("data-snapgroup-debug", JSON.stringify({
+        memberIds, area: dbgArea,
+        wins: winsNow.map((w) => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h, mx: w.maximized, ws: w.workspace ?? 1 })),
+        dragged: win.id,
+      }));
       drag.current = {
         dx: e.clientX - win.x, dy: e.clientY - win.y, sx: e.clientX, sy: e.clientY,
         wx: win.x, wy: win.y, moved: false,
