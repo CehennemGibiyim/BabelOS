@@ -49,26 +49,41 @@ test("snapped group windows move together when one is dragged", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("./");
   await page.locator('.dock-button[data-app="files"]').click();
-  const winA = page.locator(".os-window").filter({ has: page.locator(".window-titlebar") }).last();
-  await expect(winA).toBeVisible();
+  const firstWin = page.locator(".os-window").filter({ has: page.locator(".window-titlebar") }).last();
+  await expect(firstWin).toBeVisible();
+  const idA = await firstWin.getAttribute("data-window-id");
+  if (!idA) throw new Error("Files window id missing");
+  const winA = page.locator(`[data-window-id="${idA}"]`);
   await page.keyboard.press("Meta+ArrowLeft");
   await expect.poll(async () => (await winA.boundingBox())?.width ?? 0).toBeGreaterThan(650);
   await page.locator('.dock-button[data-app="writer"]').click();
-  const winB = page.locator(".os-window").filter({ has: page.locator(".window-titlebar") }).last();
-  await expect(winB).toBeVisible();
+  const secondWin = page.locator(".os-window").filter({ has: page.locator(".window-titlebar") }).last();
+  await expect(secondWin).toBeVisible();
+  const idB = await secondWin.getAttribute("data-window-id");
+  if (!idB) throw new Error("Writer window id missing");
+  const winB = page.locator(`[data-window-id="${idB}"]`);
   await page.keyboard.press("Meta+ArrowRight");
   await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > 700).toBeTruthy();
-  // Drag A away from the corner by a modest amount; B should follow.
+  // Wait for entry animations to settle so titlebar boxes are stable.
+  await expect.poll(async () => (await winA.boundingBox())?.x ?? -1).toBeLessThan(20);
+  await expect.poll(async () => {
+    const b = await winB.boundingBox();
+    return b ? Math.abs(b.width - 710) < 5 : false;
+  }).toBeTruthy();
+  // Drag A (left half) away from the corner; B (right half) should follow.
   const boxA = await winA.locator(".window-titlebar").boundingBox();
   const boxB0 = await winB.boundingBox();
   if (!boxA || !boxB0) throw new Error("window boxes missing");
-  await page.mouse.move(boxA.x + boxA.width / 2, boxA.y + boxA.height / 2);
+  const startX = boxA.x + boxA.width / 2;
+  const startY = boxA.y + boxA.height / 2;
+  await page.mouse.move(startX, startY);
   await page.mouse.down();
-  await page.mouse.move(boxA.x + boxA.width / 2 + 80, boxA.y + boxA.height / 2 + 40, { steps: 10 });
+  await page.mouse.move(startX + 80, startY + 40, { steps: 10 });
   await page.mouse.up();
+  await expect.poll(async () => ((await winA.boundingBox())?.x ?? 0) > 40).toBeTruthy();
+  await expect.poll(async () => ((await winB.boundingBox())?.x ?? 0) > boxB0.x + 30).toBeTruthy();
   const boxB1 = await winB.boundingBox();
   if (!boxB1) throw new Error("B window has no layout box");
-  expect(boxB1.x).toBeGreaterThan(boxB0.x + 30);
   expect(boxB1.y).toBeGreaterThan(boxB0.y + 10);
 });
 
