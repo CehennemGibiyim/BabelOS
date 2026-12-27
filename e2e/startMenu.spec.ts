@@ -173,20 +173,26 @@ test("Babel Çekirdeği: sabit karolar sürüklenerek sıralanır, sıra kalıc�
   const before = (id: string) => menu.locator(`[data-start-app="${id}"]`).boundingBox();
   const isBefore = async (a: { x: number; y: number }, b: { x: number; y: number }) =>
     a.y < b.y - 4 || (Math.abs(a.y - b.y) <= 4 && a.x < b.x);
-  expect(await isBefore((await before("browser"))!, (await before("assistant"))!)).toBe(false);
+  // Panel giriş animasyonu (.18s) sırasında sıralı ölçümler farklı karelere
+  // denk gelip kayabilir; yerleşme tamamlanana dek yokla.
+  await expect.poll(async () => isBefore((await before("browser"))!, (await before("assistant"))!)).toBe(false);
 
   // Tarayıcı karosunu Asistan'ın üzerine sürükle: önüne geçer.
   await browser.dragTo(assistant);
   await expect.poll(async () => isBefore((await before("browser"))!, (await before("assistant"))!)).toBe(true);
 
-  // Kalıcılık: yenile + paneli yeniden aç.
+  // Kalıcılık: yenile + paneli yeniden aç. Animasyon/yerleşme sırasında
+  // sıralı ölçümler kayabileceği için yoklayarak doğrula (yukarıdaki gibi).
   await page.keyboard.press("Escape");
   await page.reload();
   await page.locator("[data-start-button]").click();
   const menu2 = page.locator("[data-start-menu]");
-  const b2 = (await menu2.locator('[data-start-app="browser"]').boundingBox())!;
-  const a2 = (await menu2.locator('[data-start-app="assistant"]').boundingBox())!;
-  expect(b2.y < a2.y - 4 || (Math.abs(b2.y - a2.y) <= 4 && b2.x < a2.x)).toBe(true);
+  await expect(menu2.locator('[data-start-app="browser"]')).toBeVisible();
+  await expect.poll(async () => {
+    const b2 = await menu2.locator('[data-start-app="browser"]').boundingBox();
+    const a2 = await menu2.locator('[data-start-app="assistant"]').boundingBox();
+    return !!b2 && !!a2 && isBefore(b2, a2);
+  }, { timeout: 10_000 }).toBe(true);
 });
 
 test("Çekirdek karosunu masaüstüne sürüklemek masaüstü simgesi oluşturur", async ({ page }) => {
