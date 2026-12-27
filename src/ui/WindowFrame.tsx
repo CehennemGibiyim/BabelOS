@@ -110,6 +110,12 @@ export function WindowFrame({ win, children, active, hidden }: { win: WindowStat
               JSON.stringify({ ddx, ddy, member: m.id, from: `${m.x},${m.y}`, to: `${nx},${ny}`, members: drag.current.members }),
             );
             setBounds(m.id, { x: nx, y: ny });
+            // TEMP tanı (sonra kaldırılacak): çağrı sonrası state'teki üye konumu.
+            const after = useOS.getState().windows.find((w) => w.id === m.id);
+            (document.querySelector(`[data-window-id="${win.id}"] .window-titlebar`) as HTMLElement | null)?.setAttribute(
+              "data-after-debug",
+              JSON.stringify({ member: m.id, state: after ? `${after.x},${after.y}` : "bulunamadı" }),
+            );
           }
         }
       };
