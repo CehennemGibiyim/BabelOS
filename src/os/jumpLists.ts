@@ -170,3 +170,36 @@ export function jumpListFor(appId: string, ctx: JumpContext = {}): JumpItem[] {
       return [];
   }
 }
+
+/** Başlat menüsünde gösterilen toplam son kullanılan öğe üst sınırı. */
+export const MAX_START_RECENT_ITEMS = 6;
+
+/** Son kullanılanlara giren uygulamalar (Başlat bölümü sırası). */
+const RECENT_JUMP_APPS: readonly string[] = ["files", "code", "writer", "browser"];
+
+/**
+ * Tüm uygulamaların son kullanılanlarını tek listede toplar (Başlat
+ * menüsü bölümü). Öğeler uygulama içi MRU sırasına göre katmanlanır:
+ * önce her uygulamanın en yenisi, sonra ikinciler… Aynı hedefe (yol/
+ * adres) çıkan yinelenenler ilk görüldüğü yerde tekilleştirilir.
+ */
+export function aggregateRecentItems(ctx: JumpContext, limit = MAX_START_RECENT_ITEMS): JumpItem[] {
+  const perApp = RECENT_JUMP_APPS.map(app => jumpListFor(app, ctx).filter(i => i.section === "recent"));
+  const out: JumpItem[] = [];
+  const seen = new Set<string>();
+  for (let rank = 0; out.length < limit; rank++) {
+    let anyAtRank = false;
+    for (const list of perApp) {
+      const item = list[rank];
+      if (!item) continue;
+      anyAtRank = true;
+      const key = String(item.props?.path ?? item.props?.url ?? item.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+      if (out.length >= limit) break;
+    }
+    if (!anyAtRank) break;
+  }
+  return out;
+}
