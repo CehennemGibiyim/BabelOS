@@ -9,6 +9,7 @@ import { apiBase, BABELD_API } from "../os/babeld";
 import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
 import { BatteryIndicator, useBattery } from "./BatteryIndicator";
+import { TrayCalendar } from "./TrayCalendar";
 
 function LanguageMenu({ close }: { close: () => void }) {
   const locale = useOS(s => s.settings.locale);
@@ -69,7 +70,7 @@ function ConnectionStatus() {
   );
 }
 
-type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tray";
+type Panel = "view" | "system" | "language" | "power" | "notif" | "quick" | "tray" | "calendar";
 
 type DaemonState = "checking" | "up" | "down";
 
@@ -112,8 +113,13 @@ function BabeldStatus({ local, daemon }: { local: boolean; daemon: DaemonState }
   );
 }
 
-/** Tepsi saati — yalnız saat:dakika; tam tarih ayrıntı baloncuğundadır. */
-function TrayClock() {
+/**
+ * Tepsi saati düğmesi — yalnız saat:dakika metni görünür; tıklamak
+ * takvim baloncuğunu açar. Erişilebilir ad görünür metni içerdiği için
+ * aynı `now` durumundan üretilir (label-content-name-mismatch yok).
+ */
+function TrayClock({ expanded, onToggle, onContextMenu }: { expanded: boolean; onToggle: () => void; onContextMenu: (e: ReactMouseEvent) => void }) {
+  const t = useT();
   const locale = useOS((s) => s.settings.locale);
   const clock24 = useOS((s) => s.settings.clock24);
   const [now, setNow] = useState(() => new Date());
@@ -126,10 +132,14 @@ function TrayClock() {
       document.removeEventListener("visibilitychange", update);
     };
   }, [now]);
+  const timeText = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: clock24 ? "h23" : "h12" });
+  const label = `${timeText} · ${t("tray.calendar.title")}`;
   return (
-    <time className="tray-clock" dateTime={now.toISOString()} dir="ltr">
-      {now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: clock24 ? "h23" : "h12" })}
-    </time>
+    <button type="button" className="tray-button" data-clock-button data-tray-indicator="clock"
+      aria-label={label} title={label} aria-expanded={expanded}
+      onClick={onToggle} onContextMenu={onContextMenu}>
+      <time className="tray-clock" dateTime={now.toISOString()} dir="ltr">{timeText}</time>
+    </button>
   );
 }
 
@@ -363,7 +373,9 @@ export function MenuBar() {
             <span onContextMenu={openTrayMenu("babeld")} data-tray-indicator="babeld"><BabeldStatus local={babeld.local} daemon={babeld.daemon} /></span>
             <span onContextMenu={openTrayMenu("battery")} data-tray-indicator="battery"><BatteryIndicator /></span>
             <span onContextMenu={openTrayMenu("network")} data-tray-indicator="network"><ConnectionStatus /></span>
-            {settings.showClock && <span onContextMenu={openTrayMenu("clock")} data-tray-indicator="clock"><TrayClock /></span>}
+            {settings.showClock && (
+              <TrayClock expanded={panel === "calendar"} onToggle={() => toggle("calendar")} onContextMenu={openTrayMenu("clock")} />
+            )}
           </div>
           {panel === "tray" && (
             <div className="tray-popup tray-detail-popup" role="dialog" aria-label={t("tray.area")} data-tray-popover>
@@ -396,6 +408,11 @@ export function MenuBar() {
                 <span>{t("tray.network")}</span>
                 <b>{navigator.onLine ? t("menu.online") : t("menu.offline")}</b>
               </div>
+            </div>
+          )}
+          {panel === "calendar" && (
+            <div className="tray-popup calendar-popup" role="dialog" aria-label={t("tray.calendar.title")} data-calendar>
+              <TrayCalendar />
             </div>
           )}
         </div>

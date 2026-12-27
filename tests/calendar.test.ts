@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  addMonths,
+  isSameDay,
+  monthGrid,
+  weekStartForLocale,
+} from "../src/os/calendar.ts";
+
+const days = (grid: ReturnType<typeof monthGrid>) => grid.flat().map((c) => c?.d ?? null);
+
+describe("monthGrid", () => {
+  it("Aralık 2026, Pazartesi başlangıç: 1 Aralık Salı -> tek boş hücre", () => {
+    const grid = monthGrid(2026, 11, 1);
+    assert.equal(grid.length, 5);
+    assert.ok(grid.every((w) => w.length === 7));
+    assert.deepEqual(days(grid).slice(0, 7), [null, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(days(grid).slice(-7), [28, 29, 30, 31, null, null, null]);
+  });
+
+  it("Aralık 2026, Pazar başlangıç: iki boş hücre", () => {
+    const grid = monthGrid(2026, 11, 0);
+    assert.deepEqual(days(grid).slice(0, 7), [null, null, 1, 2, 3, 4, 5]);
+    assert.equal(grid.flat().filter(Boolean).length, 31);
+  });
+
+  it("Şubat 2024 artık yıl 29 gün; Şubat 2026 28 gün", () => {
+    assert.equal(monthGrid(2024, 1, 1).flat().filter(Boolean).length, 29);
+    assert.equal(monthGrid(2026, 1, 0).flat().filter(Boolean).length, 28);
+    // 1 Şub 2026 Pazar: Pazar başlangıçta ilk hücre 1 olur.
+    assert.equal(days(monthGrid(2026, 1, 0))[0], 1);
+    // Pazartesi başlangıçta 6 boş hücreyle başlar.
+    assert.deepEqual(days(monthGrid(2026, 1, 1)).slice(0, 7), [null, null, null, null, null, null, 1]);
+  });
+
+  it("her ayın günleri tam ve sıralı", () => {
+    for (let m = 0; m < 12; m++) {
+      const expected = new Date(2026, m + 1, 0).getDate();
+      const got = days(monthGrid(2026, m, 1)).filter((d) => d !== null);
+      assert.deepEqual(got, Array.from({ length: expected }, (_, i) => i + 1), `ay ${m}`);
+    }
+  });
+});
+
+describe("addMonths", () => {
+  it("yıl taşmalarını yönetir", () => {
+    assert.deepEqual(addMonths(2026, 11, 1), { year: 2027, month: 0 });
+    assert.deepEqual(addMonths(2026, 0, -1), { year: 2025, month: 11 });
+    assert.deepEqual(addMonths(2026, 5, -13), { year: 2025, month: 4 });
+    assert.deepEqual(addMonths(2026, 5, 0), { year: 2026, month: 5 });
+    assert.deepEqual(addMonths(2026, 5, 25), { year: 2028, month: 6 });
+  });
+});
+
+describe("weekStartForLocale", () => {
+  it("bilinen dillerde doğru haftabaşını verir", () => {
+    assert.equal(weekStartForLocale("tr"), 1); // Pazartesi
+    assert.equal(weekStartForLocale("de"), 1); // Pazartesi
+    assert.equal(weekStartForLocale("en-US"), 0); // Pazar
+    assert.equal(weekStartForLocale("ar"), 6); // Cumartesi
+  });
+
+  it("bilinmeyen/bozuk dilde Pazartesi'ye düşer", () => {
+    assert.equal(weekStartForLocale("xx"), 1);
+    assert.equal(weekStartForLocale(""), 1);
+  });
+});
+
+describe("isSameDay", () => {
+  it("aynı gün eşleşir, ertesi gün eşleşmez", () => {
+    const cell = { y: 2026, m: 11, d: 26 };
+    assert.equal(isSameDay(cell, new Date(2026, 11, 26, 23, 59)), true);
+    assert.equal(isSameDay(cell, new Date(2026, 11, 27)), false);
+    assert.equal(isSameDay(cell, new Date(2025, 11, 26)), false);
+  });
+});
