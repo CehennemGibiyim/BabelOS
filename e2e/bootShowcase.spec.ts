@@ -7,12 +7,15 @@ import { expect, test } from "@playwright/test";
 test("BIOS satırları ISO sürümünü ve yeni ağ yeteneklerini gösterir", async ({ page }) => {
   await page.goto("./#boot");
   const bios = page.locator("div.bg-black.font-mono");
-  // Satırlar 170ms arayla akar; son satır gelene kadar poll ile bekle
-  // (yavaş tarayıcıda tek seferlik toContainText faz penceresini kaçırır).
+  // Satırlar 170ms arayla akar; BIOS fazı toplam ~4sn sürer. Son satır
+  // geldiği an metni tek seferde alıp kontrolleri onun üzerinde yap:
+  // ayrı ayrı toContainText çağrıları faz penceresi geçince boşa düşer.
   await expect.poll(async () => (await bios.textContent()) ?? "", { timeout: 15000 }).toContain("70+ locales");
-  await expect(bios).toContainText("BabelOS Live ISO 0.12.2");
-  await expect(bios).toContainText("nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd");
-  await expect(bios).toContainText("babeld: store-proxy + AI gateway listening");
+  const text = (await bios.textContent()) ?? "";
+  expect(text).toContain("BabelOS Live ISO 0.12.2");
+  expect(text).toContain("nftables: INPUT deny — allow 22/tcp sshd, 445/tcp smbd");
+  expect(text).toContain("babeld: store-proxy + AI gateway listening");
+  expect(text).toContain("70+ locales");
   // Duruş penceresi bitti → faz otomatik olarak dil seçimine geçer.
   await expect(page.locator('input[placeholder*="search languages"]')).toBeVisible();
 });
