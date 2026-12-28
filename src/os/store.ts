@@ -167,6 +167,7 @@ function loadSettings(): Settings {
     motionSpeed: 1,
     showIcons: true,
     showClock: true,
+    worldClockCities: ["istanbul", "london", "berlin", "dubai", "tokyo", "sydney", "newyork", "losangeles"],
     quietNotifications: false,
     startMenuPosition: "left",
     dockAlignment: "center",

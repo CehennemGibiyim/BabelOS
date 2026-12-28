@@ -95,6 +95,8 @@ export interface Settings {
   motionSpeed: number;
   showIcons: boolean;
   showClock: boolean;
+  /** Dünya saatlerinde gösterilen şehir kimlikleri (WORLD_CITIES sırasıyla). */
+  worldClockCities?: string[];
   /** Sessiz saatler: bildirim geçmişini korur, açılır bildirimleri susturur. */
   quietNotifications?: boolean;
   /** Saat biçimi: true = 24 saat, false = 12 saat (AM/PM). */

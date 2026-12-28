@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { WORLD_CITIES, cityDateString, dayOffsetBetween, formatCityTime } from "../src/os/worldClock.ts";
+import { DEFAULT_WORLD_CITY_IDS, WORLD_CITIES, cityDateString, dayOffsetBetween, formatCityTime, resolveWorldCities } from "../src/os/worldClock.ts";
 
 describe("WORLD_CITIES", () => {
   it("benzersiz kimlikler ve geçerli dilim adları taşır", () => {
@@ -9,6 +9,21 @@ describe("WORLD_CITIES", () => {
     for (const c of WORLD_CITIES) {
       assert.doesNotThrow(() => new Intl.DateTimeFormat("tr", { timeZone: c.tz }), c.tz);
     }
+  });
+});
+
+describe("resolveWorldCities", () => {
+  it("tanımsız girdide varsayılan sekiz şehri döner", () => {
+    assert.deepEqual(resolveWorldCities(undefined).map(c => c.id), DEFAULT_WORLD_CITY_IDS);
+  });
+
+  it("kanonik sıraya dizer, bilinmeyen ve yinelenenleri eler", () => {
+    const got = resolveWorldCities(["tokyo", "istanbul", "tokyo", "atlantis"]).map(c => c.id);
+    assert.deepEqual(got, ["istanbul", "tokyo"]);
+  });
+
+  it("boş seçim boş liste döner", () => {
+    assert.deepEqual(resolveWorldCities([]), []);
   });
 });
 
