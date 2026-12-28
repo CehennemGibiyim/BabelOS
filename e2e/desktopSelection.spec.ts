@@ -8,8 +8,9 @@ test("rubber-band dragging over empty desktop selects covering icons", async ({ 
   await expect(computer).toBeVisible();
   const box = await computer.boundingBox();
   if (!box) throw new Error("computer icon has no box");
-  // Drag from the empty area right of the icon column across the first icon.
-  await page.mouse.move(box.x + box.width + 120, box.y - 30);
+  // Drag from the empty area right of the icon column across the first icon
+  // (start stays below the top bar so the drag begins on the desktop).
+  await page.mouse.move(box.x + box.width + 120, box.y + 10);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width + 40, box.y + box.height + 30, { steps: 8 });
   await page.mouse.up();
