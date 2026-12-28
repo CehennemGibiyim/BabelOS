@@ -12,7 +12,7 @@ test("rubber-band dragging over empty desktop selects covering icons", async ({ 
   // (start stays below the top bar so the drag begins on the desktop).
   await page.mouse.move(box.x + box.width + 120, box.y + 10);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width + 40, box.y + box.height + 30, { steps: 8 });
+  await page.mouse.move(box.x + 10, box.y + box.height + 30, { steps: 8 });
   await page.mouse.up();
   await expect(computer).toHaveAttribute("data-selected", "true");
   // A plain click on empty desktop clears the selection again.
