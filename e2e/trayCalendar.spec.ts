@@ -32,3 +32,17 @@ test("saate tıklamak ay takvimini açar; bugün vurgulanır, aylar gezilir", as
   await page.locator("[data-clock-button]").click();
   await expect(cal).toHaveCount(0);
 });
+
+test("takvim baloncuğu dünya saatlerini de gösterir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+
+  const world = page.locator("[data-world-clock]");
+  await expect(world).toBeVisible();
+  await expect(world.locator("[data-city]")).toHaveCount(8);
+  // Her şehir satırı bir saat göstergesi taşır (HH:MM ya da HH.MM).
+  const istanbul = world.locator('[data-city="istanbul"]');
+  await expect(istanbul).toContainText(/İstanbul/);
+  const text = (await istanbul.textContent()) ?? "";
+  expect(text).toMatch(/\d{1,2}[:.]\d{2}/);
+});
