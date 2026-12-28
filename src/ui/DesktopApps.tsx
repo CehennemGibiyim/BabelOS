@@ -22,7 +22,12 @@ const NO_EXTRA_SHORTCUTS: string[] = [];
 const NO_ICON_ORDER: string[] = [];
 const utilities = ["monitor", "settings"];
 
-export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortBy?: "default" | "name"; autoArrange?: boolean }) {
+export function DesktopIcons({ sortBy = "default", autoArrange = true, selected, onToggleSelect, onActivate }: {
+  sortBy?: "default" | "name"; autoArrange?: boolean;
+  selected?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onActivate?: () => void;
+}) {
   const t = useT();
   const open = useOS(s => s.openApp);
   const iconSize = useOS(s => s.settings.iconSize) ?? "medium";
@@ -70,10 +75,16 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true }: { sortB
       {orderedApps.map(app => {
         const label = shortcutNames[app.id]?.trim() || app.name;
         return <button key={app.id} className="desktop-shortcut" title={label} data-app={app.id} draggable={!autoArrange}
+          data-selected={selected?.has(app.id) ? "true" : undefined} aria-pressed={selected?.has(app.id) ?? false}
           onDragStart={e => { if (!autoArrange) { e.dataTransfer.setData("application/x-babelos-shortcut", app.id); e.dataTransfer.effectAllowed = "move"; } }}
           onDragOver={e => { if (e.dataTransfer.types.includes("application/x-babelos-shortcut")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
           onDrop={e => { const source = e.dataTransfer.getData("application/x-babelos-shortcut"); if (source) { e.preventDefault(); e.stopPropagation(); reorderShortcut(source, app.id); } }}
-          onClick={() => app.id === "computer" ? open("files", { path: "/" }) : open(app.id)}>
+          onClick={e => {
+            // Ctrl/Cmd+tık çoklu seçimi değiştirir; sıradan tık eskisi gibi açar.
+            if ((e.metaKey || e.ctrlKey) && onToggleSelect) { e.preventDefault(); onToggleSelect(app.id); return; }
+            onActivate?.();
+            if (app.id === "computer") open("files", { path: "/" }); else open(app.id);
+          }}>
           <AppIcon id={app.id} />
           <span className="shortcut-text">{label}</span>
         </button>;
