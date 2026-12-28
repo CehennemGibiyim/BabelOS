@@ -253,6 +253,8 @@
   transition: background-color .16s;
 }
 .desktop-shortcut:hover, .desktop-shortcut:focus-visible { background: #e0eeff13; border-color: #e0eeff19; }
+.desktop-shortcut[data-selected="true"] { background: #7fb2ff30; border-color: #7fb2ff66; }
+.desktop-rubber { position: fixed; z-index: 5; border: 1px solid #7fb2ff88; background: #7fb2ff22; pointer-events: none; }
 .desktop-shortcut .app-icon {
   width: clamp(43px, 6.15vh, 60px);
   filter: drop-shadow(0 3px 4px #0009);

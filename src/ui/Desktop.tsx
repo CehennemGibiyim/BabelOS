@@ -15,6 +15,7 @@ import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { WorkspaceOverview } from "./WorkspaceOverview";
 import { WindowSwitcher } from "./WindowSwitcher";
 import { switcherStartIndex, switcherWindowIds } from "../os/windowSwitcher";
+import { idsInRubber, rubberRect, toggleInSet, type RubberRect } from "../os/desktopSelection";
 import { moveNavIndex, workspaceDigitFromCode } from "../os/workspaceCards";
 import { MenuBar } from "./MenuBar";
 import { Wallpaper } from "./Wallpaper";
@@ -73,12 +74,13 @@ function SceneControls({ immersive, toggleView }: { immersive: boolean; toggleVi
   );
 }
 
-function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoArrange, setAutoArrange, refresh }: {
+function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoArrange, setAutoArrange, refresh, selected, onClearSelection }: {
   x: number; y: number; close: () => void;
   targetApp: { id: string; name: string } | null;
   onProps: (app: { id: string; name: string }) => void;
   sortBy: "default" | "name"; setSortBy: (value: "default" | "name") => void;
   autoArrange: boolean; setAutoArrange: (value: boolean) => void; refresh: () => void;
+  selected?: ReadonlySet<string>; onClearSelection?: () => void;
 }) {
   const t = useT();
   const [folder, setFolder] = useState(false);
@@ -187,6 +189,17 @@ function ContextMenu({ x, y, close, targetApp, onProps, sortBy, setSortBy, autoA
               os.patchSettings({ desktopExtraShortcuts: (os.settings.desktopExtraShortcuts ?? []).filter(id => id !== targetApp.id) });
             }}><Trash2 />{t("desk.removeShortcut")}</button>
           )}
+          {selected && selected.size > 1 && selected.has(targetApp.id) && (() => {
+            const removable = [...selected].filter(id => (extraShortcuts ?? []).includes(id));
+            return removable.length > 1 ? (
+              <button className="menu-option" data-remove-many onClick={() => {
+                close();
+                const os = useOS.getState();
+                os.patchSettings({ desktopExtraShortcuts: (os.settings.desktopExtraShortcuts ?? []).filter(id => !selected.has(id)) });
+                onClearSelection?.();
+              }}><Trash2 />{t("desk.removeMany", { n: removable.length })}</button>
+            ) : null;
+          })()}
           {targetApp.id.startsWith("custom:") && (
             <button className="menu-option" onClick={() => {
               if (!window.confirm(t("ctx.uninstallConfirm", { name: targetApp.name }))) return;
@@ -238,6 +251,9 @@ export function Desktop() {
   /* Alt+Tab hızlı geçişi: açıkken seçili pencere kimliği, kapalıyken null. */
   const [switchId, setSwitchId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  /* Masaüstü simge çoklu seçimi (rubber-band + Ctrl/Cmd+tık). */
+  const [deskSel, setDeskSel] = useState<ReadonlySet<string>>(() => new Set());
+  const [rubber, setRubber] = useState<RubberRect | null>(null);
   const [desktopSort, setDesktopSort] = useState<"default" | "name">(() => settings.desktopSort ?? "default");
   const [autoArrange, setAutoArrange] = useState(() => settings.autoArrangeIcons ?? true);
   const [desktopRefresh, setDesktopRefresh] = useState(0);
@@ -512,6 +528,33 @@ export function Desktop() {
   return (
     <main className={`desktop ${immersive ? "immersive" : ""} ${active ? "has-windows" : ""}`} dir={isRtl(settings.locale) ? "rtl" : "ltr"}
       style={{ "--accent": settings.accent } as CSSProperties}
+      onPointerDown={e => {
+        // Boş masaüstü alanında sürükleme = rubber-band çoklu seçim; düz tıklama seçimi temizler.
+        if (immersive || launcher || spotlight || startMenu || overview || e.button !== 0) return;
+        const el = e.target as Element;
+        if (el.closest(".os-window, .system-bar, .dock, .desktop-shortcut, .menu-dismiss, .tray-popup, .scene-controls, button, a, input, textarea, select, [contenteditable]")) return;
+        const sx = e.clientX, sy = e.clientY;
+        let moved = false;
+        const items = () => [...document.querySelectorAll<HTMLElement>(".desktop-shortcut")].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { id: n.dataset.app ?? "", rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+        }).filter(it => it.id);
+        const move = (ev: PointerEvent) => {
+          if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) <= 4) return;
+          moved = true;
+          const rect = rubberRect(sx, sy, ev.clientX, ev.clientY);
+          setRubber(rect);
+          setDeskSel(new Set(idsInRubber(items(), rect)));
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          setRubber(null);
+          if (!moved) setDeskSel(new Set());
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      }}
       onContextMenu={e => {
         if (immersive || launcher || spotlight || startMenu || (e.target as Element).closest(".os-window, .system-bar, .dock, .scene-controls")) return;
         e.preventDefault();
@@ -543,7 +586,10 @@ export function Desktop() {
             style={{ opacity: 1 - settings.brightness }} />
         )}
         {settings.showClock && <Clock />}
-        {settings.showIcons && <DesktopIcons key={desktopRefresh} sortBy={desktopSort} autoArrange={autoArrange} />}
+        {settings.showIcons && <DesktopIcons key={desktopRefresh} sortBy={desktopSort} autoArrange={autoArrange} selected={deskSel}
+          onToggleSelect={(id) => setDeskSel(prev => toggleInSet(prev, id))}
+          onActivate={() => setDeskSel(prev => prev.size ? new Set() : prev)} />}
+        {rubber && <div className="desktop-rubber" data-desktop-rubber style={{ left: rubber.left, top: rubber.top, width: rubber.right - rubber.left, height: rubber.bottom - rubber.top }} />}
         <div className="desktop-windows">
           {windows.map(w => (
             <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
@@ -553,7 +599,7 @@ export function Desktop() {
         {menu && <ContextMenu {...menu} targetApp={menuTargetApp} onProps={setAppProps} sortBy={desktopSort}
           setSortBy={value => { setDesktopSort(value); useOS.getState().patchSettings({ desktopSort: value }); }}
           autoArrange={autoArrange} setAutoArrange={value => { setAutoArrange(value); useOS.getState().patchSettings({ autoArrangeIcons: value }); }}
-          refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} />}
+          refresh={() => setDesktopRefresh(value => value + 1)} close={() => setMenu(null)} selected={deskSel} onClearSelection={() => setDeskSel(new Set())} />}
         {appProps && (() => {
           const meta = appMeta(appProps.id);
           const defaultShortcutName = appProps.id === "computer" ? t("files.nav.computer") : appProps.id.startsWith("custom:") ? appProps.name : t(`app.${appProps.id}`);
