@@ -10,6 +10,7 @@ import { Appearance } from "./Appearance";
 import { AppIcon } from "./AppIcon";
 import { BatteryIndicator, useBattery } from "./BatteryIndicator";
 import { TrayCalendar } from "./TrayCalendar";
+import { isQuietNow } from "../os/quietHours";
 
 function LanguageMenu({ close }: { close: () => void }) {
   const locale = useOS(s => s.settings.locale);
@@ -151,6 +152,14 @@ export function MenuBar() {
   const dismissNotifHistory = useOS(s => s.dismissNotifHistory);
   const markNotifsRead = useOS(s => s.markNotifsRead);
   const unreadNotifs = notifHistory.filter((n) => !n.read).length;
+  // Sessiz saat aralığı sınırında zil simgesinin canlı güncellenmesi için.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = window.setTimeout(update, 60000 - (Date.now() % 60000));
+    return () => window.clearTimeout(timer);
+  }, [now]);
+  const quietNow = isQuietNow(settings, now);
   const bar = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   /** Tepsi göstergesi sağ tık menüsü (her göstergenin kendi öğeleri var). */
@@ -281,15 +290,15 @@ export function MenuBar() {
         </button>
         <button
           className="tray-button tray-notif"
-          title={settings.quietNotifications ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
-          aria-label={settings.quietNotifications ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
+          title={quietNow ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
+          aria-label={quietNow ? `${t("notif.center")} · ${t("quick.quiet")}` : t("notif.center")}
           aria-expanded={panel === "notif"}
           onClick={() => { const opening = panel !== "notif"; toggle("notif"); if (opening) markNotifsRead(); }}
           data-notif-button
           data-notif-unread={unreadNotifs}
         >
-          {settings.quietNotifications ? <BellOff size={15} /> : <Bell size={15} />}
-          {!settings.quietNotifications && unreadNotifs > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(unreadNotifs, 9)}</span>}
+          {quietNow ? <BellOff size={15} /> : <Bell size={15} />}
+          {!quietNow && unreadNotifs > 0 && <span className="tray-badge" aria-hidden="true">{Math.min(unreadNotifs, 9)}</span>}
         </button>
         {panel === "quick" && (
           <div className="tray-popup quick-popup" role="dialog" aria-label={t("quick.title")} data-quick-panel>
@@ -316,6 +325,7 @@ export function MenuBar() {
                 ["showClock", t("quick.clock")],
                 ["clock24", t("quick.clock24")],
                 ["quietNotifications", t("quick.quiet")],
+                ["quietHoursEnabled", t("quick.quietHours")],
               ] as const).map(([key, label]) => (
                 <button key={key} type="button" className={`quick-toggle${settings[key] ? " on" : ""}`}
                   aria-pressed={settings[key]} data-quick-toggle={key}

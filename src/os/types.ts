@@ -99,6 +99,12 @@ export interface Settings {
   worldClockCities?: string[];
   /** Sessiz saatler: bildirim geçmişini korur, açılır bildirimleri susturur. */
   quietNotifications?: boolean;
+  /** Zamanlanmış sessiz saatler etkin mi (aşağıdaki aralığa göre). */
+  quietHoursEnabled?: boolean;
+  /** Sessiz aralığın başlangıcı (gün içi dakika, 0–1439). */
+  quietStartMin?: number;
+  /** Sessiz aralığın bitişi (gün içi dakika, 0–1439). */
+  quietEndMin?: number;
   /** Saat biçimi: true = 24 saat, false = 12 saat (AM/PM). */
   clock24: boolean;
   /** Arayüz ölçeği (erişilebilirlik — büyük metin): 0.8–1.5. */

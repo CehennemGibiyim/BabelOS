@@ -4,6 +4,7 @@ import { useCustom } from "./custom";
 import { appPolicyReason } from "./extensionPolicy";
 import { useTrust } from "./trust";
 import { pushRecentApp } from "./recentApps";
+import { isQuietNow } from "./quietHours";
 
 const customApps = () => {
   try {
@@ -169,6 +170,9 @@ function loadSettings(): Settings {
     showClock: true,
     worldClockCities: ["istanbul", "london", "berlin", "dubai", "tokyo", "sydney", "newyork", "losangeles"],
     quietNotifications: false,
+    quietHoursEnabled: false,
+    quietStartMin: 22 * 60,
+    quietEndMin: 7 * 60,
     startMenuPosition: "left",
     dockAlignment: "center",
     clock24: true,
@@ -375,7 +379,7 @@ export const useOS = create<OSState>((set, get) => ({
 
   notify: (title, body = "", icon = "🜁", tone = "info") => {
     const n: Notification = { id: Math.random().toString(36).slice(2), title, body, icon, tone, at: Date.now(), read: false };
-    const quiet = get().settings.quietNotifications === true;
+    const quiet = isQuietNow(get().settings, new Date());
     set((s) => ({
       notifications: quiet ? s.notifications : [n, ...s.notifications].slice(0, 5),
       notifHistory: [n, ...(s.notifHistory ?? [])].slice(0, 100),
