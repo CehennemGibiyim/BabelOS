@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { addMonths, isSameDay, monthGrid, weekStartForLocale, type CalCell } from "../os/calendar";
+import { WorldClock } from "./WorldClock";
 
 /** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün. */
 export function TrayCalendar() {
@@ -64,6 +65,7 @@ export function TrayCalendar() {
           }),
         )}
       </div>
+      <WorldClock />
     </div>
   );
 }
