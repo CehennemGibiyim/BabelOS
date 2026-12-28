@@ -16,6 +16,7 @@ import { fetchBabeldAudio, setAudioMuted, setAudioVolume, setDefaultAudio, type 
 import { installReadyApp, READY_APPS } from "../os/forge";
 import { blockDeviceAction, collectHardwareReport, type HardwareReport } from "../os/hardware";
 import { operateDrive } from "../os/hostStorage";
+import { WORLD_CITIES, resolveWorldCities } from "../os/worldClock";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
@@ -797,6 +798,30 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                   />
                 </label>
               ))}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-world-city-picker>
+                <div className="mb-2 text-[12.5px] font-semibold">{t("tray.world.title")}</div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                  {WORLD_CITIES.map((city) => {
+                    const checked = resolveWorldCities(settings.worldClockCities).some(c => c.id === city.id);
+                    return (
+                      <label key={city.id} className="flex cursor-pointer items-center justify-between gap-2 text-[12.5px]">
+                        <span>{t(`tray.world.${city.id}`)}</span>
+                        <input
+                          type="checkbox"
+                          data-world-city={city.id}
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked
+                              ? (settings.worldClockCities ?? []).filter(id => id !== city.id)
+                              : [...resolveWorldCities(settings.worldClockCities).map(c => c.id), city.id];
+                            patchSettings({ worldClockCities: resolveWorldCities(next).map(c => c.id) });
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
                 <div className="mb-2 text-[12.5px] font-semibold">{t("cp.wallpaper")}</div>
                 <Appearance />

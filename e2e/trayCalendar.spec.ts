@@ -46,3 +46,24 @@ test("takvim baloncuğu dünya saatlerini de gösterir", async ({ page }) => {
   const text = (await istanbul.textContent()) ?? "";
   expect(text).toMatch(/\d{1,2}[:.]\d{2}/);
 });
+
+test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.desktop-shortcut[data-app="control"]').click();
+  const cp = page.getByRole("dialog", { name: "Denetim Masası" }).first();
+  await expect(cp).toBeVisible();
+  await cp.getByRole("button", { name: "Görünüm", exact: true }).click();
+  const picker = cp.locator("[data-world-city-picker]");
+  await expect(picker).toBeVisible();
+  // Tokyo'yu kaldır, Paris'i ekle.
+  await picker.locator('[data-world-city="tokyo"]').click();
+  await picker.locator('[data-world-city="paris"]').click();
+  await page.keyboard.press("Escape");
+
+  await page.locator("[data-clock-button]").click();
+  const world = page.locator("[data-world-clock]");
+  await expect(world).toBeVisible();
+  await expect(world.locator('[data-city="paris"]')).toBeVisible();
+  await expect(world.locator('[data-city="tokyo"]')).toHaveCount(0);
+  await expect(world.locator('[data-city="istanbul"]')).toBeVisible();
+});
