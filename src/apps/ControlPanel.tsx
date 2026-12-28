@@ -17,6 +17,7 @@ import { installReadyApp, READY_APPS } from "../os/forge";
 import { blockDeviceAction, collectHardwareReport, type HardwareReport } from "../os/hardware";
 import { operateDrive } from "../os/hostStorage";
 import { WORLD_CITIES, resolveWorldCities } from "../os/worldClock";
+import { formatMinutesToTime, parseTimeToMinutes } from "../os/quietHours";
 import { Btn, Panel, Segmented } from "../ui/kit";
 import { Appearance } from "../ui/Appearance";
 import { AppIcon } from "../ui/AppIcon";
@@ -798,6 +799,35 @@ export default function ControlPanel({ win }: { win: WindowState }) {
                   />
                 </label>
               ))}
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-quiet-hours>
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span className="text-[12.5px] font-semibold">{t("cp.quietHours")}</span>
+                  <input
+                    type="checkbox"
+                    data-quiet-hours-enabled
+                    checked={settings.quietHoursEnabled === true}
+                    onChange={(e) => patchSettings({ quietHoursEnabled: e.target.checked })}
+                  />
+                </label>
+                <div className="mt-2 flex items-center gap-2 text-[12.5px]">
+                  <span>{t("cp.quietStart")}</span>
+                  <input
+                    type="time"
+                    data-quiet-start
+                    disabled={settings.quietHoursEnabled !== true}
+                    value={formatMinutesToTime(settings.quietStartMin ?? 22 * 60)}
+                    onChange={(e) => { const m = parseTimeToMinutes(e.target.value); if (m !== null) patchSettings({ quietStartMin: m }); }}
+                  />
+                  <span>{t("cp.quietEnd")}</span>
+                  <input
+                    type="time"
+                    data-quiet-end
+                    disabled={settings.quietHoursEnabled !== true}
+                    value={formatMinutesToTime(settings.quietEndMin ?? 7 * 60)}
+                    onChange={(e) => { const m = parseTimeToMinutes(e.target.value); if (m !== null) patchSettings({ quietEndMin: m }); }}
+                  />
+                </div>
+              </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3" data-world-city-picker>
                 <div className="mb-2 text-[12.5px] font-semibold">{t("tray.world.title")}</div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
