@@ -4,6 +4,7 @@ import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from ".
 import { compareFileEntries, type FileSortMode } from "../os/fileSort";
 import { isFavoriteFolder, resolveFavoriteFolders, toggleFavoriteFolder } from "../os/favoriteFolders";
 import { pushRecentFile } from "../os/recentFiles";
+import { settingsTextMatches } from "../os/settingsSearch";
 import { getDriveInventory, operateDrive, type DriveInventory } from "../os/hostStorage";
 import { installFromDiskPath } from "../os/packages";
 import { useT } from "../os/i18n";
@@ -113,6 +114,7 @@ export function Files({ win }: { win: WindowState }) {
   const [addressValue, setAddressValue] = useState(initialPath);
   const [sels, setSels] = useState<string[]>([]);
   const [sortMode, setSortMode] = useState<FileSortMode>("nameAsc");
+  const [fileQuery, setFileQuery] = useState("");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const lastIdxRef = useRef<number | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
@@ -127,13 +129,13 @@ export function Files({ win }: { win: WindowState }) {
   const [creating, setCreating] = useState<null | "dir" | "file">(null);
   const [name, setName] = useState("");
   // Seçim yalnız görünen listeye aittir: klasör/görünüm değişince Delete görünmeyen öğeyi silmemeli.
-  useEffect(() => { setSels([]); lastIdxRef.current = null; }, [cwd, view]);
+  useEffect(() => { setSels([]); lastIdxRef.current = null; setFileQuery(""); }, [cwd, view]);
   const usage = useMemo(() => diskUsage(fs), [fs]);
   const items = useMemo(() => {
     const entries = [...listDir(fs, cwd)];
     entries.sort((a, b) => compareFileEntries(a, b, sortMode, settings.locale));
-    return entries;
-  }, [fs, cwd, sortMode, settings.locale]);
+    return entries.filter((e) => settingsTextMatches(e.name, fileQuery));
+  }, [fs, cwd, sortMode, settings.locale, fileQuery]);
   const selNode = sel && parentOf(sel) === normalize(cwd) ? getNode(fs, sel) : null;
   const isSvg = selNode?.type === "file" && selNode.name.toLowerCase().endsWith(".svg");
   const isImage = selNode?.type === "file" && (selNode.content ?? "").startsWith("data:image/");
@@ -359,6 +361,9 @@ export function Files({ win }: { win: WindowState }) {
                 className="ms-auto shrink-0 rounded-md px-1.5 py-1 text-white/45 hover:bg-white/10 hover:text-white">⌕</button>
             </>}
           </div>
+          <input data-file-search type="search" value={fileQuery} onChange={e => setFileQuery(e.target.value)}
+            placeholder={t("files.search")} aria-label={t("files.search")}
+            className="w-28 shrink-0 rounded-md border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-white/85 placeholder:text-white/35 focus:border-white/25 focus:outline-none" />
           <select aria-label={t("files.sortBy")} value={sortMode} onChange={e => setSortMode(e.target.value as typeof sortMode)}
             className="max-w-28 rounded-md border border-white/10 bg-slate-900 px-2 py-1 text-[10.5px] text-white/70 focus:outline-none focus:ring-2 focus:ring-violet-400/50">
             <option value="nameAsc">{t("files.sort.nameAsc")}</option>
@@ -506,7 +511,7 @@ export function Files({ win }: { win: WindowState }) {
           <div ref={listHeading} tabIndex={-1} className="file-list-heading px-3 py-1 text-[11px] text-white/50" aria-label={t("files.folderAria", { path: normalize(cwd) })}>
             {view === "trash" ? t("files.trash.hint") : t("files.hint")}
           </div>
-          {view === "fs" && !items.length && <div className="p-6 text-center text-[12px] text-white/30">{t("files.empty")}</div>}
+          {view === "fs" && !items.length && <div className="p-6 text-center text-[12px] text-white/30">{fileQuery.trim() ? t("files.noMatch") : t("files.empty")}</div>}
           {view === "fs" && <div className={viewMode === "grid" ? "file-grid" : "space-y-0"} data-file-view={viewMode}>{items.map((n, idx) => {
             const path = normalize(`${cwd}/${n.name}`);
             return (
