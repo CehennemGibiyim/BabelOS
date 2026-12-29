@@ -14,6 +14,7 @@ import { APP_ICON_IDS, AppIcon } from "./AppIcon";
 import { DesktopIcons, Dock, Launcher, StartMenu } from "./DesktopApps";
 import { WorkspaceOverview } from "./WorkspaceOverview";
 import { WindowSwitcher } from "./WindowSwitcher";
+import { ShortcutHelp } from "./ShortcutHelp";
 import { switcherStartIndex, switcherWindowIds } from "../os/windowSwitcher";
 import { idsInRubber, rubberRect, toggleInSet, type RubberRect } from "../os/desktopSelection";
 import { moveNavIndex, workspaceDigitFromCode } from "../os/workspaceCards";
@@ -251,6 +252,7 @@ export function Desktop() {
   /* Alt+Tab hızlı geçişi: açıkken seçili pencere kimliği, kapalıyken null. */
   const [switchId, setSwitchId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [shortcutHelp, setShortcutHelp] = useState(false);
   /* Masaüstü simge çoklu seçimi (rubber-band + Ctrl/Cmd+tık). */
   const [deskSel, setDeskSel] = useState<ReadonlySet<string>>(() => new Set());
   const [rubber, setRubber] = useState<RubberRect | null>(null);
@@ -293,6 +295,7 @@ export function Desktop() {
         if (immersive && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
         setImmersive(false);
         setMenu(null);
+        setShortcutHelp(false);
         useOS.setState({ launcher: false, spotlight: false });
       }
       /* Hızlı geçiş açıkken Tab/ok tuşları seçimi gezdirir, Enter anında
@@ -345,6 +348,12 @@ export function Desktop() {
       }
       const target = e.target as HTMLElement | null;
       const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
+      /* Super+/: kısayol yardımcısı panelini aç/kapat. */
+      if (e.metaKey && e.code === "Slash" && !typing) {
+        e.preventDefault();
+        setShortcutHelp((v) => !v);
+        return;
+      }
       /* Super+rakam: doğrudan masaüstü seçimi (alan sayısını aşamaz);
          Super+Shift+rakam etkin alandaki en üst pencereyi taşır. */
       const wsDigit = workspaceDigitFromCode(e.code);
@@ -590,6 +599,7 @@ export function Desktop() {
           onToggleSelect={(id) => setDeskSel(prev => toggleInSet(prev, id))}
           onActivate={() => setDeskSel(prev => prev.size ? new Set() : prev)} />}
         {rubber && <div className="desktop-rubber" data-desktop-rubber style={{ left: rubber.left, top: rubber.top, width: rubber.right - rubber.left, height: rubber.bottom - rubber.top }} />}
+        {shortcutHelp && <ShortcutHelp onClose={() => setShortcutHelp(false)} />}
         <div className="desktop-windows">
           {windows.map(w => (
             <WindowFrame key={w.id} win={w} active={active?.id === w.id} hidden={(w.workspace ?? 1) !== activeWorkspace}>{renderApp(w)}</WindowFrame>
