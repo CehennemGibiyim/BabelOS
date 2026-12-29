@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   addDays,
   addMonths,
+  addYearsClamped,
   calendarNavTarget,
   isSameDay,
   monthGrid,
@@ -104,6 +105,18 @@ describe("weekRange", () => {
     const r = weekRange({ y: 2026, m: 0, d: 15 }, 0);
     assert.deepEqual(r[0], { y: 2026, m: 0, d: 11 });
     assert.deepEqual(r[6], { y: 2026, m: 0, d: 17 });
+  });
+});
+
+describe("addYearsClamped", () => {
+  it("yılı kaydırır, ay ve günü korur", () => {
+    assert.deepEqual(addYearsClamped({ y: 2026, m: 5, d: 15 }, 1), { y: 2027, m: 5, d: 15 });
+    assert.deepEqual(addYearsClamped({ y: 2026, m: 11, d: 31 }, -1), { y: 2025, m: 11, d: 31 });
+  });
+
+  it("29 Şubat'ı artık olmayan yılda 28 Şubat'a kıskaçlar", () => {
+    assert.deepEqual(addYearsClamped({ y: 2024, m: 1, d: 29 }, 1), { y: 2025, m: 1, d: 28 });
+    assert.deepEqual(addYearsClamped({ y: 2024, m: 1, d: 29 }, 4), { y: 2028, m: 1, d: 29 });
   });
 });
 

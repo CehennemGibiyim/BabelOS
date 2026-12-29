@@ -118,6 +118,38 @@ test("ok tuşları seçili günü gezdirir, odak taşınır, özet güncellenir"
   await expect(page.locator(":focus")).toHaveAttribute("data-day", await selectedIso());
 });
 
+test("yıl görünümü 12 ayı gösterir, güne tıklamak ay görünümüne döner", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+
+  await cal.locator('[data-cal-mode="year"]').click();
+  const grid = cal.locator("[data-year-grid]");
+  await expect(grid).toBeVisible();
+  await expect(grid.locator("[data-month]")).toHaveCount(12);
+  await expect(grid.locator("[data-today]")).toHaveCount(1);
+  await expect(grid.locator("[data-selected='true']")).toHaveCount(1);
+  // Yıl görünümünde dünya saatleri gizlenir (odaklı seçici).
+  await expect(cal.locator("[data-world-clock]")).toHaveCount(0);
+
+  const title = cal.locator("[data-calendar-title]");
+  const year = Number(((await title.textContent()) ?? "").trim());
+  expect(year).toBe(new Date().getFullYear());
+
+  // Sonraki yıl: başlık artar, bugün işareti kaybolur.
+  await cal.getByRole("button", { name: "Sonraki yıl" }).click();
+  await expect(title).toHaveText(String(year + 1));
+  await expect(grid.locator("[data-today]")).toHaveCount(0);
+
+  // Bir güne tıklamak ay görünümüne döner ve o günü seçer (ilk -15 = Ocak 15).
+  await grid.locator('[data-day$="-15"]').first().click();
+  await expect(grid).toBeHidden();
+  await expect(cal.locator("[data-selected='true']")).toHaveAttribute("data-day", `${year + 1}-01-15`);
+  await expect(title).toContainText(String(year + 1));
+  await expect(cal.locator("[data-world-clock]")).toBeVisible();
+});
+
 test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
   await page.goto("./");
   await page.locator('.desktop-shortcut[data-app="control"]').click();
