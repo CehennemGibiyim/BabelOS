@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
@@ -40,21 +40,27 @@ export function TrayCalendar() {
     setSelected(today);
   };
   const rootRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<string | null>(null);
   const isoOf = (c: CalCell) => `${c.y}-${String(c.m + 1).padStart(2, "0")}-${String(c.d).padStart(2, "0")}`;
   /* Ok tuşları gün/hafta, Home/End haftabaşı/sonu, PageUp/PageDown ay
      gezdirir; odak yeni seçili güne taşınır. Ay görünümünde görünüm
-     seçili ayın arkasından gider. */
+     seçili ayın arkasından gider. Odak, DOM commit'i sonrası effect ile
+     taşınır: ay geçişinde ızgara yeniden kurulurken rAF erken davranıp
+     odağı gövdeye düşürebiliyor (webkit). */
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const next = calendarNavTarget(selected, e.key, weekStart);
     if (!next) return;
     e.preventDefault();
+    pendingFocusRef.current = isoOf(next);
     setSelected(next);
     if (mode === "month") setView({ y: next.y, m: next.m });
-    const iso = isoOf(next);
-    window.requestAnimationFrame(() => {
-      rootRef.current?.querySelector<HTMLElement>(`[data-day="${iso}"]`)?.focus();
-    });
   };
+  useEffect(() => {
+    const iso = pendingFocusRef.current;
+    if (!iso) return;
+    pendingFocusRef.current = null;
+    rootRef.current?.querySelector<HTMLElement>(`[data-day="${iso}"]`)?.focus();
+  }, [selected, view, mode]);
   const selectedFullDate = new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(selected.y, selected.m, selected.d));
   const cellClass = (isToday: boolean, isSelected: boolean) =>
     `grid h-8 place-items-center rounded text-[12px] transition ${

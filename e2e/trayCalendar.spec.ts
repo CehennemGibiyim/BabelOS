@@ -103,6 +103,7 @@ test("ok tuşları seçili günü gezdirir, odak taşınır, özet güncellenir"
   await page.keyboard.press("ArrowDown");
   const day2 = await selectedIso();
   expect(new Date(`${day2}T00:00:00`).getTime() - new Date(`${day1}T00:00:00`).getTime()).toBe(7 * 86_400_000);
+  await expect(page.locator(":focus")).toHaveAttribute("data-day", day2);
 
   // Home: haftabaşına (TR için Pazartesi) döner.
   await page.keyboard.press("Home");
