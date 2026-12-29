@@ -13,6 +13,7 @@ import { MAX_RECENT_APPS } from "../os/recentApps";
 import { movePinnedApp, resolvePinnedApps, resolveStartPinned, togglePinnedApp, toggleStartPin } from "../os/startPins";
 import { aggregateRecentItems, jumpListFor } from "../os/jumpLists";
 import { workspaceDisplayName } from "../os/workspaceCards";
+import { nearestIconInDirection, type IconDirection } from "../os/desktopSelection";
 import type { WindowState } from "../os/types";
 
 export const DESKTOP_SHORTCUTS = ["computer", "files", "assistant", "terminal", "forge", "store", "control"] as const;
@@ -84,6 +85,22 @@ export function DesktopIcons({ sortBy = "default", autoArrange = true, selected,
             if ((e.metaKey || e.ctrlKey) && onToggleSelect) { e.preventDefault(); onToggleSelect(app.id); return; }
             onActivate?.();
             if (app.id === "computer") open("files", { path: "/" }); else open(app.id);
+          }}
+          onKeyDown={e => {
+            // Ok tuşları geometrik komşuya odak taşır; Home/End ilk/son simge.
+            const nodes = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(".desktop-shortcut") ?? [])];
+            if (e.key === "Home" || e.key === "End") {
+              e.preventDefault();
+              (e.key === "Home" ? nodes[0] : nodes[nodes.length - 1])?.focus();
+              return;
+            }
+            const dirs: Record<string, IconDirection> = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right" };
+            const dir = dirs[e.key];
+            if (!dir) return;
+            e.preventDefault();
+            const items = nodes.map(n => { const r = n.getBoundingClientRect(); return { id: n.dataset.app ?? "", cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; }).filter(it => it.id);
+            const nextId = nearestIconInDirection(items, app.id, dir);
+            if (nextId) nodes.find(n => n.dataset.app === nextId)?.focus();
           }}>
           <AppIcon id={app.id} />
           <span className="shortcut-text">{label}</span>

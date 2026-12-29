@@ -57,3 +57,49 @@ export function toggleInSet(set: ReadonlySet<string>, id: string): Set<string> {
   else next.add(id);
   return next;
 }
+
+/* ------------------------------------------------------------------ *
+ *  Klavye gezinmesi — ok tuşlarıyla simgeden simgeye odak taşıma.
+ *  Düzen (otomatik/elle) fark etmez: komşuluk merkez noktalarından
+ *  geometrik olarak bulunur.
+ * ------------------------------------------------------------------ */
+
+export type IconDirection = "up" | "down" | "left" | "right";
+
+const DIR_VECTORS: Record<IconDirection, { x: number; y: number }> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+/**
+ * Verilen yönden en yakın komşu simgeyi döner. Adaylar ana eksende
+ * ileride olmalı; skor ana eksen mesafesi + yan sapmanın 3 katıdır
+ * (aynı satır/sütundaki komşu çaprazdakine üstün gelir). Yoksa null.
+ */
+export function nearestIconInDirection(
+  items: { id: string; cx: number; cy: number }[],
+  currentId: string,
+  direction: IconDirection,
+): string | null {
+  const cur = items.find((it) => it.id === currentId);
+  if (!cur) return null;
+  const v = DIR_VECTORS[direction];
+  let best: string | null = null;
+  let bestScore = Infinity;
+  for (const it of items) {
+    if (it.id === currentId) continue;
+    const dx = it.cx - cur.cx;
+    const dy = it.cy - cur.cy;
+    const along = dx * v.x + dy * v.y;
+    if (along <= 4) continue;
+    const across = Math.abs(direction === "up" || direction === "down" ? dx : dy);
+    const score = along + across * 3;
+    if (score < bestScore) {
+      bestScore = score;
+      best = it.id;
+    }
+  }
+  return best;
+}
