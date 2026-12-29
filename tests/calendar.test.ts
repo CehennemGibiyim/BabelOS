@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  addDays,
   addMonths,
   isSameDay,
   monthGrid,
+  weekRange,
   weekStartForLocale,
 } from "../src/os/calendar.ts";
 
@@ -63,6 +65,44 @@ describe("weekStartForLocale", () => {
   it("bilinmeyen/bozuk dilde Pazartesi'ye düşer", () => {
     assert.equal(weekStartForLocale("xx"), 1);
     assert.equal(weekStartForLocale(""), 1);
+  });
+});
+
+describe("addDays", () => {
+  it("ay ve yıl sınırlarını aşar", () => {
+    assert.deepEqual(addDays({ y: 2026, m: 0, d: 31 }, 1), { y: 2026, m: 1, d: 1 });
+    assert.deepEqual(addDays({ y: 2026, m: 0, d: 1 }, -1), { y: 2025, m: 11, d: 31 });
+    assert.deepEqual(addDays({ y: 2026, m: 5, d: 15 }, 7), { y: 2026, m: 5, d: 22 });
+  });
+});
+
+describe("weekRange", () => {
+  it("7 gün döner ve haftabaşıyla başlar", () => {
+    // 15 Ocak 2026 Perşembe; Pazartesi başlangıçlı hafta 12 Ocak'ta başlar.
+    const r = weekRange({ y: 2026, m: 0, d: 15 }, 1);
+    assert.equal(r.length, 7);
+    assert.deepEqual(r[0], { y: 2026, m: 0, d: 12 });
+    assert.deepEqual(r[6], { y: 2026, m: 0, d: 18 });
+  });
+
+  it("ay sınırını aşan haftada komşu aydan günler içerir", () => {
+    // 1 Şubat 2026 Pazar; Pazartesi başlangıçlı hafta 26 Ocak'ta başlar.
+    const r = weekRange({ y: 2026, m: 1, d: 1 }, 1);
+    assert.deepEqual(r[0], { y: 2026, m: 0, d: 26 });
+    assert.deepEqual(r[6], { y: 2026, m: 1, d: 1 });
+  });
+
+  it("yıl sınırını aşar", () => {
+    const r = weekRange({ y: 2026, m: 0, d: 1 }, 1);
+    assert.deepEqual(r[0], { y: 2025, m: 11, d: 29 });
+    assert.deepEqual(r[6], { y: 2026, m: 0, d: 4 });
+  });
+
+  it("Pazar başlangıçlı haftayı destekler", () => {
+    // 15 Ocak 2026 Perşembe; Pazar başlangıcı 11 Ocak.
+    const r = weekRange({ y: 2026, m: 0, d: 15 }, 0);
+    assert.deepEqual(r[0], { y: 2026, m: 0, d: 11 });
+    assert.deepEqual(r[6], { y: 2026, m: 0, d: 17 });
   });
 });
 

@@ -55,3 +55,19 @@ export function monthGrid(year: number, month: number, weekStart: number): (CalC
 export function isSameDay(cell: CalCell, date: Date): boolean {
   return cell.y === date.getFullYear() && cell.m === date.getMonth() && cell.d === date.getDate();
 }
+
+/** Günü delta kadar kaydırır (ay/yıl sınırları dahil). */
+export function addDays(cell: CalCell, delta: number): CalCell {
+  const d = new Date(cell.y, cell.m, cell.d + delta);
+  return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate() };
+}
+
+/**
+ * Verilen günün bulunduğu haftanın 7 günü (hafta başıyla başlar).
+ * Ay/yıl sınırlarını aşan günler gerçek tarihlerdir (ızgaradaki null'lar gibi boş bırakılmaz).
+ */
+export function weekRange(cell: CalCell, weekStart: number): CalCell[] {
+  const shift = (new Date(cell.y, cell.m, cell.d).getDay() - weekStart + 7) % 7;
+  const start = addDays(cell, -shift);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}

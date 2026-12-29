@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { addMonths, isSameDay, monthGrid, weekStartForLocale, type CalCell } from "../os/calendar";
+import { addDays, addMonths, isSameDay, monthGrid, weekRange, weekStartForLocale, type CalCell } from "../os/calendar";
 import { WorldClock } from "./WorldClock";
 
 /** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün. */
@@ -13,15 +13,28 @@ export function TrayCalendar() {
   const today: CalCell = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
   const [view, setView] = useState({ y: today.y, m: today.m });
   const [selected, setSelected] = useState<CalCell>(today);
+  const [mode, setMode] = useState<"month" | "week">("month");
   const weekStart = weekStartForLocale(locale);
   const weeks = useMemo(() => monthGrid(view.y, view.m, weekStart), [view.y, view.m, weekStart]);
-  const title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(view.y, view.m, 1));
+  const week = useMemo(() => weekRange(selected, weekStart), [selected, weekStart]);
+  const fmtDay = (c: CalCell, withYear: boolean) =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", ...(withYear ? { year: "numeric" as const } : {}) })
+      .format(new Date(c.y, c.m, c.d));
+  const weekTitle = `${fmtDay(week[0], week[0].y !== week[6].y)} – ${fmtDay(week[6], true)}`;
+  const title = mode === "week" ? weekTitle
+    : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(view.y, view.m, 1));
   // 2026-01-04 bir Pazar; haftabaşı gününden başlayarak 7 günün kısa adı.
   const weekdayLabels = useMemo(
     () => Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2026, 0, 4 + ((weekStart + i) % 7)))),
     [locale, weekStart],
   );
-  const move = (delta: number) => setView((v) => { const n = addMonths(v.y, v.m, delta); return { y: n.year, m: n.month }; });
+  const move = (delta: number) => {
+    if (mode === "week") {
+      setSelected((s) => addDays(s, delta * 7));
+      return;
+    }
+    setView((v) => { const n = addMonths(v.y, v.m, delta); return { y: n.year, m: n.month }; });
+  };
   const goToday = () => {
     setView({ y: today.y, m: today.m });
     setSelected(today);
@@ -38,33 +51,59 @@ export function TrayCalendar() {
     <div>
       <div className="mb-1 flex items-center justify-between px-1">
         <button type="button" className="grid size-7 place-items-center rounded text-white/70 hover:bg-white/10 hover:text-white"
-          aria-label={t("tray.calendar.prev")} onClick={() => move(-1)}><ChevronLeft size={16} /></button>
+          aria-label={t(mode === "week" ? "tray.calendar.prevWeek" : "tray.calendar.prev")} onClick={() => move(-1)}><ChevronLeft size={16} /></button>
         <button type="button" className="rounded px-2 py-1 text-[13px] font-semibold text-white/90 hover:bg-white/10"
           data-calendar-title aria-label={t("tray.calendar.today")} title={t("tray.calendar.today")} onClick={goToday}>{title}</button>
         <button type="button" className="grid size-7 place-items-center rounded text-white/70 hover:bg-white/10 hover:text-white"
-          aria-label={t("tray.calendar.next")} onClick={() => move(1)}><ChevronRight size={16} /></button>
+          aria-label={t(mode === "week" ? "tray.calendar.nextWeek" : "tray.calendar.next")} onClick={() => move(1)}><ChevronRight size={16} /></button>
+      </div>
+      <div className="mb-1 flex justify-end gap-1 px-1" role="group" aria-label={t("tray.calendar.mode")}>
+        {(["month", "week"] as const).map((m) => (
+          <button key={m} type="button" data-cal-mode={m} aria-pressed={mode === m}
+            className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${mode === m ? "bg-[var(--accent,#7c5cff)] text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}
+            onClick={() => setMode(m)}>
+            {t(m === "month" ? "tray.calendar.monthView" : "tray.calendar.weekView")}
+          </button>
+        ))}
       </div>
       <div className="grid grid-cols-7 gap-0.5 px-1" aria-hidden="true">
         {weekdayLabels.map((label, i) => (
           <span key={i} className="grid h-6 place-items-center text-[10px] font-medium text-white/40">{label}</span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-0.5 px-1 pb-1">
-        {weeks.flatMap((week, wi) =>
-          week.map((cell, ci) => {
-            if (!cell) return <span key={`${wi}-${ci}`} aria-hidden="true" className="h-8" />;
+      {mode === "week" ? (
+        <div className="grid grid-cols-7 gap-0.5 px-1 pb-1" data-week-grid>
+          {week.map((cell) => {
             const isToday = isSameDay(cell, now);
             const isSelected = cell.y === selected.y && cell.m === selected.m && cell.d === selected.d;
             const iso = `${cell.y}-${String(cell.m + 1).padStart(2, "0")}-${String(cell.d).padStart(2, "0")}`;
+            const outsideMonth = cell.y !== selected.y || cell.m !== selected.m;
             return (
               <button key={iso} type="button" data-day={iso} data-today={isToday || undefined} data-selected={isSelected || undefined}
                 aria-current={isToday ? "date" : undefined}
                 aria-label={new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(cell.y, cell.m, cell.d))}
-                className={cellClass(isToday, isSelected)} onClick={() => setSelected(cell)}>{cell.d}</button>
+                className={`${cellClass(isToday, isSelected)}${outsideMonth && !isToday && !isSelected ? " opacity-40" : ""}`} onClick={() => setSelected(cell)}>{cell.d}</button>
             );
-          }),
-        )}
-      </div>
+          })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-7 gap-0.5 px-1 pb-1">
+          {weeks.flatMap((weekRow, wi) =>
+            weekRow.map((cell, ci) => {
+              if (!cell) return <span key={`${wi}-${ci}`} aria-hidden="true" className="h-8" />;
+              const isToday = isSameDay(cell, now);
+              const isSelected = cell.y === selected.y && cell.m === selected.m && cell.d === selected.d;
+              const iso = `${cell.y}-${String(cell.m + 1).padStart(2, "0")}-${String(cell.d).padStart(2, "0")}`;
+              return (
+                <button key={iso} type="button" data-day={iso} data-today={isToday || undefined} data-selected={isSelected || undefined}
+                  aria-current={isToday ? "date" : undefined}
+                  aria-label={new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(cell.y, cell.m, cell.d))}
+                  className={cellClass(isToday, isSelected)} onClick={() => setSelected(cell)}>{cell.d}</button>
+              );
+            }),
+          )}
+        </div>
+      )}
       <WorldClock />
     </div>
   );
