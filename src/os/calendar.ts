@@ -72,6 +72,13 @@ export function weekRange(cell: CalCell, weekStart: number): CalCell[] {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
+/** Yılı delta kadar kaydırır; 29 Şubat artık olmayan yılda 28 Şubat'a kıskaçlanır. */
+export function addYearsClamped(cell: CalCell, delta: number): CalCell {
+  const y = cell.y + delta;
+  const last = new Date(y, cell.m + 1, 0).getDate();
+  return { y, m: cell.m, d: Math.min(cell.d, last) };
+}
+
 /** Aynı gün numarasını hedef aya taşır; ay kısaysa son güne kıskaçlanır (31 Oca → 28 Şub). */
 function addMonthsClamped(cell: CalCell, delta: number): CalCell {
   const t = addMonths(cell.y, cell.m, delta);
