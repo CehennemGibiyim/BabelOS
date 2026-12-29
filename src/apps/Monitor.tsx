@@ -6,6 +6,7 @@ import { BABELD_API, apiBase } from "../os/babeld";
 import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
 import { perfSeriesPath, perfStats, pushPerfSample, type PerfSample } from "../os/perfHistory";
 import { fetchStartupEntries, setStartupEnabled, type StartupEntry } from "../os/startup";
+import { settingsTextMatches } from "../os/settingsSearch";
 import type { WindowState } from "../os/types";
 
 export function Monitor({ win }: { win?: WindowState }) {
@@ -13,6 +14,8 @@ export function Monitor({ win }: { win?: WindowState }) {
   const { processes, log, kill, openApp, settings, notify } = useOS();
   const [tick, setTick] = useState(0);
   const [hist, setHist] = useState<number[]>([]);
+  // Süreç araması: kabuk + ana bilgisayar tablolarını aynı sorguyla süzer.
+  const [procQuery, setProcQuery] = useState("");
 
   /* Dock atlama listesinden "Başlangıç uygulamaları" ile açıldıysa
      paneli görünüme kaydır (bir kez). */
@@ -151,6 +154,12 @@ export function Monitor({ win }: { win?: WindowState }) {
   const cpuPath = perfSeriesPath(perf, "cpu", 600, 150);
   const memPath = perfSeriesPath(perf, "mem", 600, 150);
   const stats = perfStats(perf);
+  const filteredProcesses = processes.filter((p) =>
+    settingsTextMatches(`${p.title} ${p.kind} ${p.pid}`, procQuery),
+  );
+  const filteredHostProcs = hostProcs
+    ? hostProcs.filter((proc) => settingsTextMatches(`${proc.name} ${proc.user} ${proc.pid}`, procQuery))
+    : null;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -230,7 +239,12 @@ export function Monitor({ win }: { win?: WindowState }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 px-4 pb-4 lg:grid-cols-[1.4fr_1fr]">
-        <Panel title={t("mon.procTable", { count: processes.length })}>
+        <Panel title={t("mon.procTable", { count: filteredProcesses.length })}>
+          <div className="mb-2">
+            <input data-proc-search type="search" value={procQuery} onChange={(e) => setProcQuery(e.target.value)}
+              placeholder={t("mon.procSearch")} aria-label={t("mon.procSearch")}
+              className="w-full rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1.5 text-[12px] text-white/85 placeholder:text-white/35 focus:border-white/25 focus:outline-none" />
+          </div>
           <div className="overflow-hidden rounded-xl border border-white/[0.08]">
             <table className="w-full text-[12px]">
               <thead className="bg-white/[0.05] text-white/45">
@@ -244,7 +258,7 @@ export function Monitor({ win }: { win?: WindowState }) {
                 </tr>
               </thead>
               <tbody>
-                {processes.map((p) => (
+                {filteredProcesses.map((p) => (
                   <tr key={p.pid} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
                     <td className="p-2 font-mono text-white/45">{p.pid}</td>
                     <td className="p-2">
@@ -263,6 +277,11 @@ export function Monitor({ win }: { win?: WindowState }) {
                     </td>
                   </tr>
                 ))}
+                {filteredProcesses.length === 0 && (
+                  <tr className="border-t border-white/[0.06]">
+                    <td colSpan={6} className="p-2 text-center text-white/45">{t("mon.procNoMatch")}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -301,7 +320,7 @@ export function Monitor({ win }: { win?: WindowState }) {
                   {t("mon.hostUnavailable", { error: hostError })}
                 </p>
               )}
-              {hostProcs && (hostProcs.length ? (
+              {filteredHostProcs && (filteredHostProcs.length ? (
                 <div className="overflow-hidden rounded-xl border border-white/[0.08]">
                   <table className="w-full text-[12px]">
                     <thead className="bg-white/[0.05] text-white/45">
@@ -316,7 +335,7 @@ export function Monitor({ win }: { win?: WindowState }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {hostProcs.map((proc) => (
+                      {filteredHostProcs.map((proc) => (
                         <tr key={proc.pid} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
                           <td className="p-2 font-mono text-white/45">{proc.pid}</td>
                           <td className="p-2">
@@ -341,7 +360,7 @@ export function Monitor({ win }: { win?: WindowState }) {
                   </table>
                 </div>
               ) : (
-                <p className="py-3 text-[12px] text-white/50">{t("mon.hostEmpty")}</p>
+                <p className="py-3 text-[12px] text-white/50">{procQuery.trim() ? t("mon.procNoMatch") : t("mon.hostEmpty")}</p>
               ))}
             </>
           )}

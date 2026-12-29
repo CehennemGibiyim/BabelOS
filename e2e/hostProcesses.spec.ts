@@ -26,6 +26,32 @@ test("Monitor performans geçmişi grafiği web demosunda örnek veriyle birikir
   await expect(chart.locator("svg path").first()).toBeAttached();
 });
 
+test("Monitor süreç araması tabloyu süzer (aksan duyarsız)", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="monitor"]').click();
+  const win = page.locator(".os-window").filter({ hasText: "Performans geçmişi" });
+  await expect(win).toBeVisible();
+
+  const search = win.locator("[data-proc-search]");
+  await expect(search).toBeVisible();
+  const rows = win.locator("tbody tr");
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(1);
+
+  // Eşleşmeyen sorgu: boş durum satırı görünür.
+  await search.fill("zzzz-yok-boyle-bir-surec");
+  await expect(win).toContainText("Eşleşen süreç yok");
+
+  // Aksansız yazım da eşleşir: "yoneticisi" → Görev Yöneticisi satırı.
+  await search.fill("yoneticisi");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Yöneticisi");
+
+  // Temizleyince tablo geri gelir.
+  await search.fill("");
+  await expect(rows).toHaveCount(total);
+});
+
 test("Monitor başlangıç bölümü web demosunda dürüstçe yok der", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="monitor"]').click();
