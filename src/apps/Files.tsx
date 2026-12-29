@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FolderOpen, HardDrive, LoaderCircle, Usb } from "lucide-react";
 import { diskUsage, formatBytes, getNode, listDir, normalize, parentOf } from "../os/fs";
+import { compareFileEntries, type FileSortMode } from "../os/fileSort";
 import { isFavoriteFolder, resolveFavoriteFolders, toggleFavoriteFolder } from "../os/favoriteFolders";
 import { pushRecentFile } from "../os/recentFiles";
 import { getDriveInventory, operateDrive, type DriveInventory } from "../os/hostStorage";
@@ -111,7 +112,7 @@ export function Files({ win }: { win: WindowState }) {
   const [addressEditing, setAddressEditing] = useState(false);
   const [addressValue, setAddressValue] = useState(initialPath);
   const [sels, setSels] = useState<string[]>([]);
-  const [sortMode, setSortMode] = useState<"nameAsc" | "nameDesc" | "type" | "modified">("nameAsc");
+  const [sortMode, setSortMode] = useState<FileSortMode>("nameAsc");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const lastIdxRef = useRef<number | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
@@ -130,19 +131,7 @@ export function Files({ win }: { win: WindowState }) {
   const usage = useMemo(() => diskUsage(fs), [fs]);
   const items = useMemo(() => {
     const entries = [...listDir(fs, cwd)];
-    const dirOrder = (a: typeof entries[number], b: typeof entries[number]) => Number(b.type === "dir") - Number(a.type === "dir");
-    entries.sort((a, b) => {
-      const folders = dirOrder(a, b);
-      if (folders) return folders;
-      if (sortMode === "nameDesc") return b.name.localeCompare(a.name, settings.locale, { sensitivity: "base" });
-      if (sortMode === "type") {
-        const extA = a.name.includes(".") ? a.name.split(".").pop()! : "";
-        const extB = b.name.includes(".") ? b.name.split(".").pop()! : "";
-        return extA.localeCompare(extB, settings.locale, { sensitivity: "base" }) || a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
-      }
-      if (sortMode === "modified") return b.modified - a.modified || a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
-      return a.name.localeCompare(b.name, settings.locale, { sensitivity: "base" });
-    });
+    entries.sort((a, b) => compareFileEntries(a, b, sortMode, settings.locale));
     return entries;
   }, [fs, cwd, sortMode, settings.locale]);
   const selNode = sel && parentOf(sel) === normalize(cwd) ? getNode(fs, sel) : null;
@@ -376,6 +365,7 @@ export function Files({ win }: { win: WindowState }) {
             <option value="nameDesc">{t("files.sort.nameDesc")}</option>
             <option value="type">{t("files.sort.type")}</option>
             <option value="modified">{t("files.sort.modified")}</option>
+            <option value="size">{t("files.sort.size")}</option>
           </select>
           <button type="button" aria-label={t(viewMode === "list" ? "files.view.grid" : "files.view.list")} title={t(viewMode === "list" ? "files.view.grid" : "files.view.list")}
             onClick={() => setViewMode(mode => mode === "list" ? "grid" : "list")}
