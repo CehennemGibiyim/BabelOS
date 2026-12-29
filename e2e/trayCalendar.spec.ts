@@ -77,6 +77,47 @@ test("hafta görünümü tek haftayı gösterir ve hafta hafta gezdirir", async 
   await expect(cal.locator("[data-cal-mode][aria-pressed='true']")).toHaveText("Ay");
 });
 
+test("ok tuşları seçili günü gezdirir, odak taşınır, özet güncellenir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+
+  const selectedIso = async () => (await cal.locator("[data-selected='true']").getAttribute("data-day")) ?? "";
+  const summary = cal.locator("[data-selected-date]");
+  await expect(summary).toBeVisible();
+  await expect(summary).toContainText(String(new Date().getFullYear()));
+
+  // Bugün hücresini odakla; ok tuşları seçimi ve odağı bir gün/hafta kaydırır.
+  await cal.locator("[data-today]").click();
+  const day0 = await selectedIso();
+  const t0 = new Date(`${day0}T00:00:00`).getTime();
+  const sum0 = (await summary.textContent()) ?? "";
+
+  await page.keyboard.press("ArrowRight");
+  const day1 = await selectedIso();
+  expect(new Date(`${day1}T00:00:00`).getTime() - t0).toBe(86_400_000);
+  await expect(page.locator(":focus")).toHaveAttribute("data-day", day1);
+  await expect(summary).not.toHaveText(sum0);
+
+  await page.keyboard.press("ArrowDown");
+  const day2 = await selectedIso();
+  expect(new Date(`${day2}T00:00:00`).getTime() - new Date(`${day1}T00:00:00`).getTime()).toBe(7 * 86_400_000);
+  await expect(page.locator(":focus")).toHaveAttribute("data-day", day2);
+
+  // Home: haftabaşına (TR için Pazartesi) döner.
+  await page.keyboard.press("Home");
+  const homeDate = new Date(`${await selectedIso()}T00:00:00`);
+  expect(homeDate.getDay()).toBe(1);
+
+  // PageDown: bir ay ileri (gün kıskaçlansa bile ay değişir).
+  const beforeMonth = homeDate.getMonth() + homeDate.getFullYear() * 12;
+  await page.keyboard.press("PageDown");
+  const pd = new Date(`${await selectedIso()}T00:00:00`);
+  expect(pd.getMonth() + pd.getFullYear() * 12).toBe(beforeMonth + 1);
+  await expect(page.locator(":focus")).toHaveAttribute("data-day", await selectedIso());
+});
+
 test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
   await page.goto("./");
   await page.locator('.desktop-shortcut[data-app="control"]').click();

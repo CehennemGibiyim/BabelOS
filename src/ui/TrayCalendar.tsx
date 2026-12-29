@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { addDays, addMonths, isSameDay, monthGrid, weekRange, weekStartForLocale, type CalCell } from "../os/calendar";
+import { addDays, addMonths, calendarNavTarget, isSameDay, monthGrid, weekRange, weekStartForLocale, type CalCell } from "../os/calendar";
 import { WorldClock } from "./WorldClock";
 
 /** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün. */
@@ -39,6 +39,29 @@ export function TrayCalendar() {
     setView({ y: today.y, m: today.m });
     setSelected(today);
   };
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<string | null>(null);
+  const isoOf = (c: CalCell) => `${c.y}-${String(c.m + 1).padStart(2, "0")}-${String(c.d).padStart(2, "0")}`;
+  /* Ok tuşları gün/hafta, Home/End haftabaşı/sonu, PageUp/PageDown ay
+     gezdirir; odak yeni seçili güne taşınır. Ay görünümünde görünüm
+     seçili ayın arkasından gider. Odak, DOM commit'i sonrası effect ile
+     taşınır: ay geçişinde ızgara yeniden kurulurken rAF erken davranıp
+     odağı gövdeye düşürebiliyor (webkit). */
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const next = calendarNavTarget(selected, e.key, weekStart);
+    if (!next) return;
+    e.preventDefault();
+    pendingFocusRef.current = isoOf(next);
+    setSelected(next);
+    if (mode === "month") setView({ y: next.y, m: next.m });
+  };
+  useEffect(() => {
+    const iso = pendingFocusRef.current;
+    if (!iso) return;
+    pendingFocusRef.current = null;
+    rootRef.current?.querySelector<HTMLElement>(`[data-day="${iso}"]`)?.focus();
+  }, [selected, view, mode]);
+  const selectedFullDate = new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(selected.y, selected.m, selected.d));
   const cellClass = (isToday: boolean, isSelected: boolean) =>
     `grid h-8 place-items-center rounded text-[12px] transition ${
       isToday
@@ -48,7 +71,7 @@ export function TrayCalendar() {
           : "text-white/75 hover:bg-white/10 hover:text-white"
     }`;
   return (
-    <div>
+    <div ref={rootRef} onKeyDown={onKeyDown}>
       <div className="mb-1 flex items-center justify-between px-1">
         <button type="button" className="grid size-7 place-items-center rounded text-white/70 hover:bg-white/10 hover:text-white"
           aria-label={t(mode === "week" ? "tray.calendar.prevWeek" : "tray.calendar.prev")} onClick={() => move(-1)}><ChevronLeft size={16} /></button>
@@ -82,7 +105,7 @@ export function TrayCalendar() {
               <button key={iso} type="button" data-day={iso} data-today={isToday || undefined} data-selected={isSelected || undefined}
                 aria-current={isToday ? "date" : undefined}
                 aria-label={new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(cell.y, cell.m, cell.d))}
-                className={`${cellClass(isToday, isSelected)}${outsideMonth && !isToday && !isSelected ? " opacity-40" : ""}`} onClick={() => setSelected(cell)}>{cell.d}</button>
+                className={`${cellClass(isToday, isSelected)}${outsideMonth && !isToday && !isSelected ? " opacity-40" : ""}`} onFocus={() => setSelected(cell)} onClick={() => setSelected(cell)}>{cell.d}</button>
             );
           })}
         </div>
@@ -98,12 +121,15 @@ export function TrayCalendar() {
                 <button key={iso} type="button" data-day={iso} data-today={isToday || undefined} data-selected={isSelected || undefined}
                   aria-current={isToday ? "date" : undefined}
                   aria-label={new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(cell.y, cell.m, cell.d))}
-                  className={cellClass(isToday, isSelected)} onClick={() => setSelected(cell)}>{cell.d}</button>
+                  className={cellClass(isToday, isSelected)} onFocus={() => setSelected(cell)} onClick={() => setSelected(cell)}>{cell.d}</button>
               );
             }),
           )}
         </div>
       )}
+      <div className="px-2 pb-2 pt-1 text-center text-[12px] font-medium text-white/75" data-selected-date aria-live="polite">
+        {selectedFullDate}
+      </div>
       <WorldClock />
     </div>
   );

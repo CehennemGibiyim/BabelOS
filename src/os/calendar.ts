@@ -71,3 +71,32 @@ export function weekRange(cell: CalCell, weekStart: number): CalCell[] {
   const start = addDays(cell, -shift);
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
+
+/** Aynı gün numarasını hedef aya taşır; ay kısaysa son güne kıskaçlanır (31 Oca → 28 Şub). */
+function addMonthsClamped(cell: CalCell, delta: number): CalCell {
+  const t = addMonths(cell.y, cell.m, delta);
+  const last = new Date(t.year, t.month + 1, 0).getDate();
+  return { y: t.year, m: t.month, d: Math.min(cell.d, last) };
+}
+
+export type CalendarNavKey =
+  | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"
+  | "Home" | "End" | "PageUp" | "PageDown";
+
+/**
+ * Klavye gezinme hedefi: oklar gün/hafta, Home/End haftabaşı/sonu,
+ * PageUp/PageDown ay kaydırır. Tanınmayan tuş → null.
+ */
+export function calendarNavTarget(cell: CalCell, key: string, weekStart: number): CalCell | null {
+  switch (key) {
+    case "ArrowLeft": return addDays(cell, -1);
+    case "ArrowRight": return addDays(cell, 1);
+    case "ArrowUp": return addDays(cell, -7);
+    case "ArrowDown": return addDays(cell, 7);
+    case "Home": return weekRange(cell, weekStart)[0];
+    case "End": return weekRange(cell, weekStart)[6];
+    case "PageUp": return addMonthsClamped(cell, -1);
+    case "PageDown": return addMonthsClamped(cell, 1);
+    default: return null;
+  }
+}

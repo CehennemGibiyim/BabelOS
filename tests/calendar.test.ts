@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   addDays,
   addMonths,
+  calendarNavTarget,
   isSameDay,
   monthGrid,
   weekRange,
@@ -103,6 +104,37 @@ describe("weekRange", () => {
     const r = weekRange({ y: 2026, m: 0, d: 15 }, 0);
     assert.deepEqual(r[0], { y: 2026, m: 0, d: 11 });
     assert.deepEqual(r[6], { y: 2026, m: 0, d: 17 });
+  });
+});
+
+describe("calendarNavTarget", () => {
+  const cell = { y: 2026, m: 0, d: 15 }; // 15 Ocak 2026 Perşembe
+
+  it("ok tuşları gün ve hafta gezdirir", () => {
+    assert.deepEqual(calendarNavTarget(cell, "ArrowRight", 1), { y: 2026, m: 0, d: 16 });
+    assert.deepEqual(calendarNavTarget(cell, "ArrowLeft", 1), { y: 2026, m: 0, d: 14 });
+    assert.deepEqual(calendarNavTarget(cell, "ArrowDown", 1), { y: 2026, m: 0, d: 22 });
+    assert.deepEqual(calendarNavTarget(cell, "ArrowUp", 1), { y: 2026, m: 0, d: 8 });
+  });
+
+  it("Home/End hafta başı ve sonuna gider", () => {
+    assert.deepEqual(calendarNavTarget(cell, "Home", 1), { y: 2026, m: 0, d: 12 });
+    assert.deepEqual(calendarNavTarget(cell, "End", 1), { y: 2026, m: 0, d: 18 });
+    assert.deepEqual(calendarNavTarget(cell, "Home", 0), { y: 2026, m: 0, d: 11 });
+    assert.deepEqual(calendarNavTarget(cell, "End", 0), { y: 2026, m: 0, d: 17 });
+  });
+
+  it("PageUp/PageDown ayı kaydırır, kısa ayda son güne kıskaçlanır", () => {
+    assert.deepEqual(calendarNavTarget(cell, "PageDown", 1), { y: 2026, m: 1, d: 15 });
+    assert.deepEqual(calendarNavTarget(cell, "PageUp", 1), { y: 2025, m: 11, d: 15 });
+    assert.deepEqual(calendarNavTarget({ y: 2026, m: 0, d: 31 }, "PageDown", 1), { y: 2026, m: 1, d: 28 });
+    assert.deepEqual(calendarNavTarget({ y: 2026, m: 2, d: 31 }, "PageUp", 1), { y: 2026, m: 1, d: 28 });
+  });
+
+  it("tanınmayan tuş null döner", () => {
+    assert.equal(calendarNavTarget(cell, "Enter", 1), null);
+    assert.equal(calendarNavTarget(cell, "a", 1), null);
+    assert.equal(calendarNavTarget(cell, "", 1), null);
   });
 });
 
