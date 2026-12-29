@@ -31,6 +31,26 @@ test("Ctrl+click toggles icon selection without opening the app", async ({ page 
   await expect(files).not.toHaveAttribute("data-selected", "true");
 });
 
+test("ok tuşları simgeler arasında odağı taşır, Enter uygulamayı açar", async ({ page }) => {
+  await page.goto("./");
+  const computer = page.locator('.desktop-shortcut[data-app="computer"]');
+  await expect(computer).toBeVisible();
+  await computer.focus();
+  const focusedApp = () => page.evaluate(() => document.activeElement?.getAttribute("data-app"));
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(focusedApp).toBe("files");
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(focusedApp).toBe("computer");
+  await page.keyboard.press("End");
+  await expect.poll(focusedApp).not.toBe("computer");
+  await page.keyboard.press("Home");
+  await expect.poll(focusedApp).toBe("computer");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(focusedApp).toBe("files");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('.os-window[data-app-id="files"]')).toBeVisible();
+});
+
 test("selected extra icons can be removed in bulk from the context menu", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto("./");
