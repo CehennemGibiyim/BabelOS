@@ -47,6 +47,36 @@ test("takvim baloncuğu dünya saatlerini de gösterir", async ({ page }) => {
   expect(text).toMatch(/\d{1,2}[:.]\d{2}/);
 });
 
+test("hafta görünümü tek haftayı gösterir ve hafta hafta gezdirir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+
+  await cal.locator('[data-cal-mode="week"]').click();
+  const grid = cal.locator("[data-week-grid]");
+  await expect(grid).toBeVisible();
+  await expect(grid.locator("[data-day]")).toHaveCount(7);
+  await expect(grid.locator("[data-today]")).toHaveCount(1);
+
+  // Sonraki hafta: başlık değişir, bugün işareti kaybolur.
+  const title = cal.locator("[data-calendar-title]");
+  const before = (await title.textContent()) ?? "";
+  await cal.getByRole("button", { name: "Sonraki hafta" }).click();
+  await expect(title).not.toHaveText(before);
+  await expect(grid.locator("[data-today]")).toHaveCount(0);
+
+  // Başlığa tıklamak bugüne döner.
+  await title.click();
+  await expect(title).toHaveText(before);
+  await expect(grid.locator("[data-today]")).toHaveCount(1);
+
+  // Aya geri dön: tam ay ızgarası gelir.
+  await cal.locator('[data-cal-mode="month"]').click();
+  await expect(grid).toBeHidden();
+  await expect(cal.locator("[data-cal-mode][aria-pressed='true']")).toHaveText("Ay");
+});
+
 test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
   await page.goto("./");
   await page.locator('.desktop-shortcut[data-app="control"]').click();
