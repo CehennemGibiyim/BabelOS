@@ -193,6 +193,16 @@ test("kronometre başlatılır, duraklatılır ve sıfırlanır", async ({ page 
   await expect(timer.locator("[data-stopwatch-toggle]")).toHaveText("Duraklat");
   await expect.poll(async () => (await elapsed.textContent()) !== "00:00", { timeout: 5000 }).toBe(true);
 
+  // Tur işaretle: iki tur satırı (süre + toplam) belirir.
+  await timer.locator("[data-stopwatch-lap]").click();
+  await page.waitForTimeout(1100);
+  await timer.locator("[data-stopwatch-lap]").click();
+  const lapRows = timer.locator("[data-stopwatch-lap-row]");
+  await expect(lapRows).toHaveCount(2);
+  await expect(lapRows.first()).toContainText("Tur 1");
+  await expect(lapRows.nth(1)).toContainText("Tur 2");
+  await expect(lapRows.nth(1)).toContainText(/toplam 00:/);
+
   // Duraklat: süre sabitlenir.
   await timer.locator("[data-stopwatch-toggle]").click();
   const frozen = (await elapsed.textContent()) ?? "";
@@ -200,9 +210,10 @@ test("kronometre başlatılır, duraklatılır ve sıfırlanır", async ({ page 
   await page.waitForTimeout(700);
   await expect(elapsed).toHaveText(frozen);
 
-  // Sıfırla başa döner.
+  // Sıfırla başa döner ve turları temizler.
   await timer.locator("[data-stopwatch-reset]").click();
   await expect(elapsed).toHaveText("00:00");
+  await expect(timer.locator("[data-stopwatch-lap-row]")).toHaveCount(0);
   await expect(timer.locator("[data-stopwatch-reset]")).toBeDisabled();
 });
 

@@ -31,6 +31,11 @@ export function formatCountdown(ms: number): string {
   return formatTotalSec(Math.ceil(Math.max(0, ms) / 1000));
 }
 
+/** Tur zaman damgalarından her turun süresini çıkarır (azalan ardışık değer 0'a kıskaçlanır). */
+export function lapDurations(laps: readonly number[]): number[] {
+  return laps.map((lap, i) => (i === 0 ? Math.max(0, lap) : Math.max(0, lap - laps[i - 1])));
+}
+
 /** Geçen süreyi aynı biçime gösterir; saniye aşağı yuvarlanır (kronometre). */
 export function formatElapsed(ms: number): string {
   return formatTotalSec(Math.floor(Math.max(0, ms) / 1000));
