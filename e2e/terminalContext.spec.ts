@@ -3,6 +3,34 @@ import { expect, test } from "@playwright/test";
 /* Terminal sağ tık bağlam menüsü: Tümünü seç → Kopyala → Yapıştır
    komut satırına metni getirir; Temizle ekranı boşaltır. */
 
+test("Terminal tamamlama düğmesi komut ve yol tamamlar", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="terminal"]').click();
+  const win = page.locator('[data-window-id^="terminal-"]').first();
+  await expect(win).toBeVisible();
+  const input = win.getByRole("textbox", { name: "Terminal komutu" });
+  const completeBtn = win.getByRole("button", { name: "Komutu tamamla" });
+
+  // Komut tamamlama: "neof" → "neofetch"
+  await input.fill("neof");
+  await completeBtn.click();
+  await expect(input).toHaveValue("neofetch");
+
+  // Yol tamamlama: tek eşleşme klasörde "/" ile biter.
+  await input.fill("cd Bel");
+  await completeBtn.click();
+  await expect(input).toHaveValue("cd Belgeler/");
+
+  // Mutlak yolun dosya kısmı da tamamlanır.
+  await input.fill("cat /home/babel/Belgeler/hos");
+  await completeBtn.click();
+  await expect(input).toHaveValue("cat /home/babel/Belgeler/hosgeldin.md");
+
+  await input.fill("cd Pro");
+  await completeBtn.click();
+  await expect(input).toHaveValue("cd Projeler/");
+});
+
 test("Terminal bağlam menüsü seç-kopyala-yapıştır-temizle akışı", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="terminal"]').click();

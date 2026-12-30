@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { useT } from "../os/i18n";
 import { exec, type LineKind } from "../os/shell";
 import { useOS } from "../os/store";
+import { completePath } from "../os/pathComplete";
 import type { WindowState } from "../os/types";
 
 interface Line {
@@ -24,7 +25,7 @@ const COMMANDS = ["help", "clear", "pwd", "ls", "cd", "cat", "echo", "write", "t
 const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js", 'forge "yapılacaklar uygulaması"', "ai BabelOS nedir", "ps", "df", "pkg install hava durumu", "verify", "diagnose"];
 
 export function Terminal({ win }: { win: WindowState }) {
-  const { notify, setSysClipboard, sysClipboard } = useOS();
+  const { notify, setSysClipboard, sysClipboard, fs } = useOS();
   const t = useT();
   const [cwd, setCwd] = useState("/home/babel");
   const [lines, setLines] = useState<Line[]>([
@@ -121,7 +122,21 @@ export function Terminal({ win }: { win: WindowState }) {
     });
   };
 
+  const PATH_COMMANDS = ["cd", "cat", "edit", "run", "open", "rm", "mv", "cp", "node", "js"];
   const complete = () => {
+    // Yol bekleyen komutlarda dosya yolu tamamla; yoksa komut adına düş.
+    const lastSpace = input.lastIndexOf(" ");
+    if (lastSpace > 0) {
+      const cmd = input.slice(0, lastSpace).trim().split(/\s+/)[0];
+      if (PATH_COMMANDS.includes(cmd)) {
+        const done = completePath(fs, cwd, input.slice(lastSpace + 1));
+        if (done !== null) {
+          setInput(`${input.slice(0, lastSpace + 1)}${done}`);
+          inp.current?.focus();
+          return;
+        }
+      }
+    }
     const prefix = input.trim();
     const match = prefix && !/\s/.test(prefix) ? COMMANDS.find((command) => command.startsWith(prefix)) : undefined;
     if (match) setInput(match);
@@ -153,6 +168,8 @@ export function Terminal({ win }: { win: WindowState }) {
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
+              /* Tab odak tuzağı yapmaz: doğal davranışla sonraki öğeye
+                 geçilir, tamamlama "Komutu tamamla" düğmesindedir. */
               if (e.key === "Enter") void run();
               if (e.key === "ArrowUp") {
                 e.preventDefault();
