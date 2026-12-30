@@ -4,6 +4,7 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { addDays, addMonths, addYearsClamped, calendarNavTarget, isSameDay, monthGrid, weekRange, weekStartForLocale, type CalCell } from "../os/calendar";
 import { WorldClock } from "./WorldClock";
+import { TrayTimer } from "./TrayTimer";
 
 /** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün. */
 export function TrayCalendar() {
@@ -175,6 +176,7 @@ export function TrayCalendar() {
         {selectedFullDate}
       </div>
       {mode !== "year" && <WorldClock />}
+      {mode !== "year" && <TrayTimer />}
     </div>
   );
 }

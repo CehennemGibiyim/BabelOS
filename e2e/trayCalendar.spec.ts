@@ -150,6 +150,32 @@ test("yıl görünümü 12 ayı gösterir, güne tıklamak ay görünümüne dö
   await expect(cal.locator("[data-world-clock]")).toBeVisible();
 });
 
+test("geri sayım başlatılır, kalan gösterilir ve iptal edilir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+
+  const timer = cal.locator("[data-tray-timer]");
+  await expect(timer).toBeVisible();
+  await timer.locator("[data-timer-minutes]").fill("1");
+  await timer.locator("[data-timer-start]").click();
+
+  const remaining = timer.locator("[data-timer-remaining]");
+  await expect(remaining).toBeVisible();
+  await expect(remaining).toHaveText(/^(01:00|00:5[0-9])$/);
+
+  await timer.locator("[data-timer-cancel]").click();
+  await expect(remaining).toBeHidden();
+  await expect(timer.locator("[data-timer-minutes]")).toBeVisible();
+
+  // Yıl görünümünde sayaç da gizlenir.
+  await cal.locator('[data-cal-mode="year"]').click();
+  await expect(timer).toBeHidden();
+  await cal.locator('[data-cal-mode="month"]').click();
+  await expect(timer).toBeVisible();
+});
+
 test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
   await page.goto("./");
   await page.locator('.desktop-shortcut[data-app="control"]').click();
