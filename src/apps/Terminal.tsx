@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useT } from "../os/i18n";
 import { exec, type LineKind } from "../os/shell";
 import { useOS } from "../os/store";
@@ -24,7 +24,7 @@ const COMMANDS = ["help", "clear", "pwd", "ls", "cd", "cat", "echo", "write", "t
 const SUGGEST = ["help", "neofetch", "ls", "run /home/babel/Projeler/merhaba.js", 'forge "yapılacaklar uygulaması"', "ai BabelOS nedir", "ps", "df", "pkg install hava durumu", "verify", "diagnose"];
 
 export function Terminal({ win }: { win: WindowState }) {
-  const { notify } = useOS();
+  const { notify, setSysClipboard, sysClipboard } = useOS();
   const t = useT();
   const [cwd, setCwd] = useState("/home/babel");
   const [lines, setLines] = useState<Line[]>([
@@ -36,6 +36,8 @@ export function Terminal({ win }: { win: WindowState }) {
   const [busy, setBusy] = useState(false);
   const hist = useRef<string[]>([]);
   const hIdx = useRef(-1);
+  const [menu, setMenu] = useState<null | { x: number; y: number; copyText: string }>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const inp = useRef<HTMLInputElement>(null);
 
@@ -60,6 +62,65 @@ export function Terminal({ win }: { win: WindowState }) {
     await exec(cmd, ctx);
   };
 
+  /* Sağ tık bağlam menüsü: seçim kopyalama OS panosuna da yazılır,
+     yapıştırma tarayıcı panosu yoksa OS panosundan düşer. */
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [menu]);
+
+  const openMenu = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+    setMenu({
+      x: Math.min(Math.max(0, e.clientX - rect.left), Math.max(0, rect.width - 180)),
+      y: Math.min(Math.max(0, e.clientY - rect.top), Math.max(0, rect.height - 150)),
+      copyText: window.getSelection()?.toString() ?? "",
+    });
+  };
+
+  const copySelection = () => {
+    const text = menu?.copyText ?? "";
+    if (text) {
+      setSysClipboard(text);
+      void navigator.clipboard?.writeText(text).catch(() => { /* OS panosu yeterli */ });
+    }
+    setMenu(null);
+  };
+
+  const selectAll = () => {
+    const el = box.current;
+    if (el) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+    setMenu(null);
+  };
+
+  const pasteFromClipboard = async () => {
+    setMenu(null);
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { /* OS panosuna düş */ }
+    if (!text) text = sysClipboard;
+    if (!text) return;
+    const el = inp.current;
+    const start = el?.selectionStart ?? input.length;
+    const end = el?.selectionEnd ?? input.length;
+    setInput(input.slice(0, start) + text + input.slice(end));
+    window.requestAnimationFrame(() => {
+      inp.current?.focus();
+      const pos = start + text.length;
+      inp.current?.setSelectionRange(pos, pos);
+    });
+  };
+
   const complete = () => {
     const prefix = input.trim();
     const match = prefix && !/\s/.test(prefix) ? COMMANDS.find((command) => command.startsWith(prefix)) : undefined;
@@ -68,7 +129,7 @@ export function Terminal({ win }: { win: WindowState }) {
   };
 
   return (
-    <div className="flex h-full flex-col bg-black/70 font-mono text-[12.5px]">
+    <div className="relative flex h-full flex-col bg-black/70 font-mono text-[12.5px]" onContextMenu={openMenu}>
       <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
         {lines.map((l, i) => (
           <pre key={i} className={`whitespace-pre-wrap break-words leading-[1.55] ${COLORS[l.kind]}`}>
@@ -141,6 +202,21 @@ export function Terminal({ win }: { win: WindowState }) {
           </button>
         </div>
       </div>
+
+      {menu && (
+        <div ref={menuRef} data-term-context-menu role="menu" aria-label={t("term.ctx.title")}
+          className="absolute z-50 w-44 rounded-xl border border-white/15 bg-[#141825]/95 p-1 shadow-2xl backdrop-blur-xl"
+          style={{ left: menu.x, top: menu.y }}>
+          <button type="button" role="menuitem" disabled={!menu.copyText} onClick={copySelection}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-white/85 hover:bg-white/10 disabled:opacity-40">{t("term.ctx.copy")}</button>
+          <button type="button" role="menuitem" onClick={selectAll}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-white/85 hover:bg-white/10">{t("term.ctx.selectAll")}</button>
+          <button type="button" role="menuitem" onClick={() => void pasteFromClipboard()}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-white/85 hover:bg-white/10">{t("term.ctx.paste")}</button>
+          <button type="button" role="menuitem" onClick={() => { setLines([]); setMenu(null); }}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-white/85 hover:bg-white/10">{t("term.ctx.clear")}</button>
+        </div>
+      )}
     </div>
   );
 }
