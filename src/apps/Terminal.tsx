@@ -168,7 +168,8 @@ export function Terminal({ win }: { win: WindowState }) {
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Tab") { e.preventDefault(); complete(); }
+              /* Tab odak tuzağı yapmaz: doğal davranışla sonraki öğeye
+                 geçilir, tamamlama "Komutu tamamla" düğmesindedir. */
               if (e.key === "Enter") void run();
               if (e.key === "ArrowUp") {
                 e.preventDefault();
