@@ -1,4 +1,5 @@
-import { LIVE_SCENES, appMeta } from "../os/appmeta";
+import { LIVE_SCENES, WALLPAPERS, appMeta } from "../os/appmeta";
+import { nextWallpaper } from "../os/wallpaperRotate";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronRight, ClipboardPaste, Eye, FilePlus, FolderPlus, LayoutGrid, Maximize, Minimize, Monitor, Pause, Play, Plug, RefreshCw, SkipForward, Trash2, Wallpaper as Picture, X } from "lucide-react";
 import { renderApp } from "../apps";
@@ -441,6 +442,19 @@ export function Desktop() {
   useEffect(() => {
     document.documentElement.style.zoom = String(settings.uiScale || 1);
   }, [settings.uiScale]);
+
+  // Duvar kağıdı slayt gösterisi: seçili aralıkla sıradaki duvar kağıdına geçer.
+  useEffect(() => {
+    const rotateMin = settings.wallpaperRotateMin || 0;
+    if (!rotateMin) return;
+    const ids = Object.keys(WALLPAPERS);
+    const timer = window.setInterval(() => {
+      const os = useOS.getState();
+      const next = nextWallpaper(ids, os.settings.wallpaper);
+      if (next) os.patchSettings({ wallpaper: next });
+    }, rotateMin * 60000);
+    return () => window.clearInterval(timer);
+  }, [settings.wallpaperRotateMin]);
 
   // Tema: dark/light/system — document'e data-theme + sistem tercihi dinleyicisi.
   useEffect(() => {

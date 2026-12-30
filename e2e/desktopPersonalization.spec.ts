@@ -23,6 +23,26 @@ test("desktop icon sort and auto-arrange preferences survive reload", async ({ p
   await expect.poll(() => page.locator(".desktop-shortcut").evaluateAll(nodes => nodes.slice(0, 2).map(node => node.getAttribute("data-app")))).toEqual(["files", "computer"]);
 });
 
+test("duvar kağıdı slayt aralığı seçimi kalıcıdır", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.desktop-shortcut[data-app="control"]').click();
+  const cp = page.getByRole("dialog", { name: "Denetim Masası" }).first();
+  await expect(cp).toBeVisible();
+  await cp.getByRole("button", { name: "Görünüm", exact: true }).click();
+  const rotate = cp.locator("[data-wallpaper-rotate]");
+  await expect(rotate).toBeVisible();
+  await expect(rotate).toHaveValue("0");
+  await rotate.selectOption("5");
+  await expect(rotate).toHaveValue("5");
+
+  await page.reload();
+  await page.locator('.desktop-shortcut[data-app="control"]').click();
+  const cp2 = page.getByRole("dialog", { name: "Denetim Masası" }).first();
+  await expect(cp2).toBeVisible();
+  await cp2.getByRole("button", { name: "Görünüm", exact: true }).click();
+  await expect(cp2.locator("[data-wallpaper-rotate]")).toHaveValue("5");
+});
+
 test("eklenen masaüstü simgesi otomatik düzenleme kapalıyken varsayılanlarla karışık sıralanır", async ({ page }) => {
   // Uzun görünüm alanı: simge sütunu (8 simge) tamamen görünür kalsın.
   await page.setViewportSize({ width: 1280, height: 1100 });

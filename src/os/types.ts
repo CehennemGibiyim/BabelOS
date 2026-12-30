@@ -90,6 +90,8 @@ export interface Settings {
   /** Çalışma alanı özel adları (dizin n-1 → n. masaüstünün adı); boşsa varsayılan etiket. */
   workspaceNames?: string[];
   wallpaper: string;
+  /** Slayt gösterisi aralığı (dakika; 0 = kapalı). */
+  wallpaperRotateMin: number;
   accent: string;
   effects: boolean;
   motionSpeed: number;

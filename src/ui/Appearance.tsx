@@ -1,5 +1,6 @@
 import { Check, Pause, Play } from "lucide-react";
 import { LIVE_SCENES, isBrandScene, isExtraEngine, isEngine, wallpaperStyle, WALLPAPERS } from "../os/appmeta";
+import { WALLPAPER_ROTATE_MINUTES } from "../os/wallpaperRotate";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 
@@ -48,6 +49,18 @@ export function Appearance() {
             aria-label={t("wall.speed")} onChange={e => patch({ motionSpeed: e.currentTarget.valueAsNumber })} />
         </label>
       )}
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-[12px] text-white/70">{t("wall.slideshow")}</span>
+        <select data-wallpaper-rotate aria-label={t("wall.slideshow")} value={String(settings.wallpaperRotateMin ?? 0)}
+          onChange={e => patch({ wallpaperRotateMin: Number(e.target.value) })}
+          className="rounded-md border border-white/10 bg-white/[0.06] px-2 py-1 text-[12px] text-white/85 focus:border-white/25 focus:outline-none">
+          {WALLPAPER_ROTATE_MINUTES.map((m) => (
+            <option key={m} value={m}>
+              {m === 0 ? t("wall.slideshow.off") : m === 60 ? t("wall.slideshow.hour") : t("wall.slideshow.min", { n: m })}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="grid gap-3 border-t border-white/10 pt-4">
         {([['showIcons', 'wall.icons'], ['showClock', 'wall.clock']] as const).map(([key, label]) => (
           <label key={key} className={`flex cursor-pointer items-center justify-between gap-3 ${key === "showIcons" ? "icon-switch" : ""}`}>
