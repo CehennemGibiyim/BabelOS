@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 test("browser bookmark star toggles, chip persists across reload", async ({ page }) => {
   await page.goto("./");
   await page.locator('.dock-button[data-app="browser"]').click();
-  const win = page.getByRole("dialog", { name: "Tarayıcı" }).first();
+  const win = page.locator('[data-window-id^="browser-"]').first();
   await expect(win).toBeVisible();
 
   const star = win.locator("[data-bookmark-toggle]");
@@ -32,7 +32,7 @@ test("browser bookmark star toggles, chip persists across reload", async ({ page
   await expect(chip).toBeVisible();
   await page.reload();
   await page.locator('.dock-button[data-app="browser"]').click();
-  const win2 = page.getByRole("dialog", { name: "Tarayıcı" }).first();
+  const win2 = page.locator('[data-window-id^="browser-"]').first();
   await expect(win2).toBeVisible();
   await expect(win2.locator(`[data-bookmark-chip="${address}"]`)).toBeVisible();
 
