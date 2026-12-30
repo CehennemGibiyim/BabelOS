@@ -1,0 +1,231 @@
+/** Hesap Makinesi — güvenli ifade değerlendirici (eval yok) + tuş durum makinesi.
+ *  İfadeler ekrandaki gliflerle tutulur: rakamlar, ',' ondalık ayırıcı,
+ *  '+', '−', '×', '÷' ve parantez (klavye/ileride tuşlar için).
+ *  '%' tuşu sondaki sayıyı 100'e bölen bir dönüştürmedir (Windows davranışı);
+ *  ifade içinde işleç olarak kullanılmaz. */
+
+export type CalcState = { expr: string; evaluated: boolean };
+
+export const initialCalcState: CalcState = { expr: "", evaluated: false };
+
+const OP_GLYPHS = ["+", "−", "×", "÷"];
+const isDigit = (c: string) => c >= "0" && c <= "9";
+const isOp = (c: string) => OP_GLYPHS.includes(c);
+
+/** Sonucu ekran biçimine çevirir: en fazla 12 anlamlı basamak, ondalık virgül. */
+export function formatResult(n: number): string {
+  if (!Number.isFinite(n)) return "";
+  const rounded = parseFloat(n.toPrecision(12));
+  return String(rounded).replace(".", ",").replace("-", "−");
+}
+
+type Token = { t: "num"; v: number } | { t: "op"; v: string } | { t: "lp" } | { t: "rp" };
+
+function tokenize(expr: string): Token[] | null {
+  const tokens: Token[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const c = expr[i];
+    if (c === " " || c === "\t") {
+      i++;
+      continue;
+    }
+    if (isDigit(c) || c === "." || c === ",") {
+      let j = i;
+      let seenSep = false;
+      while (j < expr.length) {
+        const d = expr[j];
+        if (isDigit(d)) {
+          j++;
+        } else if ((d === "," || d === ".") && !seenSep) {
+          seenSep = true;
+          j++;
+        } else break;
+      }
+      // Üstel gösterim (formatResult çıktısının yeniden kullanılabilmesi için)
+      if (expr[j] === "e" || expr[j] === "E") {
+        let k = j + 1;
+        if (expr[k] === "+" || expr[k] === "−" || expr[k] === "-") k++;
+        if (k < expr.length && isDigit(expr[k])) {
+          while (k < expr.length && isDigit(expr[k])) k++;
+          j = k;
+        }
+      }
+      const raw = expr.slice(i, j).replace("−", "-").replace(",", ".");
+      const v = Number(raw);
+      if (!Number.isFinite(v)) return null;
+      tokens.push({ t: "num", v });
+      i = j;
+      continue;
+    }
+    if (c === "+" || c === "−" || c === "-" || c === "×" || c === "*" || c === "÷" || c === "/") {
+      const v = c === "−" || c === "-" ? "-" : c === "×" || c === "*" ? "*" : c === "÷" || c === "/" ? "/" : "+";
+      tokens.push({ t: "op", v });
+      i++;
+      continue;
+    }
+    if (c === "(") {
+      tokens.push({ t: "lp" });
+      i++;
+      continue;
+    }
+    if (c === ")") {
+      tokens.push({ t: "rp" });
+      i++;
+      continue;
+    }
+    return null;
+  }
+  return tokens;
+}
+
+/** İfadeyi değerlendirir; geçersiz girişte, sıfıra bölmede ya da taşmada null. */
+export function evaluateExpression(expr: string): number | null {
+  const tokens = tokenize(expr);
+  if (!tokens || !tokens.length) return null;
+  let pos = 0;
+  const peek = () => tokens[pos];
+
+  function parseExpr(): number | null {
+    let left = parseTerm();
+    if (left === null) return null;
+    for (;;) {
+      const tk = peek();
+      if (!tk || tk.t !== "op" || (tk.v !== "+" && tk.v !== "-")) break;
+      pos++;
+      const right = parseTerm();
+      if (right === null) return null;
+      left = tk.v === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm(): number | null {
+    let left = parseFactor();
+    if (left === null) return null;
+    for (;;) {
+      const tk = peek();
+      if (!tk || tk.t !== "op" || (tk.v !== "*" && tk.v !== "/")) break;
+      pos++;
+      const right = parseFactor();
+      if (right === null) return null;
+      if (tk.v === "/" && right === 0) return null;
+      left = tk.v === "*" ? left * right : left / right;
+    }
+    return left;
+  }
+
+  function parseFactor(): number | null {
+    const tk = peek();
+    if (tk && tk.t === "op" && (tk.v === "-" || tk.v === "+")) {
+      pos++;
+      const v = parseFactor();
+      if (v === null) return null;
+      return tk.v === "-" ? -v : v;
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary(): number | null {
+    const tk = peek();
+    if (!tk) return null;
+    if (tk.t === "num") {
+      pos++;
+      return tk.v;
+    }
+    if (tk.t === "lp") {
+      pos++;
+      const v = parseExpr();
+      if (v === null) return null;
+      if (!peek() || peek().t !== "rp") return null;
+      pos++;
+      return v;
+    }
+    return null;
+  }
+
+  const result = parseExpr();
+  if (result === null || pos !== tokens.length || !Number.isFinite(result)) return null;
+  return result;
+}
+
+/** İfadenin sonundaki sayı parçası (işaret hariç). */
+function trailingSegment(expr: string): { start: number; text: string } | null {
+  const m = /(\d[\d,]*(?:[eE][+-]?\d+)?)$/.exec(expr);
+  if (!m) return null;
+  return { start: expr.length - m[1].length, text: m[1] };
+}
+
+const parseSegment = (text: string) => Number(text.replace(",", "."));
+
+/** Bir tuş basışını saf durum makinesiyle işler. */
+export function pressKey(state: CalcState, key: string): CalcState {
+  const { expr, evaluated } = state;
+
+  if (key === "C") return { ...initialCalcState };
+  if (key === "⌫") {
+    if (evaluated) return { ...initialCalcState };
+    return { expr: expr.slice(0, -1), evaluated: false };
+  }
+  if (key === "=") {
+    if (!expr) return state;
+    const v = evaluateExpression(expr);
+    if (v === null) return { expr, evaluated: false };
+    return { expr: formatResult(v), evaluated: true };
+  }
+
+  if (key === "%") {
+    const seg = trailingSegment(expr);
+    if (!seg) return state;
+    const v = parseSegment(seg.text);
+    if (!Number.isFinite(v)) return state;
+    return { expr: expr.slice(0, seg.start) + formatResult(v / 100), evaluated };
+  }
+
+  if (key === "±") {
+    const seg = trailingSegment(expr);
+    if (!seg) return state;
+    const before = seg.start > 0 ? expr[seg.start - 1] : "";
+    if (before === "−") {
+      const beforeMinus = seg.start > 1 ? expr[seg.start - 2] : "";
+      if (seg.start === 1 || isOp(beforeMinus) || beforeMinus === "(") {
+        return { expr: expr.slice(0, seg.start - 1) + expr.slice(seg.start), evaluated };
+      }
+    }
+    return { expr: expr.slice(0, seg.start) + "−" + expr.slice(seg.start), evaluated };
+  }
+
+  if (isDigit(key)) {
+    if (evaluated) return { expr: key, evaluated: false };
+    const seg = trailingSegment(expr);
+    if (seg && seg.text === "0") {
+      return { expr: expr.slice(0, seg.start) + key + expr.slice(seg.start + 1), evaluated: false };
+    }
+    return { expr: expr + key, evaluated: false };
+  }
+
+  if (key === ",") {
+    if (evaluated) return { expr: "0,", evaluated: false };
+    const seg = trailingSegment(expr);
+    if (seg) {
+      if (seg.text.includes(",") || seg.text.includes("e") || seg.text.includes("E")) return state;
+      return { expr: expr + ",", evaluated: false };
+    }
+    return { expr: expr + "0,", evaluated: false };
+  }
+
+  if (isOp(key)) {
+    if (evaluated) return { expr: expr + key, evaluated: false };
+    if (!expr) return key === "−" ? { expr: "−", evaluated: false } : state;
+    const last = expr[expr.length - 1];
+    if (last === "(") return key === "−" ? { expr: expr + key, evaluated: false } : state;
+    if (isOp(last)) {
+      // Ardışık işleç: sonuncusunu değiştir; unary eksi eklemeye izin ver.
+      if (key === "−" && last !== "−") return { expr: expr + key, evaluated: false };
+      return { expr: expr.slice(0, -1) + key, evaluated: false };
+    }
+    return { expr: expr + key, evaluated: false };
+  }
+
+  return state;
+}
