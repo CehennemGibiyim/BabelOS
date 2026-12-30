@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Btn, Panel } from "../ui/kit";
+import { hourLabel, nextHours, tempFraction } from "../os/weatherHourly";
 
 interface Geo {
   name: string;
@@ -63,6 +64,10 @@ export function Weather() {
 
   const cur = (data?.current ?? {}) as Record<string, number>;
   const daily = (data?.daily ?? {}) as Record<string, (number | string)[]>;
+  const hourly = (data?.hourly ?? {}) as Record<string, (number | string)[]>;
+  const hours = nextHours(hourly.time ?? [], hourly.temperature_2m ?? [], new Date());
+  const hourLo = hours.length ? Math.min(...hours.map((h) => h.temp)) : 0;
+  const hourHi = hours.length ? Math.max(...hours.map((h) => h.temp)) : 1;
   const code = CODES[cur.weather_code ?? 0] ?? { t: "—", i: "🌡" };
 
   return (
@@ -124,6 +129,22 @@ export function Weather() {
                 })}
               </div>
             </Panel>
+
+            {hours.length > 0 && (
+              <Panel title={t("wx.hourly")}>
+                <div data-hourly className="flex gap-1.5 overflow-x-auto pb-1">
+                  {hours.map((h) => (
+                    <div key={h.time} data-hour={h.time} className="flex w-11 shrink-0 flex-col items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-1 py-2">
+                      <span className="text-[10px] text-white/40">{hourLabel(h.hour)}</span>
+                      <span className="flex h-10 items-end">
+                        <span className="w-2 rounded-sm bg-gradient-to-t from-sky-400/60 to-amber-300/80" style={{ height: `${4 + tempFraction(h.temp, hourLo, hourHi) * 32}px` }} />
+                      </span>
+                      <span className="text-[11px] tabular-nums text-white/80">{Math.round(h.temp)}°</span>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+            )}
           </>
         )}
 
