@@ -38,7 +38,7 @@ BabelOS web kabuğudur.
 
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
-| Ayarlar / Denetim Masası | Var | Settings + ControlPanel uygulamaları; Ayarlar'da panel/alan araması (aksan duyarsız eşleşme, sonuç tıklayınca ilgili panele kaydırıp vurgular) |
+| Ayarlar / Denetim Masası | Var | Settings + ControlPanel uygulamaları; Görünüm'de duvar kağıdı slayt gösterisi aralığı (kapalı/1/5/15 dk/1 sa, kalıcı); Ayarlar'da panel/alan araması (aksan duyarsız eşleşme, sonuç tıklayınca ilgili panele kaydırıp vurgular) |
 | Görev Yöneticisi | Kısmi | Monitor: web demosunda kabuk süreçleri (örnek CPU/RAM); native/ISO'da babeld üzerinden gerçek ana bilgisayar süreçleri (PID/ad/kullanıcı/CPU%/RAM/durum, 3 sn yenileme) ve onaylı "Sonlandır" (SIGTERM — init, babeld ve üst süreçleri sunucuda korunur; yetki/koruma hataları satır içi gösterilir); Monitor'da CPU/bellek canlı performans geçmişi grafiği var (yerelde babeld sistem toplamlarıyla — /proc/stat + /proc/meminfo, web demosunda "örnek veri" rozetiyle); başlangıç uygulamaları bölümü ~/.config/autostart kayıtlarını listeler ve etkinleştirme/devre dışı bırakmayı destekler (web demosunda yok); süreç tablosu (kabuk + ana bilgisayar) ad/tür/PID ile aksan duyarsız aranabilir, eşleşme yoksa boş durum gösterilir |
 | Aygıt Yöneticisi | Var | Denetim Masası'nda Aygıt Yöneticisi sekmesi: babeld donanım envanteri (PCI/USB/depolama/ağ/ses/Bluetooth/girdi) + tarayıcı aygıtları (kamera/mikrofon/kumanda/USB/HID); salt-okunur listeleme, durum değiştirmez |
 | Sistem Bilgisi (msinfo32) | Var | `babel-hwreport` + ControlPanel sistem paneli |

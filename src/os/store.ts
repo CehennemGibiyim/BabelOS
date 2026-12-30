@@ -6,6 +6,7 @@ import { useTrust } from "./trust";
 import { pushRecentApp } from "./recentApps";
 import { isQuietNow } from "./quietHours";
 import { hideableWindowIds, restorableWindowIds } from "./showDesktop";
+import { isWallpaperRotateMinutes } from "./wallpaperRotate";
 
 const customApps = () => {
   try {
@@ -167,6 +168,7 @@ function loadSettings(): Settings {
     user: "babel",
     onboardingCompleted: false,
     wallpaper: "machine",
+    wallpaperRotateMin: 0,
     accent: "#7c5cff",
     effects: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     motionSpeed: 1,
@@ -208,6 +210,7 @@ function loadSettings(): Settings {
       if (s.motionSpeed == null && s.wallpaper === "babel") s.wallpaper = base.wallpaper;
       if (!base.effects) s.effects = false;
       if (!Number.isFinite(s.motionSpeed) || s.motionSpeed < .5 || s.motionSpeed > 2) s.motionSpeed = 1;
+      if (!isWallpaperRotateMinutes(s.wallpaperRotateMin)) s.wallpaperRotateMin = 0;
       // Klavye düzeni: eksik/bozuk kayıtta dil haritasından yeniden türet.
       if (typeof s.kbLayout !== "string" || !/^[a-z]{2,10}$/.test(s.kbLayout)) s.kbLayout = layoutFor(s.locale || "tr");
       // Migrate the previously shared model field and remove any persisted secret.
