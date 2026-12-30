@@ -44,6 +44,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: "PrintScreen", labelKey: "sc.screenshot" },
       { keys: "Ctrl+Shift+S", labelKey: "sc.screenshot" },
       { keys: "Boşluk", labelKey: "sc.motion" },
+      { keys: "Super+D", labelKey: "sc.showDesktop" },
       { keys: "Super+/", labelKey: "sc.help" },
       { keys: "Esc", labelKey: "sc.close" },
     ],
