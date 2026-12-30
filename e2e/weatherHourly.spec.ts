@@ -38,7 +38,10 @@ test("hourly temperatures render next 24 hours", async ({ page }) => {
   );
 
   await page.goto("./");
-  await page.locator('.dock-button[data-app="weather"]').click();
+  await page.locator("[data-start-button]").click();
+  const core = page.locator("[data-start-menu]");
+  await core.getByRole("button", { name: "Tüm uygulamalar" }).click();
+  await core.locator('[data-start-app="weather"]').click();
   const win = page.locator('[data-window-id^="weather-"]').first();
   await expect(win).toBeVisible();
 
