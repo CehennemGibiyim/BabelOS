@@ -27,6 +27,30 @@ test("galeri örnek resimleri yükler, görüntüleyici gezinir", async ({ page 
   await expect(page.getByTestId("media-name")).toHaveText("ufuk.svg");
 });
 
+test("slayt gösterisi görüntüleri otomatik gezdirir ve durdurulur", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Medya");
+  await page.locator(".launcher-app").first().click();
+
+  const name = page.getByTestId("media-name");
+  await expect(name).toHaveText("babel-logo.svg", { timeout: 10000 });
+
+  const show = page.getByTestId("media-slideshow");
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  await show.click();
+  await expect(show).toHaveAttribute("aria-pressed", "true");
+
+  // 3 saniyelik aralıkla sıradaki görüntü otomatik gelir.
+  await expect(name).toHaveText("geometri.svg", { timeout: 8000 });
+
+  // Durdur: görüntü sabitlenir.
+  await show.click();
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  await page.waitForTimeout(3300);
+  await expect(name).toHaveText("geometri.svg");
+});
+
 test("demo sesi üretilir ve oynatıcıda çalar", async ({ page }) => {
   await page.goto("./");
   await page.locator(".launcher-button").click();

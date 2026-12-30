@@ -97,6 +97,7 @@ export function Media() {
   const notify = useOS((s) => s.notify);
   const [tab, setTab] = useState<"image" | "av">("image");
   const [selected, setSelected] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Örnek galeri — ilk açılışta fs'e yazılır.
@@ -118,6 +119,14 @@ export function Media() {
     const next = (idx + dir + images.length) % images.length;
     setSelected(images[next].f.path);
   };
+
+  // Slayt gösterisi: görüntü sekmesindeyken 3 saniyede bir sonrakine geçer.
+  useEffect(() => {
+    if (!playing || tab !== "image" || images.length < 2) return;
+    const id = window.setTimeout(() => step(1), 3000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, tab, current?.f.path, images.length]);
 
   const makeDemo = () => {
     makeDir(SAMPLES);
@@ -200,6 +209,8 @@ export function Media() {
                   <button onClick={() => step(-1)} className="rounded-lg bg-white/10 px-3 py-1.5 text-white/80 hover:bg-white/20" aria-label={t("media.prev")}>←</button>
                   <span className="text-[12px] text-white/70" data-testid="media-name">{current.f.name}</span>
                   <button onClick={() => step(1)} className="rounded-lg bg-white/10 px-3 py-1.5 text-white/80 hover:bg-white/20" aria-label={t("media.next")}>→</button>
+                  <button onClick={() => setPlaying((p) => !p)} aria-pressed={playing} data-testid="media-slideshow" aria-label={t("media.slideshow")} title={t("media.slideshow")}
+                    className={`rounded-lg px-3 py-1.5 text-white/80 hover:bg-white/20 ${playing ? "bg-sky-500/30" : "bg-white/10"}`}>{playing ? "⏸" : "▶"}</button>
                 </div>
               </>
             ) : (
