@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { clampTimerMinutes, formatCountdown, formatElapsed, remainingMs } from "../os/countdown";
+import { clampTimerMinutes, formatCountdown, formatElapsed, lapDurations, remainingMs } from "../os/countdown";
 
 /**
  * Geri sayım + kronometre (tepsi saat baloncuğu).
@@ -16,6 +16,7 @@ export function TrayTimer() {
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [swAccum, setSwAccum] = useState(0);
   const [swStartAt, setSwStartAt] = useState<number | null>(null);
+  const [laps, setLaps] = useState<number[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
   const swRunning = swStartAt !== null;
@@ -28,6 +29,7 @@ export function TrayTimer() {
   }, [endsAt, swRunning]);
 
   const remaining = endsAt ? remainingMs(endsAt, now) : 0;
+  const durations = lapDurations(laps);
 
   useEffect(() => {
     if (endsAt && remainingMs(endsAt, Date.now()) === 0) {
@@ -57,6 +59,7 @@ export function TrayTimer() {
   const resetStopwatch = () => {
     setSwAccum(0);
     setSwStartAt(null);
+    setLaps([]);
   };
 
   const tabClass = (active: boolean) =>
@@ -97,19 +100,36 @@ export function TrayTimer() {
           )}
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <span data-stopwatch-elapsed className="font-mono text-[16px] tabular-nums text-white/90">{formatElapsed(swElapsed)}</span>
-          <span className="flex gap-1.5">
-            <button type="button" data-stopwatch-reset onClick={resetStopwatch} disabled={swElapsed === 0 && !swRunning}
-              className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15 disabled:opacity-35">
-              {t("timer.reset")}
-            </button>
-            <button type="button" data-stopwatch-toggle onClick={toggleStopwatch}
-              className="rounded-lg bg-[var(--accent,#7c5cff)] px-2.5 py-1 text-[11px] font-medium text-white hover:brightness-110">
-              {swRunning ? t("timer.pause") : t("timer.start")}
-            </button>
-          </span>
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span data-stopwatch-elapsed className="font-mono text-[16px] tabular-nums text-white/90">{formatElapsed(swElapsed)}</span>
+            <span className="flex gap-1.5">
+              <button type="button" data-stopwatch-reset onClick={resetStopwatch} disabled={swElapsed === 0 && !swRunning}
+                className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15 disabled:opacity-35">
+                {t("timer.reset")}
+              </button>
+              <button type="button" data-stopwatch-lap onClick={() => setLaps((l) => [...l, swElapsed])} disabled={!swRunning}
+                className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15 disabled:opacity-35">
+                {t("timer.lap")}
+              </button>
+              <button type="button" data-stopwatch-toggle onClick={toggleStopwatch}
+                className="rounded-lg bg-[var(--accent,#7c5cff)] px-2.5 py-1 text-[11px] font-medium text-white hover:brightness-110">
+                {swRunning ? t("timer.pause") : t("timer.start")}
+              </button>
+            </span>
+          </div>
+          {laps.length > 0 && (
+            <ol data-stopwatch-laps className="mt-1.5 space-y-0.5 text-[11px] text-white/65">
+              {laps.map((lap, i) => (
+                <li key={i} data-stopwatch-lap-row className="flex justify-between gap-2">
+                  <span>{t("timer.lap")} {i + 1}</span>
+                  <span className="font-mono tabular-nums">{formatElapsed(durations[i])}</span>
+                  <span className="text-white/40">({t("timer.lapTotal", { total: formatElapsed(lap) })})</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
       )}
     </div>
   );

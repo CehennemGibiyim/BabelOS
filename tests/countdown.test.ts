@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clampTimerMinutes, formatCountdown, formatElapsed, remainingMs } from "../src/os/countdown.ts";
+import { clampTimerMinutes, formatCountdown, formatElapsed, lapDurations, remainingMs } from "../src/os/countdown.ts";
 
 describe("remainingMs", () => {
   it("farkı döndürür, geçmiş hedefte 0'a kıskaçlar", () => {
@@ -60,5 +60,18 @@ describe("formatElapsed", () => {
   it("bir saatten uzunda saat ekler, negatifi kıskaçlar", () => {
     assert.equal(formatElapsed(3_661_999), "1:01:01");
     assert.equal(formatElapsed(-1_000), "00:00");
+  });
+});
+
+describe("lapDurations", () => {
+  it("tur sürelerini ardışık farklardan çıkarır", () => {
+    assert.deepEqual(lapDurations([]), []);
+    assert.deepEqual(lapDurations([5_000]), [5_000]);
+    assert.deepEqual(lapDurations([5_000, 12_000, 20_000]), [5_000, 7_000, 8_000]);
+  });
+
+  it("eşit/azalan değerleri 0'a kıskaçlar", () => {
+    assert.deepEqual(lapDurations([5_000, 5_000]), [5_000, 0]);
+    assert.deepEqual(lapDurations([5_000, 3_000]), [5_000, 0]);
   });
 });
