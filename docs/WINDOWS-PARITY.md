@@ -60,7 +60,7 @@ BabelOS web kabuğudur.
 | Microsoft Store (native) | Yok | Bilerek yok; web karşılığı Mağaza uygulaması + Flatpak yöneticisi var. Native akış, platform kuralları ve çalışma zamanı hazır olmadan iddia edilmez |
 | .exe/.msi çalıştırma | Yok (fail-closed) | Wine MVP-3c güvenlik kapısı NO-GO; bağımsız inceleme geçilene dek kapalı |
 | Android APK çalıştırma | Yok | Waydroid önkoşulları (binder/PSI çekirdek) bekliyor |
-| Web uygulamaları (PWA/Chrome) | Var | Chrome Web Store köprüsü + web uygulaması başlatma |
+| Web uygulamaları (PWA/Chrome) | Var | Chrome Web Store köprüsü + web uygulaması başlatma; yerleşik Tarayıcı'da kalıcı yer işaretleri (yıldız + çip çubuğu) var |
 
 ## Güvenlik
 
