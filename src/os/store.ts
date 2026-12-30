@@ -5,6 +5,7 @@ import { appPolicyReason } from "./extensionPolicy";
 import { useTrust } from "./trust";
 import { pushRecentApp } from "./recentApps";
 import { isQuietNow } from "./quietHours";
+import { hideableWindowIds, restorableWindowIds } from "./showDesktop";
 
 const customApps = () => {
   try {
@@ -45,6 +46,8 @@ interface OSState {
   snapshots: FsSnapshot[];
   /** OS geneli metin panosu (Ctrl+C/X — uygulamalar arası taşıma). */
   sysClipboard: string;
+  /** Masaüstünü göster ile küçültülen pencereler (null = normal durum). */
+  showDesktopIds: string[] | null;
   diskConflict: boolean;
   diskStatus: "ready" | "damaged" | "unavailable";
   damagedDiskRaw: string | null;
@@ -64,6 +67,7 @@ interface OSState {
   closeWindow: (id: string) => void;
   focusWindow: (id: string) => void;
   minimizeWindow: (id: string) => void;
+  toggleShowDesktop: () => void;
   toggleMaximize: (id: string) => void;
   setBounds: (id: string, b: Partial<Pick<WindowState, "x" | "y" | "w" | "h">>) => void;
   setActiveWorkspace: (n: number) => void;
@@ -255,6 +259,7 @@ export const useOS = create<OSState>((set, get) => ({
   trash: loadTrash(),
   snapshots: loadSnapshots(),
   sysClipboard: "",
+  showDesktopIds: null,
   diskConflict: false,
   diskStatus: diskSession.initial.state,
   damagedDiskRaw: diskSession.initial.raw,
@@ -362,6 +367,23 @@ export const useOS = create<OSState>((set, get) => ({
     set((s) => ({ topZ: s.topZ + 1, windows: s.windows.map((w) => (w.id === id ? { ...w, z: s.topZ + 1, minimized: false } : w)) })),
 
   minimizeWindow: (id) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, minimized: !w.minimized } : w)) })),
+
+  toggleShowDesktop: () =>
+    set((s) => {
+      if (s.showDesktopIds) {
+        const restore = new Set(restorableWindowIds(s.windows, s.showDesktopIds));
+        return {
+          showDesktopIds: null,
+          windows: s.windows.map((w) => (restore.has(w.id) ? { ...w, minimized: false } : w)),
+        };
+      }
+      const ids = hideableWindowIds(s.windows, s.activeWorkspace);
+      const hide = new Set(ids);
+      return {
+        showDesktopIds: ids,
+        windows: s.windows.map((w) => (hide.has(w.id) ? { ...w, minimized: true } : w)),
+      };
+    }),
 
   toggleMaximize: (id) => set((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
 

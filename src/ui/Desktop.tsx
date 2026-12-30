@@ -354,6 +354,12 @@ export function Desktop() {
         setShortcutHelp((v) => !v);
         return;
       }
+      /* Super+D: masaüstünü göster (aç/kapat). */
+      if (e.metaKey && e.code === "KeyD" && !e.ctrlKey && !e.altKey && !e.repeat) {
+        e.preventDefault();
+        os.toggleShowDesktop();
+        return;
+      }
       /* Super+rakam: doğrudan masaüstü seçimi (alan sayısını aşamaz);
          Super+Shift+rakam etkin alandaki en üst pencereyi taşır. */
       const wsDigit = workspaceDigitFromCode(e.code);
