@@ -1,24 +1,31 @@
 import { useEffect, useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
-import { clampTimerMinutes, formatCountdown, remainingMs } from "../os/countdown";
+import { clampTimerMinutes, formatCountdown, formatElapsed, remainingMs } from "../os/countdown";
 
 /**
- * Geri sayım sayacı: dakika girilir, başlatılır; süre dolunca masaüstü
- * bildirimi çıkar. Durum yalnız hedef zamandan türetilir (yenileme yok).
+ * Geri sayım + kronometre (tepsi saat baloncuğu).
+ * Geri sayım: dakika girilir, başlatılır; süre dolunca masaüstü bildirimi çıkar.
+ * Kronometre: başlat/duraklat ve sıfırla. Durum zaman damgalarından türetilir.
  */
 export function TrayTimer() {
   const t = useT();
   const notify = useOS((s) => s.notify);
+  const [mode, setMode] = useState<"countdown" | "stopwatch">("countdown");
   const [minutes, setMinutes] = useState("5");
   const [endsAt, setEndsAt] = useState<number | null>(null);
+  const [swAccum, setSwAccum] = useState(0);
+  const [swStartAt, setSwStartAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
+  const swRunning = swStartAt !== null;
+  const swElapsed = swAccum + (swStartAt ? now - swStartAt : 0);
+
   useEffect(() => {
-    if (!endsAt) return;
+    if (!endsAt && !swRunning) return;
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [endsAt]);
+  }, [endsAt, swRunning]);
 
   const remaining = endsAt ? remainingMs(endsAt, now) : 0;
 
@@ -30,37 +37,80 @@ export function TrayTimer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now]);
 
-  const start = () => {
+  const startCountdown = () => {
     const mins = clampTimerMinutes(Number(minutes));
     setMinutes(String(mins));
     setNow(Date.now());
     setEndsAt(Date.now() + mins * 60000);
   };
 
+  const toggleStopwatch = () => {
+    if (swRunning) {
+      setSwAccum(swElapsed);
+      setSwStartAt(null);
+    } else {
+      setNow(Date.now());
+      setSwStartAt(Date.now());
+    }
+  };
+
+  const resetStopwatch = () => {
+    setSwAccum(0);
+    setSwStartAt(null);
+  };
+
+  const tabClass = (active: boolean) =>
+    `rounded px-2 py-0.5 text-[11px] font-medium transition ${active ? "bg-[var(--accent,#7c5cff)] text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`;
+
   return (
     <div className="mt-1 border-t border-white/10 px-2 pb-2 pt-2" data-tray-timer>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-white/45">{t("timer.title")}</span>
-        {endsAt ? (
-          <>
-            <span data-timer-remaining className="font-mono text-[16px] tabular-nums text-white/90">{formatCountdown(remaining)}</span>
-            <button type="button" data-timer-cancel onClick={() => setEndsAt(null)}
-              className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
-              {t("timer.cancel")}
-            </button>
-          </>
-        ) : (
-          <>
-            <input data-timer-minutes type="number" min={1} max={999} value={minutes}
-              onChange={(e) => setMinutes(e.target.value)} aria-label={t("timer.minutes")}
-              className="w-16 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-center font-mono text-[12px] tabular-nums text-white/85 focus:border-white/25 focus:outline-none" />
-            <button type="button" data-timer-start onClick={start}
-              className="rounded-lg bg-[var(--accent,#7c5cff)] px-2.5 py-1 text-[11px] font-medium text-white hover:brightness-110">
-              {t("timer.start")}
-            </button>
-          </>
-        )}
+      <div className="mb-1.5 flex justify-end gap-1" role="group" aria-label={t("timer.title")}>
+        <button type="button" data-timer-mode="countdown" aria-pressed={mode === "countdown"}
+          className={tabClass(mode === "countdown")} onClick={() => setMode("countdown")}>
+          {t("timer.title")}
+        </button>
+        <button type="button" data-timer-mode="stopwatch" aria-pressed={mode === "stopwatch"}
+          className={tabClass(mode === "stopwatch")} onClick={() => setMode("stopwatch")}>
+          {t("timer.stopwatch")}
+        </button>
       </div>
+      {mode === "countdown" ? (
+        <div className="flex items-center justify-between gap-2">
+          {endsAt ? (
+            <>
+              <span data-timer-remaining className="font-mono text-[16px] tabular-nums text-white/90">{formatCountdown(remaining)}</span>
+              <button type="button" data-timer-cancel onClick={() => setEndsAt(null)}
+                className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15">
+                {t("timer.cancel")}
+              </button>
+            </>
+          ) : (
+            <>
+              <input data-timer-minutes type="number" min={1} max={999} value={minutes}
+                onChange={(e) => setMinutes(e.target.value)} aria-label={t("timer.minutes")}
+                className="w-16 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-center font-mono text-[12px] tabular-nums text-white/85 focus:border-white/25 focus:outline-none" />
+              <button type="button" data-timer-start onClick={startCountdown}
+                className="rounded-lg bg-[var(--accent,#7c5cff)] px-2.5 py-1 text-[11px] font-medium text-white hover:brightness-110">
+                {t("timer.start")}
+              </button>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span data-stopwatch-elapsed className="font-mono text-[16px] tabular-nums text-white/90">{formatElapsed(swElapsed)}</span>
+          <span className="flex gap-1.5">
+            <button type="button" data-stopwatch-reset onClick={resetStopwatch} disabled={swElapsed === 0 && !swRunning}
+              className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/15 disabled:opacity-35">
+              {t("timer.reset")}
+            </button>
+            <button type="button" data-stopwatch-toggle onClick={toggleStopwatch}
+              className="rounded-lg bg-[var(--accent,#7c5cff)] px-2.5 py-1 text-[11px] font-medium text-white hover:brightness-110">
+              {swRunning ? t("timer.pause") : t("timer.start")}
+            </button>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
