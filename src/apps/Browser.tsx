@@ -8,6 +8,7 @@ import { rulesForAddress } from "../os/extensionPackage";
 import { useT } from "../os/i18n";
 import { BROWSER_HOME_URL } from "../os/jumpLists";
 import { pushRecentFile } from "../os/recentFiles";
+import { isBookmarked, toggleBookmark } from "../os/bookmarks";
 import { useOS } from "../os/store";
 import { Btn } from "../ui/kit";
 
@@ -20,6 +21,8 @@ const LINKS = [
 
 export function Browser({ win }: { win?: { props?: Record<string, unknown> } }) {
   const t = useT();
+  const bookmarks = useOS((s) => s.settings.bookmarks);
+  const patchSettings = useOS((s) => s.patchSettings);
   const initial = typeof win?.props?.url === "string" ? (win.props.url as string) : BROWSER_HOME_URL;
   const [url, setUrl] = useState(initial);
   const [input, setInput] = useState(url);
@@ -171,9 +174,21 @@ export function Browser({ win }: { win?: { props?: Record<string, unknown> } }) 
         <button type="submit" className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs text-white hover:bg-violet-500">{t("br.go")}</button>
         <Btn size="sm" onClick={() => { if (native && mode === "frame" && nativeReady.current) nativeView.current?.reload(); else go(currentUrl); }} title={t("br.reloadTitle")}>{t("br.reload")}</Btn>
         {!native && (externalAddress ? <a href={externalAddress} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/25">{t("br.openExternal")}</a> : <span aria-disabled="true" className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-white/40">{t("br.openExternal")}</span>)}
+        <button type="button" data-bookmark-toggle aria-pressed={isBookmarked(bookmarks, currentUrl)} aria-label={t("br.bookmark")} title={t("br.bookmark")}
+          disabled={!/^https?:\/\//i.test(currentUrl)}
+          onClick={() => patchSettings({ bookmarks: toggleBookmark(bookmarks, currentUrl) })}
+          className={`rounded-xl border px-3 py-1.5 text-xs disabled:cursor-default disabled:opacity-35 ${isBookmarked(bookmarks, currentUrl) ? "border-amber-300/40 bg-amber-400/15 text-amber-200" : "border-white/10 text-white/70 hover:bg-white/[0.07]"}`}>
+          {isBookmarked(bookmarks, currentUrl) ? "★" : "☆"}
+        </button>
       </form>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/[0.07] px-3 py-1.5">
         {LINKS.map(l => <button key={l.url} onClick={() => go(l.url)} className="rounded-md bg-white/[0.05] px-2 py-1 text-[10.5px] text-white/60 hover:bg-white/15">{l.label}</button>)}
+        {(bookmarks ?? []).map((b) => (
+          <span key={b} data-bookmark-chip={b} className="flex items-center gap-0.5 rounded-md bg-amber-400/10 py-0.5 pl-2 pr-0.5 text-[10.5px] text-amber-100/80">
+            <button type="button" onClick={() => go(b)} title={b} className="max-w-44 truncate hover:underline">{b}</button>
+            <button type="button" aria-label={t("br.bookmarkRemove")} onClick={() => patchSettings({ bookmarks: toggleBookmark(bookmarks, b) })} className="rounded px-1 hover:bg-white/10">×</button>
+          </span>
+        ))}
         {mode === "reader" && <Btn size="sm" onClick={() => { cancelRead(); if (native) { setUrl(currentUrl); setRevision(n => n + 1); } setMode("frame"); setError(""); }}>{t("br.backToFrame")}</Btn>}
         <Btn size="sm" onClick={() => void read()} disabled={loading}>{loading ? t("br.fetching") : t("br.fetchText")}</Btn>
       </div>
