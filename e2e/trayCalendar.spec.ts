@@ -176,6 +176,36 @@ test("geri sayım başlatılır, kalan gösterilir ve iptal edilir", async ({ pa
   await expect(timer).toBeVisible();
 });
 
+test("kronometre başlatılır, duraklatılır ve sıfırlanır", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+  const timer = cal.locator("[data-tray-timer]");
+
+  await timer.locator('[data-timer-mode="stopwatch"]').click();
+  const elapsed = timer.locator("[data-stopwatch-elapsed]");
+  await expect(elapsed).toHaveText("00:00");
+  await expect(timer.locator("[data-stopwatch-reset]")).toBeDisabled();
+
+  // Başlat: süre ilerler.
+  await timer.locator("[data-stopwatch-toggle]").click();
+  await expect(timer.locator("[data-stopwatch-toggle]")).toHaveText("Duraklat");
+  await expect.poll(async () => (await elapsed.textContent()) !== "00:00", { timeout: 5000 }).toBe(true);
+
+  // Duraklat: süre sabitlenir.
+  await timer.locator("[data-stopwatch-toggle]").click();
+  const frozen = (await elapsed.textContent()) ?? "";
+  expect(frozen).not.toBe("00:00");
+  await page.waitForTimeout(700);
+  await expect(elapsed).toHaveText(frozen);
+
+  // Sıfırla başa döner.
+  await timer.locator("[data-stopwatch-reset]").click();
+  await expect(elapsed).toHaveText("00:00");
+  await expect(timer.locator("[data-stopwatch-reset]")).toBeDisabled();
+});
+
 test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) => {
   await page.goto("./");
   await page.locator('.desktop-shortcut[data-app="control"]').click();

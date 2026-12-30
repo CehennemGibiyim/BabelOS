@@ -15,15 +15,23 @@ export function clampTimerMinutes(value: number): number {
   return Math.min(999, Math.max(1, Math.floor(value)));
 }
 
-/**
- * Kalan süreyi "SS:dd" (bir saatten uzunsa "s:dd:ss") gösterir.
- * Saniye yukarı yuvarlanır: sayaç 1:00'da başlar, son saniyede 0:01 görünür.
- */
-export function formatCountdown(ms: number): string {
-  const totalSec = Math.ceil(Math.max(0, ms) / 1000);
+function formatTotalSec(totalSec: number): string {
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
   const pad = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/**
+ * Kalan süreyi "SS:dd" (bir saatten uzunsa "s:dd:ss") gösterir.
+ * Saniye yukarı yuvarlanır: sayaç 1:00'da başlar, son saniyede 0:01 görünür.
+ */
+export function formatCountdown(ms: number): string {
+  return formatTotalSec(Math.ceil(Math.max(0, ms) / 1000));
+}
+
+/** Geçen süreyi aynı biçime gösterir; saniye aşağı yuvarlanır (kronometre). */
+export function formatElapsed(ms: number): string {
+  return formatTotalSec(Math.floor(Math.max(0, ms) / 1000));
 }
