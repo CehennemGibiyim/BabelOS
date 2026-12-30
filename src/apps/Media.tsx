@@ -3,6 +3,7 @@ import { getNode } from "../os/fs";
 import type { FSNode } from "../os/types";
 import { useOS } from "../os/store";
 import { useT } from "../os/i18n";
+import { queueStep } from "../os/mediaQueue";
 
 /* Medya Merkezi — resim görüntüleyici + ses/video oynatıcı.
    fs'teki medya dosyalarını toplar; örnek galeri ve demo ses üretimi
@@ -11,6 +12,7 @@ import { useT } from "../os/i18n";
 const SAMPLES = "/home/babel/Örnekler";
 
 type MediaFile = { path: string; name: string; content: string };
+type AvFile = MediaFile & { kind: "audio" | "video" };
 
 function walk(node: FSNode, base: string, out: MediaFile[]): void {
   const path = base === "/" ? `/${node.name}` : `${base}/${node.name}`;
@@ -98,6 +100,7 @@ export function Media() {
   const [tab, setTab] = useState<"image" | "av">("image");
   const [selected, setSelected] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [avCurrent, setAvCurrent] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Örnek galeri — ilk açılışta fs'e yazılır.
@@ -111,6 +114,26 @@ export function Media() {
   const images = useMemo(() => all.map((f) => ({ f, url: imageUrl(f) })).filter((x) => x.url), [all]);
   const audios = useMemo(() => all.filter((f) => isAudio(f.name, f.content)), [all]);
   const videos = useMemo(() => all.filter((f) => isVideo(f.name, f.content)), [all]);
+  // Birleşik oynatma kuyruğu: önce sesler, sonra videolar (toplanma sırasıyla).
+  const queue = useMemo<AvFile[]>(
+    () => [...audios.map((f) => ({ ...f, kind: "audio" as const })), ...videos.map((f) => ({ ...f, kind: "video" as const }))],
+    [audios, videos],
+  );
+  const avFile = queue.find((x) => x.path === avCurrent) ?? null;
+  const avStep = (dir: 1 | -1) => {
+    const next = queueStep(queue.map((x) => x.path), avFile?.path ?? null, dir);
+    if (next) setAvCurrent(next);
+  };
+  // Parça bitince kuyruktakine geç; tek öğeli kuyrukta oynatıcı kapanır.
+  const avEnded = () => {
+    if (!avFile) return;
+    if (queue.length < 2) {
+      setAvCurrent(null);
+      return;
+    }
+    const next = queueStep(queue.map((x) => x.path), avFile.path, 1);
+    if (next) setAvCurrent(next);
+  };
 
   const current = images.find((x) => x.f.path === selected) ?? images[0] ?? null;
   const step = (dir: -1 | 1) => {
@@ -233,13 +256,38 @@ export function Media() {
             <span className="text-[11px] text-white/45">{t("media.demo.hint")}</span>
           </div>
 
+          {avFile && (
+            <section data-testid="media-player" className="rounded-xl border border-sky-400/40 bg-sky-500/10 p-2.5">
+              <div className="mb-1.5 flex items-center gap-2">
+                <span className="min-w-0 truncate text-[12px] text-sky-100">
+                  {t("media.nowPlaying")}: {avFile.name}
+                </span>
+                <span className="ms-auto flex shrink-0 gap-1.5">
+                  <button onClick={() => avStep(-1)} data-testid="media-player-prev" aria-label={t("media.prev")}
+                    className="rounded-lg bg-white/10 px-3 py-1 text-white/80 hover:bg-white/20">←</button>
+                  <button onClick={() => avStep(1)} data-testid="media-player-next" aria-label={t("media.next")}
+                    className="rounded-lg bg-white/10 px-3 py-1 text-white/80 hover:bg-white/20">→</button>
+                </span>
+              </div>
+              {avFile.kind === "audio" ? (
+                <audio key={avFile.path} controls autoPlay src={avFile.content} className="w-full" data-testid="media-player-el" onEnded={avEnded} />
+              ) : (
+                <video key={avFile.path} controls autoPlay src={avFile.content} className="max-h-56 w-full" data-testid="media-player-el" onEnded={avEnded} />
+              )}
+            </section>
+          )}
+
           <section>
             <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-white/45">{t("media.audio")}</h3>
             <div className="space-y-2" data-testid="media-audio-list">
               {!audios.length && <p className="text-[12px] text-white/40">{t("media.noAudio")}</p>}
               {audios.map((f) => (
-                <div key={f.path} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                  <div className="mb-1 truncate text-[12px] text-white/75">🎵 {f.name}</div>
+                <div key={f.path} className={`rounded-xl border ${avCurrent === f.path ? "border-sky-400/60" : "border-white/10"} bg-white/[0.04] p-2.5`}>
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">🎵 {f.name}</span>
+                    <button onClick={() => setAvCurrent(f.path)} data-testid={`media-play-${f.name}`} aria-label={t("media.play")}
+                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-white/80 hover:bg-white/20">▶ {t("media.play")}</button>
+                  </div>
                   <audio controls src={f.content} className="w-full" data-testid={`media-audio-${f.name}`} />
                 </div>
               ))}
@@ -251,8 +299,12 @@ export function Media() {
             <div className="space-y-2" data-testid="media-video-list">
               {!videos.length && <p className="text-[12px] text-white/40">{t("media.noVideo")}</p>}
               {videos.map((f) => (
-                <div key={f.path} className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                  <div className="mb-1 truncate text-[12px] text-white/75">🎬 {f.name}</div>
+                <div key={f.path} className={`rounded-xl border ${avCurrent === f.path ? "border-sky-400/60" : "border-white/10"} bg-white/[0.04] p-2.5`}>
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-white/75">🎬 {f.name}</span>
+                    <button onClick={() => setAvCurrent(f.path)} data-testid={`media-play-${f.name}`} aria-label={t("media.play")}
+                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-white/80 hover:bg-white/20">▶ {t("media.play")}</button>
+                  </div>
                   <video controls src={f.content} className="max-h-56 w-full" />
                 </div>
               ))}
