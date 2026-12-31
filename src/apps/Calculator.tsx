@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, pressKey } from "../os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, pressKey, sanitizeCalcHistory } from "../os/calculator";
 import { useT } from "../os/i18n";
+import { useOS } from "../os/store";
 
 /* Hesap Makinesi — dört işlem, yüzde, işaret; klavyeyle de kullanılabilir.
    Hesap saf mantıkta (os/calculator) çalışır, bileşen yalnız tuşları basar. */
@@ -45,7 +46,20 @@ const KEY_MAP: Record<string, string> = {
 
 export function Calculator() {
   const t = useT();
-  const [state, setState] = useState(initialCalcState);
+  const savedHistory = useOS((s) => s.settings.calcHistory);
+  const patchSettings = useOS((s) => s.patchSettings);
+  const [state, setState] = useState(() => ({
+    ...initialCalcState,
+    history: sanitizeCalcHistory(savedHistory),
+  }));
+
+  // Geçmiş kalıcıdır: her değişim ayarlara yazılır (açılışta yalnız fark varsa).
+  useEffect(() => {
+    if (JSON.stringify(savedHistory ?? []) !== JSON.stringify(state.history)) {
+      patchSettings({ calcHistory: state.history });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.history]);
 
   const preview = useMemo(() => {
     if (state.evaluated || !state.expr) return null;
