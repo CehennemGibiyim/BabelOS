@@ -12,13 +12,18 @@ import { expect, test } from "@playwright/test";
 test("BIOS satırları ISO sürümünü ve yeni ağ yeteneklerini gösterir", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __biosSeen: string; __biosObs?: MutationObserver };
+    // Betik belge yaratılışında çalışır: documentElement henüz olmayabilir
+    // (Chromium/WebKit'te observe(documentElement) hatası yakalamayı öldürüyordu).
+    // Bu yüzden gözlem hedefi document; ayrıca tek seferlik kurulum korumasıyla.
+    if (w.__biosObs) return;
     w.__biosSeen = "";
     const collect = () => {
       const t = document.querySelector("div.bg-black.font-mono")?.textContent ?? "";
       if (t.length > w.__biosSeen.length) w.__biosSeen = t;
     };
     w.__biosObs = new MutationObserver(collect);
-    w.__biosObs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    w.__biosObs.observe(document, { childList: true, subtree: true, characterData: true });
+    collect();
   });
   await page.goto("./#boot");
 
