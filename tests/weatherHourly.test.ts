@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hourLabel, nextHours, tempFraction } from "../src/os/weatherHourly.ts";
+import { convertTemp, formatTemp, hourLabel, nextHours, tempFraction } from "../src/os/weatherHourly.ts";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const series = (start: Date, count: number) => {
@@ -55,5 +55,21 @@ describe("hourLabel", () => {
     assert.equal(hourLabel(0), "00:00");
     assert.equal(hourLabel(9), "09:00");
     assert.equal(hourLabel(23), "23:00");
+  });
+});
+
+describe("convertTemp / formatTemp", () => {
+  it("Celsius kimliktir, Fahrenheit bilinen noktaları verir", () => {
+    assert.equal(convertTemp(21.5, "C"), 21.5);
+    assert.equal(convertTemp(0, "F"), 32);
+    assert.equal(convertTemp(100, "F"), 212);
+    assert.equal(convertTemp(-40, "F"), -40);
+  });
+
+  it("ekran biçimi yuvarlar ve derece işareti ekler", () => {
+    assert.equal(formatTemp(23.4, "C"), "23°");
+    assert.equal(formatTemp(23.4, "F"), "74°");
+    assert.equal(formatTemp(0, "F"), "32°");
+    assert.equal(formatTemp(-0.4, "C"), "0°");
   });
 });
