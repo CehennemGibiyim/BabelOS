@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { evaluateExpression, formatResult, initialCalcState, pressKey } from "../os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, pressKey } from "../os/calculator";
 import { useT } from "../os/i18n";
 
 /* Hesap Makinesi — dört işlem, yüzde, işaret; klavyeyle de kullanılabilir.
@@ -107,6 +107,32 @@ export function Calculator() {
           </button>
         ))}
       </div>
+      {state.history.length > 0 && (
+        <div className="mt-2 shrink-0" data-testid="calc-history">
+          <div className="mb-1 flex items-center">
+            <span className="text-[11px] uppercase tracking-wide text-white/40">{t("calc.history")}</span>
+            <button
+              onClick={() => setState((s) => clearCalcHistory(s))}
+              data-testid="calc-history-clear"
+              className="ms-auto rounded px-2 py-0.5 text-[11px] text-white/45 hover:bg-white/10 hover:text-white/75"
+            >
+              {t("calc.clearHistory")}
+            </button>
+          </div>
+          <div className="max-h-28 space-y-1 overflow-y-auto">
+            {state.history.map((h, i) => (
+              <button
+                key={`${h.expr}-${h.result}-${i}`}
+                onClick={() => setState((s) => applyHistoryEntry(s, h.result))}
+                data-testid={`calc-history-item-${i}`}
+                className="block w-full truncate rounded-lg bg-white/[0.04] px-3 py-1.5 text-right text-[12.5px] text-white/65 hover:bg-white/[0.1]"
+              >
+                {h.expr} = <span className="text-sky-200">{h.result}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

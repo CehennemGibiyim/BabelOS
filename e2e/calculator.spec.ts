@@ -49,3 +49,39 @@ test("tuşlarla dört işlem yapılır, yüzde ve işaret çalışır, klavye de
   await page.keyboard.press("Enter");
   await expect(display).toHaveText("14");
 });
+
+test("işlem geçmişi şeridi kayıtları listeler, sonucu geri yükler ve temizlenir", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Hesap");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Hesap Makinesi" }).first()).toBeVisible();
+
+  const display = page.getByTestId("calc-display");
+  const key = (id: string) => page.getByTestId(`calc-key-${id}`);
+
+  await key("7").click();
+  await key("times").click();
+  await key("8").click();
+  await key("equals").click();
+  await expect(page.getByTestId("calc-history-item-0")).toContainText("7×8 = 56");
+
+  await key("2").click();
+  await key("plus").click();
+  await key("3").click();
+  await key("equals").click();
+  // En yeni kayıt başta.
+  await expect(page.getByTestId("calc-history-item-0")).toContainText("2+3 = 5");
+  await expect(page.getByTestId("calc-history-item-1")).toContainText("7×8 = 56");
+
+  // Kayda tıkla: sonuç ekrana döner, işleçle sürebilir.
+  await page.getByTestId("calc-history-item-1").click();
+  await expect(display).toHaveText("56");
+  await key("times").click();
+  await key("4").click();
+  await key("equals").click();
+  await expect(display).toHaveText("224");
+
+  await page.getByTestId("calc-history-clear").click();
+  await expect(page.getByTestId("calc-history")).toHaveCount(0);
+});
