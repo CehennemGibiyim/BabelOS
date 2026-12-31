@@ -66,3 +66,27 @@ test("Terminal bağlam menüsü seç-kopyala-yapıştır-temizle akışı", asyn
   await menu.getByRole("menuitem", { name: "Temizle" }).click();
   await expect(win.locator("pre").filter({ hasText: "babel-shell" })).toHaveCount(0);
 });
+
+test("geçmiş gezintisi yazılmakta olan taslağı korur", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="terminal"]').click();
+  const win = page.locator('[data-window-id^="terminal-"]').first();
+  await expect(win).toBeVisible();
+  const input = win.getByRole("textbox", { name: "Terminal komutu" });
+  await input.click();
+
+  await input.fill("echo bir");
+  await input.press("Enter");
+  await expect(input).toHaveValue("", { timeout: 10000 });
+
+  // Taslak yazılırken ArrowUp geçmişe gider; ArrowDown taslağı geri getirir.
+  await input.fill("yarim taslak");
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("echo bir");
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue("yarim taslak");
+
+  // Canlı satırdayken ArrowDown taslağı silmez.
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue("yarim taslak");
+});

@@ -3,6 +3,7 @@ import { useT } from "../os/i18n";
 import { exec, type LineKind } from "../os/shell";
 import { useOS } from "../os/store";
 import { completePath } from "../os/pathComplete";
+import { historyDown, historyUp, initialHistNav, type HistNav } from "../os/termHistory";
 import type { WindowState } from "../os/types";
 
 interface Line {
@@ -36,7 +37,7 @@ export function Terminal({ win }: { win: WindowState }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const hist = useRef<string[]>([]);
-  const hIdx = useRef(-1);
+  const hNav = useRef<HistNav>({ ...initialHistNav });
   const [menu, setMenu] = useState<null | { x: number; y: number; copyText: string }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -59,7 +60,7 @@ export function Terminal({ win }: { win: WindowState }) {
     setInput("");
     if (!cmd) return;
     hist.current.push(cmd);
-    hIdx.current = -1;
+    hNav.current = { ...initialHistNav };
     await exec(cmd, ctx);
   };
 
@@ -173,24 +174,20 @@ export function Terminal({ win }: { win: WindowState }) {
               if (e.key === "Enter") void run();
               if (e.key === "ArrowUp") {
                 e.preventDefault();
-                const h = hist.current;
-                if (h.length) {
-                  hIdx.current = hIdx.current < 0 ? h.length - 1 : Math.max(0, hIdx.current - 1);
-                  setInput(h[hIdx.current]);
-                }
+                const r = historyUp(hist.current, hNav.current, input);
+                hNav.current = r.nav;
+                setInput(r.value);
               }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                const h = hist.current;
-                if (hIdx.current >= 0 && hIdx.current < h.length - 1) setInput(h[++hIdx.current]);
-                else {
-                  hIdx.current = -1;
-                  setInput("");
-                }
+                const r = historyDown(hist.current, hNav.current, input);
+                hNav.current = r.nav;
+                setInput(r.value);
               }
               if (e.ctrlKey && e.key.toLowerCase() === "c") {
                 setLines((p) => [...p, { text: "^C", kind: "dim" }]);
                 setInput("");
+                hNav.current = { ...initialHistNav };
               }
             }}
             className="flex-1 bg-transparent text-slate-100 caret-emerald-400 outline-none"
