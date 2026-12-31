@@ -45,7 +45,7 @@ test("tuşlarla dört işlem yapılır, yüzde ve işaret çalışır, klavye de
   await key("2").click();
   await page.keyboard.press("9");
   await page.keyboard.press("Backspace");
-  await page.keyboard.press("+3*4");
+  await page.keyboard.type("+3*4");
   await page.keyboard.press("Enter");
   await expect(display).toHaveText("14");
 });
