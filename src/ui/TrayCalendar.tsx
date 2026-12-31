@@ -6,8 +6,10 @@ import { addDays, addMonths, addYearsClamped, calendarNavTarget, isSameDay, mont
 import { WorldClock } from "./WorldClock";
 import { TrayTimer } from "./TrayTimer";
 
-/** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün. */
-export function TrayCalendar() {
+/** Tepsi saat baloncuğu takvimi: ay ızgarası, önceki/sonraki ay, bugün.
+ *  `embedded` — bağımsız Takvim uygulamasında kullanılır; dünya saati ve
+ *  sayaç (baloncuğa özgü) gösterilmez. */
+export function TrayCalendar({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
   const locale = useOS((s) => s.settings.locale);
   const now = new Date();
@@ -175,8 +177,8 @@ export function TrayCalendar() {
       <div className="px-2 pb-2 pt-1 text-center text-[12px] font-medium text-white/75" data-selected-date aria-live="polite">
         {selectedFullDate}
       </div>
-      {mode !== "year" && <WorldClock />}
-      {mode !== "year" && <TrayTimer />}
+      {mode !== "year" && !embedded && <WorldClock />}
+      {mode !== "year" && !embedded && <TrayTimer />}
     </div>
   );
 }
