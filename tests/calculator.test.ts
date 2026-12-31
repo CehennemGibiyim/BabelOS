@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, MAX_CALC_HISTORY, pressKey, type CalcState } from "../src/os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, MAX_CALC_HISTORY, pressKey, sanitizeCalcHistory, type CalcState } from "../src/os/calculator";
 
 const press = (seq: string, from: CalcState = initialCalcState): CalcState => {
   let s = from;
@@ -110,4 +110,32 @@ test("geçmiş kaydı sonucu geri yükler; temizleme yalnız geçmişi boşaltı
   const cleared = clearCalcHistory(s);
   assert.deepEqual(cleared.history, []);
   assert.equal(cleared.expr, s.expr);
+});
+
+test("sanitizeCalcHistory yalnız doğrulanmış gerçek kayıtları tutar", () => {
+  assert.deepEqual(sanitizeCalcHistory(undefined), []);
+  assert.deepEqual(sanitizeCalcHistory("bozuk"), []);
+  assert.deepEqual(
+    sanitizeCalcHistory([
+      { expr: "7×8", result: "56" },
+      { expr: "7×8", result: "999" },
+      { expr: "5÷0", result: "0" },
+      { expr: "", result: "1" },
+      { expr: "1+1", result: 2 },
+      null,
+      "metin",
+      { expr: " 12+7 ", result: " 19 " },
+    ]),
+    [
+      { expr: "7×8", result: "56" },
+      { expr: "12+7", result: "19" },
+    ],
+  );
+});
+
+test("sanitizeCalcHistory üst sınırı uygular", () => {
+  const many = Array.from({ length: MAX_CALC_HISTORY + 5 }, (_, i) => ({ expr: `${i}+1`, result: String(i + 1) }));
+  const out = sanitizeCalcHistory(many);
+  assert.equal(out.length, MAX_CALC_HISTORY);
+  assert.deepEqual(out[0], { expr: "0+1", result: "1" });
 });

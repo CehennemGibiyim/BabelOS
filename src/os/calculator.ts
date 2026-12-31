@@ -255,3 +255,22 @@ export function applyHistoryEntry(state: CalcState, result: string): CalcState {
 export function clearCalcHistory(state: CalcState): CalcState {
   return { ...state, history: [] };
 }
+
+/** Kalıcı kayıttan gelen geçmişi doğrular: yalnız gerçek hesap kayıtları kalır.
+ *  İfade yeniden değerlendirilip sonuçla karşılaştırılır; bozuk/uydurma girdiler atılır. */
+export function sanitizeCalcHistory(raw: unknown): CalcHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CalcHistoryEntry[] = [];
+  for (const item of raw) {
+    if (out.length >= MAX_CALC_HISTORY) break;
+    const e = item as Partial<CalcHistoryEntry> | null;
+    if (!e || typeof e.expr !== "string" || typeof e.result !== "string") continue;
+    const expr = e.expr.trim();
+    const result = e.result.trim();
+    if (!expr || !result || expr.length > 200 || result.length > 200 || expr === result) continue;
+    const v = evaluateExpression(expr);
+    if (v === null || formatResult(v) !== result) continue;
+    out.push({ expr, result });
+  }
+  return out;
+}

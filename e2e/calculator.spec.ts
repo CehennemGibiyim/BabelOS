@@ -85,3 +85,25 @@ test("işlem geçmişi şeridi kayıtları listeler, sonucu geri yükler ve temi
   await page.getByTestId("calc-history-clear").click();
   await expect(page.getByTestId("calc-history")).toHaveCount(0);
 });
+
+test("geçmiş sayfa yenilemesinden sonra da kalıcıdır", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Hesap");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Hesap Makinesi" }).first()).toBeVisible();
+
+  const key = (id: string) => page.getByTestId(`calc-key-${id}`);
+  await key("9").click();
+  await key("times").click();
+  await key("9").click();
+  await key("equals").click();
+  await expect(page.getByTestId("calc-history-item-0")).toContainText("9×9 = 81");
+
+  await page.reload();
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Hesap");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Hesap Makinesi" }).first()).toBeVisible();
+  await expect(page.getByTestId("calc-history-item-0")).toContainText("9×9 = 81");
+});
