@@ -47,3 +47,15 @@ export function tempFraction(temp: number, min: number, max: number): number {
 export function hourLabel(hour: number): string {
   return `${pad2(hour)}:00`;
 }
+
+export type TempUnit = "C" | "F";
+
+/** Celsius değeri hedef birime çevirir (F = C×9/5 + 32). */
+export function convertTemp(celsius: number, unit: TempUnit): number {
+  return unit === "F" ? (celsius * 9) / 5 + 32 : celsius;
+}
+
+/** Ekran biçimi: yuvarlanmış tam değer ve derece işareti ("23°"). */
+export function formatTemp(celsius: number, unit: TempUnit): string {
+  return `${Math.round(convertTemp(celsius, unit))}°`;
+}

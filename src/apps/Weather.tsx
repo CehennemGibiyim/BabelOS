@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Btn, Panel } from "../ui/kit";
-import { hourLabel, nextHours, tempFraction } from "../os/weatherHourly";
+import { convertTemp, formatTemp, hourLabel, nextHours, tempFraction, type TempUnit } from "../os/weatherHourly";
 
 interface Geo {
   name: string;
@@ -36,6 +36,7 @@ export function Weather() {
   const [data, setData] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [unit, setUnit] = useState<TempUnit>("C");
 
   const load = async (q: string) => {
     setBusy(true);
@@ -72,9 +73,24 @@ export function Weather() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-white/[0.07] px-4 py-3">
-        <h2 className="text-[15px] font-semibold text-white/90">⛅ {t("app.weather")}</h2>
-        <p className="text-[12px] text-white/45">{t("wx.about")}</p>
+      <div className="flex shrink-0 items-start gap-3 border-b border-white/[0.07] px-4 py-3">
+        <div>
+          <h2 className="text-[15px] font-semibold text-white/90">⛅ {t("app.weather")}</h2>
+          <p className="text-[12px] text-white/45">{t("wx.about")}</p>
+        </div>
+        <div className="ms-auto flex shrink-0 gap-1" role="group" aria-label={t("wx.unit")}>
+          {(["C", "F"] as const).map((u) => (
+            <button
+              key={u}
+              onClick={() => setUnit(u)}
+              aria-pressed={unit === u}
+              data-testid={`wx-unit-${u.toLowerCase()}`}
+              className={`rounded-lg px-2.5 py-1 text-[12px] ${unit === u ? "bg-sky-500/30 font-semibold text-white" : "bg-white/[0.07] text-white/50 hover:bg-white/[0.12]"}`}
+            >
+              °{u}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-3 p-4">
@@ -98,12 +114,18 @@ export function Weather() {
             <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-gradient-to-br from-sky-500/15 to-violet-500/10 p-4">
               <div className="text-5xl">{code.i}</div>
               <div>
-                <div className="text-4xl font-light tabular-nums text-white/90">{cur.temperature_2m}°</div>
+                <div className="text-4xl font-light tabular-nums text-white/90" data-testid="wx-current">
+                  {cur.temperature_2m != null ? formatTemp(cur.temperature_2m, unit) : "—"}
+                </div>
                 <div className="text-[13px] text-white/60">
                   {geo.name}, {geo.country} · {code.t.startsWith("wx.cond.") ? t(code.t) : code.t}
                 </div>
                 <div className="text-[11.5px] text-white/40">
-                  {t("wx.feels", { temp: cur.apparent_temperature, hum: cur.relative_humidity_2m, wind: cur.wind_speed_10m })}
+                  {t("wx.feels", {
+                    temp: cur.apparent_temperature != null ? Math.round(convertTemp(cur.apparent_temperature, unit)) : "—",
+                    hum: cur.relative_humidity_2m,
+                    wind: cur.wind_speed_10m,
+                  })}
                 </div>
               </div>
               <div className="ml-auto text-right font-mono text-[10.5px] text-white/35">
@@ -122,8 +144,8 @@ export function Weather() {
                     <div key={d} className="rounded-xl border border-white/[0.08] bg-white/[0.04] p-2.5 text-center">
                       <div className="text-[11px] text-white/40">{new Date(d).toLocaleDateString(settings.locale, { weekday: "short" })}</div>
                       <div className="my-1 text-2xl">{c.i}</div>
-                      <div className="text-[12px] tabular-nums text-white/80">{daily.temperature_2m_max?.[i]}°</div>
-                      <div className="text-[10.5px] tabular-nums text-white/35">{daily.temperature_2m_min?.[i]}°</div>
+                      <div className="text-[12px] tabular-nums text-white/80">{formatTemp(Number(daily.temperature_2m_max?.[i] ?? 0), unit)}</div>
+                      <div className="text-[10.5px] tabular-nums text-white/35">{formatTemp(Number(daily.temperature_2m_min?.[i] ?? 0), unit)}</div>
                     </div>
                   );
                 })}
@@ -139,7 +161,7 @@ export function Weather() {
                       <span className="flex h-10 items-end">
                         <span className="w-2 rounded-sm bg-gradient-to-t from-sky-400/60 to-amber-300/80" style={{ height: `${4 + tempFraction(h.temp, hourLo, hourHi) * 32}px` }} />
                       </span>
-                      <span className="text-[11px] tabular-nums text-white/80">{Math.round(h.temp)}°</span>
+                      <span className="text-[11px] tabular-nums text-white/80">{formatTemp(h.temp, unit)}</span>
                     </div>
                   ))}
                 </div>

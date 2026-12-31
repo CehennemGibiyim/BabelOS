@@ -62,6 +62,7 @@ BabelOS web kabuğudur.
 | Android APK çalıştırma | Yok | Waydroid önkoşulları (binder/PSI çekirdek) bekliyor |
 | Web uygulamaları (PWA/Chrome) | Var | Chrome Web Store köprüsü + web uygulaması başlatma; yerleşik Tarayıcı'da kalıcı yer işaretleri (yıldız + çip çubuğu) var |
 | Hesap Makinesi | Var | Hesap Makinesi uygulaması: dört işlem öncelikli güvenli değerlendirici (eval yok), yüzde ve işaret değiştirme, canlı sonuç önizlemesi, klavye desteği |
+| Hava Durumu | Var | Open-Meteo tabanlı Hava Durumu uygulaması: güncel koşullar, 6 günlük tahmin, 24 saatlik sıcaklık şeridi, °C/°F birim düğmesi |
 
 ## Güvenlik
 
