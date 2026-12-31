@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateExpression, formatResult, initialCalcState, pressKey, type CalcState } from "../src/os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, MAX_CALC_HISTORY, pressKey, type CalcState } from "../src/os/calculator";
 
 const press = (seq: string, from: CalcState = initialCalcState): CalcState => {
   let s = from;
@@ -31,15 +31,22 @@ test("geçersiz ifadeler ve sıfıra bölme null döner", () => {
 });
 
 test("tuş dizisi dört işlemi ve eşitlemeyi uygular", () => {
-  assert.deepEqual(press("7×8="), { expr: "56", evaluated: true });
-  assert.deepEqual(press("12+7="), { expr: "19", evaluated: true });
-  assert.deepEqual(press("5÷0="), { expr: "5÷0", evaluated: false });
+  assert.deepEqual(press("7×8="), { expr: "56", evaluated: true, history: [{ expr: "7×8", result: "56" }] });
+  assert.deepEqual(press("12+7="), { expr: "19", evaluated: true, history: [{ expr: "12+7", result: "19" }] });
+  assert.deepEqual(press("5÷0="), { expr: "5÷0", evaluated: false, history: [] });
 });
 
 test("eşitleme sonrası rakam taze başlar, işleç sonuçtan sürer", () => {
   const afterEq = press("7×8=");
-  assert.deepEqual(press("3", afterEq), { expr: "3", evaluated: false });
-  assert.deepEqual(press("+2=", afterEq), { expr: "58", evaluated: true });
+  assert.deepEqual(press("3", afterEq), { expr: "3", evaluated: false, history: [{ expr: "7×8", result: "56" }] });
+  assert.deepEqual(press("+2=", afterEq), {
+    expr: "58",
+    evaluated: true,
+    history: [
+      { expr: "56+2", result: "58" },
+      { expr: "7×8", result: "56" },
+    ],
+  });
 });
 
 test("ondalık kuralları: başta 0, ve ikinci virgül yok", () => {
@@ -71,6 +78,36 @@ test("% sondaki sayıyı yüze böler, ± işareti çevirir", () => {
 
 test("geri al ve temizle", () => {
   assert.equal(press("12⌫").expr, "1");
-  assert.deepEqual(press("7×8=⌫"), { expr: "", evaluated: false });
-  assert.deepEqual(press("99C"), { expr: "", evaluated: false });
+  assert.deepEqual(press("7×8=⌫"), { expr: "", evaluated: false, history: [{ expr: "7×8", result: "56" }] });
+  assert.deepEqual(press("99C"), { expr: "", evaluated: false, history: [] });
+});
+
+test("geçmiş en yeni başta birikir; tekrar '=' yinelenen kayıt yazmaz", () => {
+  const s = press("7×8==");
+  assert.equal(s.history.length, 1);
+  const s2 = press("2+3=", s);
+  assert.deepEqual(s2.history, [
+    { expr: "2+3", result: "5" },
+    { expr: "7×8", result: "56" },
+  ]);
+});
+
+test("geçmiş MAX_CALC_HISTORY ile sınırlıdır", () => {
+  let s = initialCalcState;
+  for (let i = 1; i <= MAX_CALC_HISTORY + 5; i++) s = press(`${i}+1=`, s);
+  assert.equal(s.history.length, MAX_CALC_HISTORY);
+  assert.deepEqual(s.history[0], { expr: "25+1", result: "26" });
+});
+
+test("geçmiş kaydı sonucu geri yükler; temizleme yalnız geçmişi boşaltır", () => {
+  const s = press("7×8=2+3=");
+  const restored = applyHistoryEntry(s, "56");
+  assert.equal(restored.expr, "56");
+  assert.equal(restored.evaluated, true);
+  assert.equal(restored.history.length, 2);
+  assert.equal(press("×4=", restored).expr, "224");
+
+  const cleared = clearCalcHistory(s);
+  assert.deepEqual(cleared.history, []);
+  assert.equal(cleared.expr, s.expr);
 });

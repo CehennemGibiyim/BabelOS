@@ -4,9 +4,17 @@
  *  '%' tuşu sondaki sayıyı 100'e bölen bir dönüştürmedir (Windows davranışı);
  *  ifade içinde işleç olarak kullanılmaz. */
 
-export type CalcState = { expr: string; evaluated: boolean };
+export interface CalcHistoryEntry {
+  expr: string;
+  result: string;
+}
 
-export const initialCalcState: CalcState = { expr: "", evaluated: false };
+export type CalcState = { expr: string; evaluated: boolean; history: CalcHistoryEntry[] };
+
+/** Geçmiş şeridinde tutulan en fazla kayıt (en yeni başta). */
+export const MAX_CALC_HISTORY = 20;
+
+export const initialCalcState: CalcState = { expr: "", evaluated: false, history: [] };
 
 const OP_GLYPHS = ["+", "−", "×", "÷"];
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -158,20 +166,28 @@ function trailingSegment(expr: string): { start: number; text: string } | null {
 
 const parseSegment = (text: string) => Number(text.replace(",", "."));
 
-/** Bir tuş basışını saf durum makinesiyle işler. */
+/** Bir tuş basışını saf durum makinesiyle işler. C ve ⌫ geçmişi korur;
+ *  başarılı "=" hesabı geçmişe en yeni başta kaydedilir. */
 export function pressKey(state: CalcState, key: string): CalcState {
   const { expr, evaluated } = state;
 
-  if (key === "C") return { ...initialCalcState };
+  if (key === "C") return { ...state, expr: "", evaluated: false };
   if (key === "⌫") {
-    if (evaluated) return { ...initialCalcState };
-    return { expr: expr.slice(0, -1), evaluated: false };
+    if (evaluated) return { ...state, expr: "", evaluated: false };
+    return { ...state, expr: expr.slice(0, -1), evaluated: false };
   }
   if (key === "=") {
     if (!expr) return state;
     const v = evaluateExpression(expr);
-    if (v === null) return { expr, evaluated: false };
-    return { expr: formatResult(v), evaluated: true };
+    if (v === null) return { ...state, evaluated: false };
+    const result = formatResult(v);
+    if (result === expr) return { ...state, evaluated: true };
+    return {
+      ...state,
+      expr: result,
+      evaluated: true,
+      history: [{ expr, result }, ...state.history].slice(0, MAX_CALC_HISTORY),
+    };
   }
 
   if (key === "%") {
@@ -179,7 +195,7 @@ export function pressKey(state: CalcState, key: string): CalcState {
     if (!seg) return state;
     const v = parseSegment(seg.text);
     if (!Number.isFinite(v)) return state;
-    return { expr: expr.slice(0, seg.start) + formatResult(v / 100), evaluated };
+    return { ...state, expr: expr.slice(0, seg.start) + formatResult(v / 100) };
   }
 
   if (key === "±") {
@@ -189,43 +205,53 @@ export function pressKey(state: CalcState, key: string): CalcState {
     if (before === "−") {
       const beforeMinus = seg.start > 1 ? expr[seg.start - 2] : "";
       if (seg.start === 1 || isOp(beforeMinus) || beforeMinus === "(") {
-        return { expr: expr.slice(0, seg.start - 1) + expr.slice(seg.start), evaluated };
+        return { ...state, expr: expr.slice(0, seg.start - 1) + expr.slice(seg.start) };
       }
     }
-    return { expr: expr.slice(0, seg.start) + "−" + expr.slice(seg.start), evaluated };
+    return { ...state, expr: expr.slice(0, seg.start) + "−" + expr.slice(seg.start) };
   }
 
   if (isDigit(key)) {
-    if (evaluated) return { expr: key, evaluated: false };
+    if (evaluated) return { ...state, expr: key, evaluated: false };
     const seg = trailingSegment(expr);
     if (seg && seg.text === "0") {
-      return { expr: expr.slice(0, seg.start) + key + expr.slice(seg.start + 1), evaluated: false };
+      return { ...state, expr: expr.slice(0, seg.start) + key + expr.slice(seg.start + 1), evaluated: false };
     }
-    return { expr: expr + key, evaluated: false };
+    return { ...state, expr: expr + key, evaluated: false };
   }
 
   if (key === ",") {
-    if (evaluated) return { expr: "0,", evaluated: false };
+    if (evaluated) return { ...state, expr: "0,", evaluated: false };
     const seg = trailingSegment(expr);
     if (seg) {
       if (seg.text.includes(",") || seg.text.includes("e") || seg.text.includes("E")) return state;
-      return { expr: expr + ",", evaluated: false };
+      return { ...state, expr: expr + ",", evaluated: false };
     }
-    return { expr: expr + "0,", evaluated: false };
+    return { ...state, expr: expr + "0,", evaluated: false };
   }
 
   if (isOp(key)) {
-    if (evaluated) return { expr: expr + key, evaluated: false };
-    if (!expr) return key === "−" ? { expr: "−", evaluated: false } : state;
+    if (evaluated) return { ...state, expr: expr + key, evaluated: false };
+    if (!expr) return key === "−" ? { ...state, expr: "−", evaluated: false } : state;
     const last = expr[expr.length - 1];
-    if (last === "(") return key === "−" ? { expr: expr + key, evaluated: false } : state;
+    if (last === "(") return key === "−" ? { ...state, expr: expr + key, evaluated: false } : state;
     if (isOp(last)) {
       // Ardışık işleç: sonuncusunu değiştir; unary eksi eklemeye izin ver.
-      if (key === "−" && last !== "−") return { expr: expr + key, evaluated: false };
-      return { expr: expr.slice(0, -1) + key, evaluated: false };
+      if (key === "−" && last !== "−") return { ...state, expr: expr + key, evaluated: false };
+      return { ...state, expr: expr.slice(0, -1) + key, evaluated: false };
     }
-    return { expr: expr + key, evaluated: false };
+    return { ...state, expr: expr + key, evaluated: false };
   }
 
   return state;
+}
+
+/** Geçmiş kaydının sonucunu ekrana geri yükler (sonuç durumda: işleç sürer, rakam tazeler). */
+export function applyHistoryEntry(state: CalcState, result: string): CalcState {
+  return { ...state, expr: result, evaluated: true };
+}
+
+/** Geçmiş şeridini boşaltır; ekran ve durum aynen kalır. */
+export function clearCalcHistory(state: CalcState): CalcState {
+  return { ...state, history: [] };
 }

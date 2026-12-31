@@ -61,7 +61,7 @@ BabelOS web kabuğudur.
 | .exe/.msi çalıştırma | Yok (fail-closed) | Wine MVP-3c güvenlik kapısı NO-GO; bağımsız inceleme geçilene dek kapalı |
 | Android APK çalıştırma | Yok | Waydroid önkoşulları (binder/PSI çekirdek) bekliyor |
 | Web uygulamaları (PWA/Chrome) | Var | Chrome Web Store köprüsü + web uygulaması başlatma; yerleşik Tarayıcı'da kalıcı yer işaretleri (yıldız + çip çubuğu) var |
-| Hesap Makinesi | Var | Hesap Makinesi uygulaması: dört işlem öncelikli güvenli değerlendirici (eval yok), yüzde ve işaret değiştirme, canlı sonuç önizlemesi, klavye desteği |
+| Hesap Makinesi | Var | Hesap Makinesi uygulaması: dört işlem öncelikli güvenli değerlendirici (eval yok), yüzde ve işaret değiştirme, canlı sonuç önizlemesi, klavye desteği, işlem geçmişi şeridi (son 20 kayıt; tıklayınca sonucu geri yükler) |
 | Hava Durumu | Var | Open-Meteo tabanlı Hava Durumu uygulaması: güncel koşullar, 6 günlük tahmin, 24 saatlik sıcaklık şeridi, °C/°F birim düğmesi |
 
 ## Güvenlik
