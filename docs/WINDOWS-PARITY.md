@@ -88,7 +88,7 @@ BabelOS web kabuğudur.
 
 | Windows özelliği | BabelOS | Not |
 |---|---|---|
-| Copilot benzeri asistan | Var | Babel Asistan: Ollama (yerel/ücretsiz/çevrimdışı), OpenAI-uyumlu, Puter, Nucleus geri dönüşü; sesli konuşma modu |
+| Copilot benzeri asistan | Var | Babel Asistan: Ollama (yerel/ücretsiz/çevrimdışı), OpenAI-uyumlu, Puter, Nucleus geri dönüşü; sesli konuşma modu; “Yeni konuşma” ile transkript ve paylaşılan AI geçmişi temizlenebilir |
 | Sisteme gömülü AI sorun giderme | Kısmi | `diagnose` akışı gerçek sistem durumunu (servisler, disk, günlük, Ollama) yapay zekâya verir; onarımı kullanıcı onayıyla terminalde yapar. Otomatik kendi kendine onarım **yok** — güvenlik gereği komut çalıştırma kapalı |
 | Ekran görüntüleriyle sorun bildirimi | Kısmi | ControlPanel ekran görüntüsü + tanılama raporu dışa aktarılabilir |
 
