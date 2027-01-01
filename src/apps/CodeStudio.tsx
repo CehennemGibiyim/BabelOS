@@ -110,6 +110,17 @@ export function CodeStudio({ win }: { win: WindowState }) {
     setCode(code.slice(0, start) + "  " + code.slice(el.selectionEnd));
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(start + 2, start + 2); });
   };
+  // Kod, dosya adıyla (yolun son parçası) tarayıcı indirmesi olarak aktarılır.
+  const downloadCode = () => {
+    const name = path.split("/").pop() || "kod.js";
+    const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const lines = code.split("\n").length;
 
   return (
@@ -137,6 +148,9 @@ export function CodeStudio({ win }: { win: WindowState }) {
           </Btn>
           <Btn size="sm" onClick={() => askAI("explain")} disabled={aiBusy}>
             {t("code.aiExplain")}
+          </Btn>
+          <Btn size="sm" onClick={downloadCode} data-testid="code-download" title={t("ui.download")}>
+            {t("ui.download")}
           </Btn>
           <Btn size="sm" variant="ghost" onClick={() => { if (writePath(path, code)) notify(t("code.saved"), path, "💾", "ok"); }}>
             {t("code.save")}
