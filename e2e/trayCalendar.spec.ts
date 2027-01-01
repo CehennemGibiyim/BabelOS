@@ -237,3 +237,25 @@ test("dünya saati şehirleri Denetim Masası'ndan seçilir", async ({ page }) =
   await expect(world.locator('[data-city="tokyo"]')).toHaveCount(0);
   await expect(world.locator('[data-city="istanbul"]')).toBeVisible();
 });
+
+test("geri sayım hazır süre çipleri tek tıkla başlatır", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-clock-button]").click();
+  const cal = page.locator("[data-calendar]");
+  await expect(cal).toBeVisible();
+  const timer = cal.locator("[data-tray-timer]");
+  await expect(timer).toBeVisible();
+
+  // 5 dk çipi: girişle uğraşmadan kalan süreyle başlar.
+  await timer.locator('[data-timer-preset="5"]').click();
+  const remaining = timer.locator("[data-timer-remaining]");
+  await expect(remaining).toBeVisible();
+  await expect(remaining).toHaveText(/^05:00$|^04:5[0-9]$/);
+  await timer.locator("[data-timer-cancel]").click();
+  await expect(timer.locator("[data-timer-minutes]")).toBeVisible();
+
+  // 1 dk çipi de aynı yoldan başlar.
+  await timer.locator('[data-timer-preset="1"]').click();
+  await expect(remaining).toHaveText(/^01:00$|^00:5[0-9]$/);
+  await timer.locator("[data-timer-cancel]").click();
+});
