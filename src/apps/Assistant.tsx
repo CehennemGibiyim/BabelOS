@@ -19,7 +19,7 @@ const QUICK_KEYS = ["asst.quick.1", "asst.quick.2", "asst.quick.3", "asst.quick.
 
 export function Assistant({ win }: { win: WindowState }) {
   const t = useT();
-  const { settings, patchAI, openApp, notify, writePath } = useOS();
+  const { settings, patchAI, openApp, notify, writePath, clearAI } = useOS();
   const ai = settings.ai;
   const [msgs, setMsgs] = useState<ChatMessage[]>([
     {
@@ -186,6 +186,18 @@ export function Assistant({ win }: { win: WindowState }) {
     setListening(true);
   };
 
+  // Yeni konuşma: transkripti karşılamaya döndürür, paylaşılan AI geçmişini (clearAI) de temizler.
+  const newChat = () => {
+    if (busy) return;
+    if (talkRef.current) endTalk(false);
+    stop.current();
+    setListening(false);
+    setMsgs([{ role: "assistant", content: t("asst.welcome"), at: Date.now(), provider: "babeld" }]);
+    setInput("");
+    setPartial("");
+    clearAI();
+  };
+
   return (
     <div className="flex h-full flex-col">
       {/* üst çubuk */}
@@ -220,6 +232,9 @@ export function Assistant({ win }: { win: WindowState }) {
           />
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          <Btn size="sm" onClick={newChat} disabled={busy} data-testid="asst-new-chat" title={t("asst.newChat.title")}>
+            {t("asst.newChat")}
+          </Btn>
           <Btn size="sm" onClick={talkToggle} title={t("asst.talk.title")} aria-pressed={talk}>
             {talk ? t("asst.talk.on") : t("asst.talk")}
           </Btn>
