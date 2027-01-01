@@ -83,11 +83,14 @@ function G2048() {
   const [best, setBest] = useState(0);
   const [won, setWon] = useState(false);
   const [dead, setDead] = useState(false);
+  // Tek adımlık geri alma: son başarılı hamleden önceki tahta + skor.
+  const [prev, setPrev] = useState<{ grid: Grid; score: number } | null>(null);
 
   const play = (dir: "left" | "right" | "up" | "down") => {
     if (dead) return;
     const { grid: next, gained, moved } = moveGrid(grid, dir);
     if (!moved) return;
+    setPrev({ grid: grid.map((r) => [...r]), score });
     const withNew = spawn(next);
     setGrid(withNew);
     if (gained) {
@@ -103,6 +106,11 @@ function G2048() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo();
+        return;
+      }
       const map: Record<string, "left" | "right" | "up" | "down"> = {
         ArrowLeft: "left",
         ArrowRight: "right",
@@ -119,11 +127,21 @@ function G2048() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const undo = () => {
+    if (!prev) return;
+    setGrid(prev.grid);
+    setScore(prev.score);
+    setPrev(null);
+    setWon(false);
+    setDead(false);
+  };
+
   const restart = () => {
     setGrid(spawn(spawn(emptyGrid())));
     setScore(0);
     setWon(false);
     setDead(false);
+    setPrev(null);
   };
 
   return (
@@ -139,12 +157,22 @@ function G2048() {
           <div className="text-[10px] uppercase tracking-wider text-white/45">{t("games.best")}</div>
           <div className="text-lg font-semibold tabular-nums text-white/80">{best}</div>
         </div>
-        <button
-          onClick={restart}
-          className="rounded-md bg-white/10 px-3 py-1.5 text-[11px] text-white/80 hover:bg-white/20"
-        >
-          {t("games.new")}
-        </button>
+        <div className="flex gap-1.5">
+          <button
+            onClick={undo}
+            disabled={!prev}
+            data-testid="g2048-undo"
+            className="rounded-md bg-white/10 px-3 py-1.5 text-[11px] text-white/80 hover:bg-white/20 disabled:opacity-35 disabled:hover:bg-white/10"
+          >
+            {t("games.undo")}
+          </button>
+          <button
+            onClick={restart}
+            className="rounded-md bg-white/10 px-3 py-1.5 text-[11px] text-white/80 hover:bg-white/20"
+          >
+            {t("games.new")}
+          </button>
+        </div>
       </div>
 
       <div className="relative grid grid-cols-4 gap-2 rounded-xl bg-black/30 p-2" data-testid="g2048-board">
