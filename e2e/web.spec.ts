@@ -1282,7 +1282,7 @@ test("voice conversation mode turns heard speech into a command and speaks the r
   await page.goto("./");
   await page.locator('.dock-button[data-app="assistant"]').click();
   const win = page.getByRole("dialog", { name: "Babel Zeka" });
-  await win.getByRole("button", { name: /konuşma/ }).click();
+  await win.getByRole("button", { name: "🗣 konuşma" }).click();
 
   // Duyulan söz komut olarak gönderilir (kullanıcı baloncuğu görünür).
   await expect(win.getByText("3+4*2").first()).toBeVisible();
@@ -1293,7 +1293,7 @@ test("voice conversation mode turns heard speech into a command and speaks the r
     .toBe(true);
 
   // Mod kapatılır.
-  await win.getByRole("button", { name: /konuşma/ }).click();
+  await win.getByRole("button", { name: "🗣 konuşma" }).click();
 });
 
 test("universal runner detects Windows files but blocks execution until sandbox review, and installs .bapp", async ({ page }) => {
