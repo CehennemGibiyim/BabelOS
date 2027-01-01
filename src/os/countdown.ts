@@ -40,3 +40,6 @@ export function lapDurations(laps: readonly number[]): number[] {
 export function formatElapsed(ms: number): string {
   return formatTotalSec(Math.floor(Math.max(0, ms) / 1000));
 }
+
+/** Geri sayımda tek tıkla başlatılan hazır süreler (dakika). */
+export const TIMER_PRESETS = [1, 5, 10, 15] as const;

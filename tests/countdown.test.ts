@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clampTimerMinutes, formatCountdown, formatElapsed, lapDurations, remainingMs } from "../src/os/countdown.ts";
+import { clampTimerMinutes, formatCountdown, formatElapsed, lapDurations, remainingMs, TIMER_PRESETS } from "../src/os/countdown.ts";
 
 describe("remainingMs", () => {
   it("farkı döndürür, geçmiş hedefte 0'a kıskaçlar", () => {
@@ -73,5 +73,12 @@ describe("lapDurations", () => {
   it("eşit/azalan değerleri 0'a kıskaçlar", () => {
     assert.deepEqual(lapDurations([5_000, 5_000]), [5_000, 0]);
     assert.deepEqual(lapDurations([5_000, 3_000]), [5_000, 0]);
+  });
+});
+
+describe("TIMER_PRESETS", () => {
+  it("tek tık hazır süreleri kıskaç aralığında artan listedir", () => {
+    assert.deepEqual([...TIMER_PRESETS], [1, 5, 10, 15]);
+    for (const m of TIMER_PRESETS) assert.equal(clampTimerMinutes(m), m);
   });
 });
