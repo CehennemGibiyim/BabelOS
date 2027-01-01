@@ -62,3 +62,37 @@ test("Monitor başlangıç bölümü web demosunda dürüstçe yok der", async (
   await expect(panel).toContainText("Web demosunda ana bilgisayar başlangıç uygulamaları yoktur");
   await expect(panel.getByRole("button", { name: "Devre dışı bırak" })).toHaveCount(0);
 });
+
+test("Monitor sütun başlıkları süreci sıralar (PID/CPU, yön çevirme)", async ({ page }) => {
+  await page.goto("./");
+  await page.locator('.dock-button[data-app="monitor"]').click();
+  const win = page.locator(".os-window").filter({ hasText: "Performans geçmişi" });
+  await expect(win).toBeVisible();
+
+  const rows = win.locator("table").first().locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const col = (idx: number) =>
+    rows.evaluateAll((trs, i) => trs.map((tr) => tr.querySelectorAll("td")[i]?.textContent?.trim() ?? ""), idx);
+
+  // Varsayılan görünüm PID artan sıradadır.
+  const pidsAsc = (await col(0)).map(Number);
+  expect(pidsAsc.length).toBeGreaterThan(1);
+  expect(pidsAsc).toEqual([...pidsAsc].sort((a, b) => a - b));
+
+  // CPU başlığı: azalan sıralar (en yüksek üstte), aria-sort işaretlenir.
+  await win.getByTestId("proc-sort-cpu").click();
+  await expect(win.locator("th[aria-sort='descending']")).toHaveCount(1);
+  const cpusDesc = (await col(3)).map((s) => parseFloat(s));
+  expect(cpusDesc.every((v, i) => i === 0 || cpusDesc[i - 1] >= v)).toBeTruthy();
+
+  // Aynı başlık ikinci tıklamada yönü çevirir: CPU artan.
+  await win.getByTestId("proc-sort-cpu").click();
+  await expect(win.locator("th[aria-sort='ascending']")).toHaveCount(1);
+  const cpusAsc = (await col(3)).map((s) => parseFloat(s));
+  expect(cpusAsc.every((v, i) => i === 0 || cpusAsc[i - 1] <= v)).toBeTruthy();
+
+  // PID başlığı artan sıralamaya geri döner.
+  await win.getByTestId("proc-sort-pid").click();
+  const pids = (await col(0)).map(Number);
+  expect(pids).toEqual([...pids].sort((a, b) => a - b));
+});
