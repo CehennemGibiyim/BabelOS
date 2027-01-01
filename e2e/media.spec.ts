@@ -161,3 +161,29 @@ test("birleşik oynatıcı kuyrukta gezdirir ve parça bitince sonrakine geçer"
   });
   await expect(player).toContainText("ikinci.wav", { timeout: 8000 });
 });
+
+test("görüntüleyici ok tuşlarıyla gezdirir (düğme odağındayken de)", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Medya");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Medya" }).first()).toBeVisible();
+
+  const name = page.getByTestId("media-name");
+  await expect(name).toHaveText("babel-logo.svg", { timeout: 10000 });
+
+  const viewer = page.getByTestId("media-viewer");
+  await viewer.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(name).toHaveText("geometri.svg");
+  await page.keyboard.press("ArrowRight");
+  await expect(name).toHaveText("ufuk.svg");
+  await page.keyboard.press("ArrowLeft");
+  await expect(name).toHaveText("geometri.svg");
+
+  // Odak gezinti düğmelerindeyken de ok tuşları üst işleyiciye ulaşır.
+  await viewer.getByRole("button", { name: "Sonraki" }).click();
+  await expect(name).toHaveText("ufuk.svg");
+  await page.keyboard.press("ArrowLeft");
+  await expect(name).toHaveText("geometri.svg");
+});

@@ -224,7 +224,20 @@ export function Media() {
             {!images.length && <div className="px-1 text-[11px] text-white/40">{t("media.noImages")}</div>}
           </div>
           {/* Görüntüleyici */}
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4" data-testid="media-viewer">
+          <div
+            className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 p-4 outline-none focus-visible:ring-2 focus-visible:ring-sky-400/50"
+            data-testid="media-viewer"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                step(-1);
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                step(1);
+              }
+            }}
+          >
             {current ? (
               <>
                 <img src={current.url!} alt={current.f.name} className="max-h-[65%] max-w-full rounded-xl border border-white/10 shadow-2xl" data-testid="media-current" />
