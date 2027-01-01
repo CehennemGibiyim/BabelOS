@@ -3,7 +3,7 @@ import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 import { Bar, Panel } from "../ui/kit";
 import { BABELD_API, apiBase } from "../os/babeld";
-import { fetchHostProcesses, rssLabel, terminateHostProcess, type HostProcess } from "../os/processes";
+import { DEFAULT_PROC_SORT, fetchHostProcesses, nextProcSort, rssLabel, sortProcesses, terminateHostProcess, type HostProcess, type ProcSort, type ProcSortKey } from "../os/processes";
 import { perfSeriesPath, perfStats, pushPerfSample, type PerfSample } from "../os/perfHistory";
 import { fetchStartupEntries, setStartupEnabled, type StartupEntry } from "../os/startup";
 import { settingsTextMatches } from "../os/settingsSearch";
@@ -16,6 +16,8 @@ export function Monitor({ win }: { win?: WindowState }) {
   const [hist, setHist] = useState<number[]>([]);
   // Süreç araması: kabuk + ana bilgisayar tablolarını aynı sorguyla süzer.
   const [procQuery, setProcQuery] = useState("");
+  // Sütun sıralaması: kabuk + ana bilgisayar tabloları aynı durumu paylaşır.
+  const [procSort, setProcSort] = useState<ProcSort>(DEFAULT_PROC_SORT);
 
   /* Dock atlama listesinden "Başlangıç uygulamaları" ile açıldıysa
      paneli görünüme kaydır (bir kez). */
@@ -160,6 +162,34 @@ export function Monitor({ win }: { win?: WindowState }) {
   const filteredHostProcs = hostProcs
     ? hostProcs.filter((proc) => settingsTextMatches(`${proc.name} ${proc.user} ${proc.pid}`, procQuery))
     : null;
+  const sortedProcesses = sortProcesses(filteredProcesses, procSort, (p, k) =>
+    k === "pid" ? p.pid : k === "name" ? p.title : k === "cpu" ? p.cpu : p.mem,
+  );
+  const sortedHostProcs = filteredHostProcs
+    ? sortProcesses(filteredHostProcs, procSort, (p, k) =>
+        k === "pid" ? p.pid : k === "name" ? p.name : k === "cpu" ? p.cpuPercent : p.rssKb,
+      )
+    : null;
+  // Sıralanabilir sütun başlığı: tıklama yönü çevirir/değiştirir, aktif sütun okla işaretli.
+  const sortTh = (key: ProcSortKey, label: string, testId: string, align: "left" | "right" = "left") => (
+    <th
+      className={`p-2 font-medium ${align === "right" ? "text-right" : "text-left"}`}
+      aria-sort={procSort.key === key ? (procSort.dir === 1 ? "ascending" : "descending") : undefined}
+    >
+      <button
+        type="button"
+        data-testid={testId}
+        aria-label={t("mon.sortBy", { col: label })}
+        onClick={() => setProcSort((s) => nextProcSort(s, key))}
+        className={`inline-flex items-center gap-1 hover:text-white ${align === "right" ? "flex-row-reverse" : ""}`}
+      >
+        {label}
+        {procSort.key === key && (
+          <span aria-hidden="true" className="text-[8px]">{procSort.dir === 1 ? "▲" : "▼"}</span>
+        )}
+      </button>
+    </th>
+  );
 
   return (
     <div className="h-full overflow-y-auto">
@@ -249,16 +279,16 @@ export function Monitor({ win }: { win?: WindowState }) {
             <table className="w-full text-[12px]">
               <thead className="bg-white/[0.05] text-white/45">
                 <tr>
-                  <th className="p-2 text-left font-medium">PID</th>
-                  <th className="p-2 text-left font-medium">{t("mon.th.process")}</th>
+                  {sortTh("pid", "PID", "proc-sort-pid")}
+                  {sortTh("name", t("mon.th.process"), "proc-sort-name")}
                   <th className="p-2 text-left font-medium">{t("mon.th.kind")}</th>
-                  <th className="p-2 text-right font-medium">CPU</th>
-                  <th className="p-2 text-right font-medium">RAM</th>
+                  {sortTh("cpu", "CPU", "proc-sort-cpu", "right")}
+                  {sortTh("mem", "RAM", "proc-sort-mem", "right")}
                   <th className="p-2" />
                 </tr>
               </thead>
               <tbody>
-                {filteredProcesses.map((p) => (
+                {sortedProcesses.map((p) => (
                   <tr key={p.pid} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
                     <td className="p-2 font-mono text-white/45">{p.pid}</td>
                     <td className="p-2">
@@ -325,17 +355,17 @@ export function Monitor({ win }: { win?: WindowState }) {
                   <table className="w-full text-[12px]">
                     <thead className="bg-white/[0.05] text-white/45">
                       <tr>
-                        <th className="p-2 text-left font-medium">PID</th>
-                        <th className="p-2 text-left font-medium">{t("mon.th.process")}</th>
+                        {sortTh("pid", "PID", "host-proc-sort-pid")}
+                        {sortTh("name", t("mon.th.process"), "host-proc-sort-name")}
                         <th className="p-2 text-left font-medium">{t("mon.th.user")}</th>
-                        <th className="p-2 text-right font-medium">CPU</th>
-                        <th className="p-2 text-right font-medium">RAM</th>
+                        {sortTh("cpu", "CPU", "host-proc-sort-cpu", "right")}
+                        {sortTh("mem", "RAM", "host-proc-sort-mem", "right")}
                         <th className="p-2 text-left font-medium">{t("mon.th.state")}</th>
                         <th className="p-2" />
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredHostProcs.map((proc) => (
+                      {(sortedHostProcs ?? filteredHostProcs).map((proc) => (
                         <tr key={proc.pid} className="border-t border-white/[0.06] text-white/70 hover:bg-white/[0.04]">
                           <td className="p-2 font-mono text-white/45">{proc.pid}</td>
                           <td className="p-2">

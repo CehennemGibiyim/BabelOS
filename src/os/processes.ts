@@ -136,3 +136,37 @@ export async function terminateHostProcess(pid: number): Promise<{ ok: boolean; 
 export function rssLabel(rssKb: number): string {
   return `${Math.round(Math.max(0, rssKb) / 1024)} MB`;
 }
+
+/* Görev Yöneticisi sütun sıralaması: başlığa tıklama durum makinesi + sıralayıcı. */
+export type ProcSortKey = "pid" | "name" | "cpu" | "mem";
+
+export interface ProcSort {
+  key: ProcSortKey;
+  dir: 1 | -1;
+}
+
+export const DEFAULT_PROC_SORT: ProcSort = { key: "pid", dir: 1 };
+
+/** Aynı sütuna tıklama yönü çevirir; yeni sütun uygun başlangıç yönüyle açılır
+ *  (metin/PID artan, CPU/RAM azalan — en yükseği görmek için). */
+export function nextProcSort(cur: ProcSort, key: ProcSortKey): ProcSort {
+  if (cur.key !== key) return { key, dir: key === "cpu" || key === "mem" ? -1 : 1 };
+  return { key, dir: cur.dir === 1 ? -1 : 1 };
+}
+
+/** Listeyi seçili anahtarla sıralar (metinler tr locale ile). Girdi değiştirilmez. */
+export function sortProcesses<T>(
+  list: readonly T[],
+  sort: ProcSort,
+  keyOf: (p: T, key: ProcSortKey) => number | string,
+): T[] {
+  return [...list].sort((a, b) => {
+    const va = keyOf(a, sort.key);
+    const vb = keyOf(b, sort.key);
+    const cmp =
+      typeof va === "string" && typeof vb === "string"
+        ? va.localeCompare(vb, "tr")
+        : Number(va) - Number(vb);
+    return cmp * sort.dir;
+  });
+}

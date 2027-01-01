@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_PROC_SORT,
   fetchHostProcesses,
+  nextProcSort,
   normalizeBabeldProcesses,
   normalizeSystemLoad,
   rssLabel,
+  sortProcesses,
   terminateHostProcess,
+  type ProcSortKey,
 } from "../src/os/processes";
 
 /* Görev Yöneticisi istemci katmanı: babeld süreç yanıtını normalleştirir,
@@ -113,4 +117,32 @@ test("processes: sonlandırma yalnız pid + confirm=true gövdesiyle gider, sunu
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("sütun başlığı durum makinesi: yeni sütun başlangıç yönü, aynı sütun çevirir", () => {
+  assert.deepEqual(DEFAULT_PROC_SORT, { key: "pid", dir: 1 });
+  assert.deepEqual(nextProcSort(DEFAULT_PROC_SORT, "cpu"), { key: "cpu", dir: -1 });
+  assert.deepEqual(nextProcSort(DEFAULT_PROC_SORT, "mem"), { key: "mem", dir: -1 });
+  assert.deepEqual(nextProcSort(DEFAULT_PROC_SORT, "name"), { key: "name", dir: 1 });
+  assert.deepEqual(nextProcSort({ key: "cpu", dir: -1 }, "cpu"), { key: "cpu", dir: 1 });
+  assert.deepEqual(nextProcSort({ key: "name", dir: 1 }, "pid"), { key: "pid", dir: 1 });
+});
+
+test("sortProcesses sayısal ve metin anahtarlarda yönü uygular, girdiyi değiştirmez", () => {
+  const rows = [
+    { pid: 120, name: "beta", cpu: 3.5, mem: 40 },
+    { pid: 101, name: "Alfa", cpu: 9, mem: 12 },
+    { pid: 150, name: "gama", cpu: 9, mem: 99 },
+  ];
+  const keyOf = (p: (typeof rows)[number], k: ProcSortKey) =>
+    k === "pid" ? p.pid : k === "name" ? p.name : k === "cpu" ? p.cpu : p.mem;
+
+  const byCpuDesc = sortProcesses(rows, { key: "cpu", dir: -1 }, keyOf).map((r) => r.pid);
+  assert.equal(byCpuDesc[2], 120);
+  assert.deepEqual(new Set(byCpuDesc.slice(0, 2)), new Set([101, 150]));
+
+  assert.deepEqual(sortProcesses(rows, { key: "name", dir: 1 }, keyOf).map((r) => r.name), ["Alfa", "beta", "gama"]);
+  assert.deepEqual(sortProcesses(rows, { key: "name", dir: -1 }, keyOf).map((r) => r.name), ["gama", "beta", "Alfa"]);
+  assert.deepEqual(sortProcesses(rows, { key: "mem", dir: 1 }, keyOf).map((r) => r.pid), [101, 120, 150]);
+  assert.deepEqual(rows.map((r) => r.pid), [120, 101, 150]);
 });
