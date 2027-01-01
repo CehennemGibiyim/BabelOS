@@ -52,11 +52,26 @@ export function Writer({ win }: { win: WindowState }) {
     }
   };
 
+  // Belgeyi tarayıcı indirilenlerine aktarır (dosya adı yolun son parçası).
+  const downloadText = () => {
+    const name = path.split("/").pop() || "belge.md";
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="grid h-full grid-cols-1 lg:grid-cols-[1.5fr_1fr]">
       <div className="flex min-w-0 flex-col border-r border-white/[0.07]">
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] px-3 py-2">
           <input value={path} onChange={() => {}} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-[11.5px] text-white/70" />
+          <Btn size="sm" onClick={downloadText} data-testid="writer-download" title={t("ui.download")}>
+            {t("ui.download")}
+          </Btn>
           <Btn
             size="sm"
             variant="primary"
