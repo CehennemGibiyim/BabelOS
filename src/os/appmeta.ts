@@ -28,6 +28,7 @@ export const APPS: AppDefinition[] = [
   { id: "weather", name: "Hava Durumu", icon: "⛅", color: "from-lime-400 to-emerald-500", category: "net", desc: "Open-Meteo ücretsiz API, anahtar yok.", w: 720, h: 540, dock: true },
   { id: "solitaire", name: "Solitaire", icon: "🃏", color: "from-emerald-500 to-green-700", category: "games", desc: "Klasik klondike kağıt oyunu.", w: 880, h: 660, dock: true },
   { id: "g2048", name: "2048", icon: "🔢", color: "from-amber-300 to-orange-500", category: "games", desc: "Kaydır, birleştir, 2048’i yap.", w: 660, h: 780, dock: true },
+  { id: "minesweeper", name: "Mayın Tarlası", icon: "💣", color: "from-rose-500 to-red-700", category: "games", desc: "Mayınlardan kaç, tüm güvenli kareleri aç.", w: 560, h: 640, dock: true },
   { id: "arcade", name: "WASM Arcade", icon: "🕹", color: "from-indigo-400 to-violet-600", category: "games", desc: "Breakout — mantık WebAssembly’de.", w: 640, h: 560 },
   { id: "media", name: "Medya", icon: "🎬", color: "from-rose-500 to-purple-600", category: "media", desc: "Resim görüntüleyici + ses/video oynatıcı.", w: 880, h: 600, dock: true },
   { id: "calculator", name: "Hesap Makinesi", icon: "🧮", color: "from-teal-400 to-cyan-600", category: "tools", desc: "Dört işlem, yüzde ve işaret — klavye destekli.", w: 340, h: 500, desktop: true },

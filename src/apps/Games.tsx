@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useOS } from "../os/store";
 import { tt } from "../os/i18n";
+import { Segmented } from "../ui/kit";
+import {
+  createGame,
+  minesLeft as msMinesLeft,
+  MS_DIFFICULTIES,
+  reveal as revealMs,
+  toggleFlag as toggleFlagMs,
+  type MsDifficulty,
+  type MsGame,
+} from "../os/minesweeper";
 
 /* ── 2048 ─────────────────────────────────────────────────── */
 
@@ -524,4 +534,126 @@ function Solitaire() {
   );
 }
 
-export { G2048, Solitaire };
+/* ── Mayın Tarlası ─────────────────────────────────────────── */
+
+const MS_NUM_COLORS = ["", "text-sky-400", "text-emerald-400", "text-red-400", "text-indigo-300", "text-rose-300", "text-cyan-300", "text-white", "text-white/50"];
+
+function Minesweeper() {
+  const locale = useOS((s) => s.settings.locale);
+  const t = (key: string, vars?: Record<string, string | number>) => tt(locale, key, vars);
+  const [difficulty, setDifficulty] = useState<MsDifficulty>("beginner");
+  const [game, setGame] = useState<MsGame>(() => {
+    const d = MS_DIFFICULTIES.beginner;
+    return createGame(d.rows, d.cols, d.mines);
+  });
+  const [flagMode, setFlagMode] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (game.status !== "playing") return;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [game.status]);
+
+  const reset = (d: MsDifficulty) => {
+    const cfg = MS_DIFFICULTIES[d];
+    setDifficulty(d);
+    setGame(createGame(cfg.rows, cfg.cols, cfg.mines));
+    setStartedAt(null);
+    setNow(Date.now());
+  };
+
+  const press = (i: number) => {
+    if (flagMode) {
+      setGame(toggleFlagMs(game, i));
+      return;
+    }
+    const next = revealMs(game, i);
+    if (next === game) return;
+    if (game.status === "ready") setStartedAt(Date.now());
+    setGame(next);
+  };
+
+  const elapsed = startedAt !== null && game.status !== "ready" ? Math.min(999, Math.floor((now - startedAt) / 1000)) : 0;
+  const face = game.status === "won" ? "😎" : game.status === "lost" ? "💀" : "🙂";
+
+  return (
+    <div className="flex h-full flex-col items-center gap-3 overflow-y-auto bg-gradient-to-br from-slate-950 to-slate-900 p-4 text-white">
+      <div className="flex w-full max-w-[520px] items-center justify-between gap-2">
+        <span data-testid="ms-mines-left" className="min-w-16 font-mono text-sm tabular-nums text-white/80">
+          💣 {msMinesLeft(game)}
+        </span>
+        <button
+          type="button"
+          data-testid="ms-restart"
+          aria-label={t("games.new")}
+          title={t("games.new")}
+          onClick={() => reset(difficulty)}
+          className="rounded-full bg-white/10 px-2.5 py-1 text-lg transition hover:bg-white/20"
+        >
+          {face}
+        </button>
+        <span data-testid="ms-timer" className="min-w-16 text-right font-mono text-sm tabular-nums text-white/80">
+          ⏱ {elapsed}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Segmented
+          value={difficulty}
+          onChange={(v) => reset(v)}
+          options={[
+            { value: "beginner", label: t("games.ms.beginner") },
+            { value: "intermediate", label: t("games.ms.intermediate") },
+          ]}
+        />
+        <button
+          type="button"
+          data-testid="ms-flag-mode"
+          aria-pressed={flagMode}
+          onClick={() => setFlagMode((f) => !f)}
+          className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${flagMode ? "bg-[var(--accent,#7c5cff)] text-white" : "bg-white/[0.07] text-white/65 hover:bg-white/[0.14] hover:text-white"}`}
+        >
+          🚩 {t("games.ms.flag")}
+        </button>
+      </div>
+      {(game.status === "won" || game.status === "lost") && (
+        <div className="text-sm font-semibold text-white/90" data-testid="ms-status">
+          {game.status === "won" ? t("games.won") : t("games.over")}
+        </div>
+      )}
+      <div
+        className="grid w-full max-w-[520px] gap-1"
+        style={{ gridTemplateColumns: `repeat(${game.cols}, minmax(0, 1fr))` }}
+        data-testid="ms-board"
+      >
+        {game.cells.map((cell, i) => (
+          <button
+            key={i}
+            type="button"
+            data-testid={`ms-cell-${i}`}
+            data-revealed={cell.revealed ? "true" : "false"}
+            data-flagged={cell.flagged ? "true" : "false"}
+            data-mine={cell.mine ? "true" : "false"}
+            onClick={() => press(i)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setGame(toggleFlagMs(game, i));
+            }}
+            className={`aspect-square rounded-md text-[15px] font-semibold transition ${
+              cell.revealed
+                ? cell.mine
+                  ? "bg-red-500/40"
+                  : "bg-white/[0.04]"
+                : "bg-white/[0.1] hover:bg-white/[0.18]"
+            } ${cell.revealed && !cell.mine ? MS_NUM_COLORS[cell.adjacent] : ""}`}
+          >
+            {cell.flagged && !cell.revealed ? "🚩" : cell.revealed ? (cell.mine ? "💣" : cell.adjacent > 0 ? cell.adjacent : "") : ""}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export { G2048, Solitaire, Minesweeper };
