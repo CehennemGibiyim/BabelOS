@@ -107,3 +107,38 @@ test("geçmiş sayfa yenilemesinden sonra da kalıcıdır", async ({ page }) => 
   await expect(page.getByRole("dialog", { name: "Hesap Makinesi" }).first()).toBeVisible();
   await expect(page.getByTestId("calc-history-item-0")).toContainText("9×9 = 81");
 });
+
+test("bellek tuşları: M+ saklar, MR çağırır, MC temizler", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Hesap");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Hesap Makinesi" }).first()).toBeVisible();
+
+  const display = page.getByTestId("calc-display");
+  const key = (id: string) => page.getByTestId(`calc-key-${id}`);
+  const mem = (id: string) => page.getByTestId(`calc-mem-${id}`);
+
+  // Bellek boşken MC/MR pasif, gösterge yok.
+  await expect(mem("recall")).toBeDisabled();
+  await expect(page.getByTestId("calc-mem-indicator")).toBeHidden();
+
+  // 5'i belleğe al: gösterge belirir.
+  await key("5").click();
+  await mem("add").click();
+  await expect(page.getByTestId("calc-mem-indicator")).toBeVisible();
+
+  // Temizle sonrası MR belleği geri çağırır; ×2 ile hesap sürer.
+  await key("clear").click();
+  await mem("recall").click();
+  await expect(display).toHaveText("5");
+  await key("times").click();
+  await key("2").click();
+  await key("equals").click();
+  await expect(display).toHaveText("10");
+
+  // MC belleği boşaltır: gösterge gider, MR yeniden pasif.
+  await mem("clear").click();
+  await expect(page.getByTestId("calc-mem-indicator")).toBeHidden();
+  await expect(mem("recall")).toBeDisabled();
+});

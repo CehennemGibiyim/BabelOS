@@ -9,12 +9,12 @@ export interface CalcHistoryEntry {
   result: string;
 }
 
-export type CalcState = { expr: string; evaluated: boolean; history: CalcHistoryEntry[] };
+export type CalcState = { expr: string; evaluated: boolean; history: CalcHistoryEntry[]; memory: number };
 
 /** Geçmiş şeridinde tutulan en fazla kayıt (en yeni başta). */
 export const MAX_CALC_HISTORY = 20;
 
-export const initialCalcState: CalcState = { expr: "", evaluated: false, history: [] };
+export const initialCalcState: CalcState = { expr: "", evaluated: false, history: [], memory: 0 };
 
 const OP_GLYPHS = ["+", "−", "×", "÷"];
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -166,10 +166,46 @@ function trailingSegment(expr: string): { start: number; text: string } | null {
 
 const parseSegment = (text: string) => Number(text.replace(",", "."));
 
+/** Bellek tuşlarının temel aldığı güncel değer: tam ifade değerlendirilir,
+ *  olmazsa sondaki sayı parçası alınır; boş ekranda null. */
+function currentValue(state: CalcState): number | null {
+  if (!state.expr) return null;
+  const v = evaluateExpression(state.expr);
+  if (v !== null) return v;
+  const seg = trailingSegment(state.expr);
+  if (!seg) return null;
+  const sv = parseSegment(seg.text);
+  return Number.isFinite(sv) ? sv : null;
+}
+
 /** Bir tuş basışını saf durum makinesiyle işler. C ve ⌫ geçmişi korur;
- *  başarılı "=" hesabı geçmişe en yeni başta kaydedilir. */
+ *  başarılı "=" hesabı geçmişe en yeni başta kaydedilir. Bellek tuşları
+ *  (MC/MR/M+/M−) ifadeyi yalnız MR'da değiştirir. */
 export function pressKey(state: CalcState, key: string): CalcState {
   const { expr, evaluated } = state;
+
+  if (key === "MC") return { ...state, memory: 0 };
+  if (key === "M+") {
+    const v = currentValue(state);
+    if (v === null) return state;
+    const memory = state.memory + v;
+    return Number.isFinite(memory) ? { ...state, memory } : state;
+  }
+  if (key === "M−") {
+    const v = currentValue(state);
+    if (v === null) return state;
+    const memory = state.memory - v;
+    return Number.isFinite(memory) ? { ...state, memory } : state;
+  }
+  if (key === "MR") {
+    const text = formatResult(state.memory);
+    if (evaluated || !expr) return { ...state, expr: text, evaluated: true };
+    const seg = trailingSegment(expr);
+    if (seg) return { ...state, expr: expr.slice(0, seg.start) + text, evaluated: false };
+    const last = expr[expr.length - 1];
+    if (isOp(last) || last === "(") return { ...state, expr: expr + text, evaluated: false };
+    return { ...state, expr: expr + "×" + text, evaluated: false };
+  }
 
   if (key === "C") return { ...state, expr: "", evaluated: false };
   if (key === "⌫") {
@@ -273,4 +309,9 @@ export function sanitizeCalcHistory(raw: unknown): CalcHistoryEntry[] {
     out.push({ expr, result });
   }
   return out;
+}
+
+/** Kalıcı kayıttan gelen bellek değerini doğrular: yalnız sonlu sayı kalır. */
+export function sanitizeCalcMemory(raw: unknown): number {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
 }
