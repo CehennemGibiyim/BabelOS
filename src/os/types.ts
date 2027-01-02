@@ -83,6 +83,7 @@ export interface Settings {
   bookmarks?: string[];
   /** Hesap Makinesi işlem geçmişi (en yeni başta, en fazla 20 kayıt). */
   calcHistory?: { expr: string; result: string }[];
+  calcMemory?: number;
   /** Başlat "Sabitlenenler" uygulama kimlikleri (custom: önekiyle); tanımsızsa varsayılan liste. */
   startPinnedApps?: string[];
   /** Babel barı sabit uygulama kimlikleri; tanımsızsa varsayılan liste. */

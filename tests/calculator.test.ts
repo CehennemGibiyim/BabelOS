@@ -1,6 +1,6 @@
-import test from "node:test";
+import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, MAX_CALC_HISTORY, pressKey, sanitizeCalcHistory, type CalcState } from "../src/os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, MAX_CALC_HISTORY, pressKey, sanitizeCalcHistory, sanitizeCalcMemory, type CalcState } from "../src/os/calculator";
 
 const press = (seq: string, from: CalcState = initialCalcState): CalcState => {
   let s = from;
@@ -31,14 +31,14 @@ test("geçersiz ifadeler ve sıfıra bölme null döner", () => {
 });
 
 test("tuş dizisi dört işlemi ve eşitlemeyi uygular", () => {
-  assert.deepEqual(press("7×8="), { expr: "56", evaluated: true, history: [{ expr: "7×8", result: "56" }] });
-  assert.deepEqual(press("12+7="), { expr: "19", evaluated: true, history: [{ expr: "12+7", result: "19" }] });
-  assert.deepEqual(press("5÷0="), { expr: "5÷0", evaluated: false, history: [] });
+  assert.deepEqual(press("7×8="), { expr: "56", evaluated: true, history: [{ expr: "7×8", result: "56" }], memory: 0 });
+  assert.deepEqual(press("12+7="), { expr: "19", evaluated: true, history: [{ expr: "12+7", result: "19" }], memory: 0 });
+  assert.deepEqual(press("5÷0="), { expr: "5÷0", evaluated: false, history: [], memory: 0 });
 });
 
 test("eşitleme sonrası rakam taze başlar, işleç sonuçtan sürer", () => {
   const afterEq = press("7×8=");
-  assert.deepEqual(press("3", afterEq), { expr: "3", evaluated: false, history: [{ expr: "7×8", result: "56" }] });
+  assert.deepEqual(press("3", afterEq), { expr: "3", evaluated: false, history: [{ expr: "7×8", result: "56" }], memory: 0 });
   assert.deepEqual(press("+2=", afterEq), {
     expr: "58",
     evaluated: true,
@@ -46,6 +46,7 @@ test("eşitleme sonrası rakam taze başlar, işleç sonuçtan sürer", () => {
       { expr: "56+2", result: "58" },
       { expr: "7×8", result: "56" },
     ],
+    memory: 0,
   });
 });
 
@@ -78,8 +79,8 @@ test("% sondaki sayıyı yüze böler, ± işareti çevirir", () => {
 
 test("geri al ve temizle", () => {
   assert.equal(press("12⌫").expr, "1");
-  assert.deepEqual(press("7×8=⌫"), { expr: "", evaluated: false, history: [{ expr: "7×8", result: "56" }] });
-  assert.deepEqual(press("99C"), { expr: "", evaluated: false, history: [] });
+  assert.deepEqual(press("7×8=⌫"), { expr: "", evaluated: false, history: [{ expr: "7×8", result: "56" }], memory: 0 });
+  assert.deepEqual(press("99C"), { expr: "", evaluated: false, history: [], memory: 0 });
 });
 
 test("geçmiş en yeni başta birikir; tekrar '=' yinelenen kayıt yazmaz", () => {
@@ -138,4 +139,36 @@ test("sanitizeCalcHistory üst sınırı uygular", () => {
   const out = sanitizeCalcHistory(many);
   assert.equal(out.length, MAX_CALC_HISTORY);
   assert.deepEqual(out[0], { expr: "0+1", result: "1" });
+});
+
+describe("bellek tuşları (MC/MR/M+/M−)", () => {
+  const seq = (keys: string[]) => keys.reduce((st, k) => pressKey(st, k), initialCalcState);
+
+  it("M+ güncel değeri belleğe yazar, C belleği silmez, MR geri çağırır", () => {
+    const st = seq(["5", "M+", "C", "MR"]);
+    assert.equal(st.memory, 5);
+    assert.equal(st.expr, "5");
+    assert.equal(st.evaluated, true);
+  });
+
+  it("M− çıkarır, MC sıfırlar; MR ifade ortasında sondaki sayıyı değiştirir", () => {
+    const st = seq(["1", "0", "M+", "C", "3", "M−", "C", "7", "+", "2", "MR"]);
+    assert.equal(st.memory, 7);
+    assert.equal(st.expr, "7+7");
+    assert.equal(pressKey({ ...st, memory: 4 }, "MC").memory, 0);
+  });
+
+  it("boş ekranda M+/M− belleği değiştirmez", () => {
+    const st = seq(["9", "M+", "C", "M−", "MR"]);
+    assert.equal(st.memory, 9);
+    assert.equal(st.expr, "9");
+  });
+
+  it("sanitizeCalcMemory yalnız sonlu sayıyı kabul eder", () => {
+    assert.equal(sanitizeCalcMemory(12.5), 12.5);
+    assert.equal(sanitizeCalcMemory("5"), 0);
+    assert.equal(sanitizeCalcMemory(Number.NaN), 0);
+    assert.equal(sanitizeCalcMemory(Number.POSITIVE_INFINITY), 0);
+    assert.equal(sanitizeCalcMemory(undefined), 0);
+  });
 });

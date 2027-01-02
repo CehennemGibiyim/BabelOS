@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, pressKey, sanitizeCalcHistory } from "../os/calculator";
+import { applyHistoryEntry, clearCalcHistory, evaluateExpression, formatResult, initialCalcState, pressKey, sanitizeCalcHistory, sanitizeCalcMemory } from "../os/calculator";
 import { useT } from "../os/i18n";
 import { useOS } from "../os/store";
 
@@ -30,6 +30,13 @@ const KEYS: { key: string; label: string; testId: string; kind: "num" | "op" | "
   { key: "=", label: "=", testId: "equals", kind: "eq" },
 ];
 
+const MEM_KEYS: { key: string; label: string; testId: string }[] = [
+  { key: "MC", label: "MC", testId: "clear" },
+  { key: "MR", label: "MR", testId: "recall" },
+  { key: "M+", label: "M+", testId: "add" },
+  { key: "M−", label: "M−", testId: "sub" },
+];
+
 const KEY_MAP: Record<string, string> = {
   Enter: "=",
   "=": "=",
@@ -47,10 +54,12 @@ const KEY_MAP: Record<string, string> = {
 export function Calculator() {
   const t = useT();
   const savedHistory = useOS((s) => s.settings.calcHistory);
+  const savedMemory = useOS((s) => s.settings.calcMemory);
   const patchSettings = useOS((s) => s.patchSettings);
   const [state, setState] = useState(() => ({
     ...initialCalcState,
     history: sanitizeCalcHistory(savedHistory),
+    memory: sanitizeCalcMemory(savedMemory),
   }));
 
   // Geçmiş kalıcıdır: her değişim ayarlara yazılır (açılışta yalnız fark varsa).
@@ -60,6 +69,14 @@ export function Calculator() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.history]);
+
+  // Bellek de kalıcıdır: değişim ayarlara yazılır.
+  useEffect(() => {
+    if (sanitizeCalcMemory(savedMemory) !== state.memory) {
+      patchSettings({ calcMemory: state.memory });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.memory]);
 
   const preview = useMemo(() => {
     if (state.evaluated || !state.expr) return null;
@@ -99,6 +116,25 @@ export function Calculator() {
         <div className="min-h-[1.1rem] truncate text-[13px] text-sky-300/80" data-testid="calc-preview">
           {preview ? `= ${preview}` : ""}
         </div>
+      </div>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        {MEM_KEYS.map(({ key, label, testId }) => (
+          <button
+            key={testId}
+            type="button"
+            onClick={() => press(key)}
+            data-testid={`calc-mem-${testId}`}
+            disabled={(key === "MC" || key === "MR") && state.memory === 0}
+            className="rounded-lg bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] font-medium text-white/65 transition hover:bg-white/[0.12] hover:text-white disabled:opacity-35"
+          >
+            {label}
+          </button>
+        ))}
+        {state.memory !== 0 && (
+          <span data-testid="calc-mem-indicator" className="ml-auto rounded bg-sky-500/25 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-200">
+            M
+          </span>
+        )}
       </div>
       <div className="grid flex-1 grid-cols-4 gap-1.5">
         {KEYS.map(({ key, label, testId, kind }) => (

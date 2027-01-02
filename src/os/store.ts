@@ -7,7 +7,7 @@ import { pushRecentApp } from "./recentApps";
 import { isQuietNow } from "./quietHours";
 import { hideableWindowIds, restorableWindowIds } from "./showDesktop";
 import { isWallpaperRotateMinutes } from "./wallpaperRotate";
-import { sanitizeCalcHistory } from "./calculator";
+import { sanitizeCalcHistory, sanitizeCalcMemory } from "./calculator";
 
 const customApps = () => {
   try {
@@ -220,6 +220,7 @@ function loadSettings(): Settings {
       const restored = { ...base, ...s, ai };
       // Hesap geçmişi: yalnız yeniden doğrulanan gerçek hesap kayıtları kalır.
       restored.calcHistory = sanitizeCalcHistory(restored.calcHistory);
+      restored.calcMemory = sanitizeCalcMemory(restored.calcMemory);
       // Eski kurulum (alan yok) yükseltmede sihirbazı tekrar görmez; taze ama
       // yarım kalmış kurulum (açık false) sihirbazı açılışta tekrar gösterir.
       restored.onboardingCompleted = resolveOnboardingCompleted(s);
