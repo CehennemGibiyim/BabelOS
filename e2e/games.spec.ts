@@ -96,3 +96,35 @@ test("2048 geri alma son hamleyi geri alır", async ({ page }) => {
   await expect.poll(() => boardText()).toBe(initial);
   await expect(undoBtn).toBeDisabled();
 });
+
+/** Mayın Tarlası: ilk tıklama güvenli, bayrak modu ve yeniden başlatma çalışır. */
+test("Mayın Tarlası açılır, bayrak konur ve yeniden başlar", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Mayın");
+  await page.locator(".launcher-app").first().click();
+  const win = page.getByRole("dialog", { name: "Mayın Tarlası" }).first();
+  await expect(win).toBeVisible();
+
+  const cells = win.getByTestId(/^ms-cell-/);
+  await expect(cells).toHaveCount(81);
+  await expect(win.getByTestId("ms-mines-left")).toContainText("10");
+
+  // İlk tıklama güvenlidir: en az bir kare açılır, oyun sürer.
+  await win.getByTestId("ms-cell-40").click();
+  await expect(win.locator('[data-testid^="ms-cell-"][data-revealed="true"]')).not.toHaveCount(0);
+  await expect(win.getByTestId("ms-status")).toBeHidden();
+
+  // Bayrak modu: kapalı kare işaretlenir, sayaç azalır.
+  const covered = win.locator('[data-testid^="ms-cell-"][data-revealed="false"]').first();
+  const idx = (await covered.getAttribute("data-testid"))!.replace("ms-cell-", "");
+  await win.getByTestId("ms-flag-mode").click();
+  await covered.click();
+  await expect(win.getByTestId(`ms-cell-${idx}`)).toHaveAttribute("data-flagged", "true");
+  await expect(win.getByTestId("ms-mines-left")).toContainText("9");
+
+  // Yeniden başlat: tüm kareler kapanır, sayaç sıfırlanır.
+  await win.getByTestId("ms-restart").click();
+  await expect(win.locator('[data-testid^="ms-cell-"][data-revealed="true"]')).toHaveCount(0);
+  await expect(win.getByTestId("ms-mines-left")).toContainText("10");
+});

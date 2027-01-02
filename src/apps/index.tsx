@@ -11,7 +11,7 @@ import { Docs } from "./Docs";
 import { Extensions } from "./Extensions";
 import { Files } from "./Files";
 import { Forge } from "./Forge";
-import { G2048, Solitaire } from "./Games";
+import { G2048, Minesweeper, Solitaire } from "./Games";
 import { WasmArcade } from "./WasmArcade";
 import { Media } from "./Media";
 import { Calculator } from "./Calculator";
@@ -78,6 +78,8 @@ export function renderApp(win: WindowState) {
       return <Solitaire />;
     case "g2048":
       return <G2048 />;
+    case "minesweeper":
+      return <Minesweeper />;
     case "arcade":
       return <WasmArcade />;
     case "media":
