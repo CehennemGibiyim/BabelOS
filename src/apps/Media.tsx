@@ -3,7 +3,7 @@ import { getNode } from "../os/fs";
 import type { FSNode } from "../os/types";
 import { useOS } from "../os/store";
 import { useT } from "../os/i18n";
-import { queueStep } from "../os/mediaQueue";
+import { queueShuffle, queueStep } from "../os/mediaQueue";
 
 /* Medya Merkezi — resim görüntüleyici + ses/video oynatıcı.
    fs'teki medya dosyalarını toplar; örnek galeri ve demo ses üretimi
@@ -101,6 +101,7 @@ export function Media() {
   const [selected, setSelected] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [avCurrent, setAvCurrent] = useState<string | null>(null);
+  const [shuffle, setShuffle] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Örnek galeri — ilk açılışta fs'e yazılır.
@@ -121,7 +122,9 @@ export function Media() {
   );
   const avFile = queue.find((x) => x.path === avCurrent) ?? null;
   const avStep = (dir: 1 | -1) => {
-    const next = queueStep(queue.map((x) => x.path), avFile?.path ?? null, dir);
+    const paths = queue.map((x) => x.path);
+    // Karıştırma açıksa ileri rastgele (farklı) öğe, geri her zaman doğrusal.
+    const next = dir === 1 && shuffle ? queueShuffle(paths, avFile?.path ?? null) : queueStep(paths, avFile?.path ?? null, dir);
     if (next) setAvCurrent(next);
   };
   // Parça bitince kuyruktakine geç; tek öğeli kuyrukta oynatıcı kapanır.
@@ -131,7 +134,8 @@ export function Media() {
       setAvCurrent(null);
       return;
     }
-    const next = queueStep(queue.map((x) => x.path), avFile.path, 1);
+    const paths = queue.map((x) => x.path);
+    const next = shuffle ? queueShuffle(paths, avFile.path) : queueStep(paths, avFile.path, 1);
     if (next) setAvCurrent(next);
   };
 
@@ -276,6 +280,8 @@ export function Media() {
                   {t("media.nowPlaying")}: {avFile.name}
                 </span>
                 <span className="ms-auto flex shrink-0 gap-1.5">
+                  <button onClick={() => setShuffle((s) => !s)} data-testid="media-shuffle" aria-pressed={shuffle} aria-label={t("media.shuffle")} title={t("media.shuffle")}
+                    className={`rounded-lg px-3 py-1 text-white/80 ${shuffle ? "bg-sky-500/70 text-white" : "bg-white/10 hover:bg-white/20"}`}>🔀</button>
                   <button onClick={() => avStep(-1)} data-testid="media-player-prev" aria-label={t("media.prev")}
                     className="rounded-lg bg-white/10 px-3 py-1 text-white/80 hover:bg-white/20">←</button>
                   <button onClick={() => avStep(1)} data-testid="media-player-next" aria-label={t("media.next")}

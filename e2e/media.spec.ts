@@ -187,3 +187,42 @@ test("görüntüleyici ok tuşlarıyla gezdirir (düğme odağındayken de)", as
   await page.keyboard.press("ArrowLeft");
   await expect(name).toHaveText("geometri.svg");
 });
+
+test("karıştırma modu ileri geçişte farklı öğe seçer", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".launcher-button").click();
+  await page.locator(".launcher-search input").fill("Medya");
+  await page.locator(".launcher-app").first().click();
+  await expect(page.getByRole("dialog", { name: "Medya" }).first()).toBeVisible();
+
+  await page.getByTestId("media-tab-av").click();
+  await page.getByTestId("media-demo").click();
+  await expect(page.getByTestId("media-audio-demo-ses.wav")).toBeVisible({ timeout: 10000 });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "ikinci.wav",
+    mimeType: "audio/wav",
+    buffer: tinyWav(),
+  });
+  await expect(page.getByTestId("media-audio-ikinci.wav")).toBeVisible({ timeout: 10000 });
+
+  const player = page.getByTestId("media-player");
+  await page.getByTestId("media-play-demo-ses.wav").click();
+  await expect(player).toContainText("demo-ses.wav");
+  await page.getByTestId("media-player-el").evaluate((el: HTMLMediaElement) => el.pause());
+
+  // İki öğeli kuyrukta karıştırma her seferinde diğer öğeyi seçer.
+  const shuffleBtn = page.getByTestId("media-shuffle");
+  await expect(shuffleBtn).toHaveAttribute("aria-pressed", "false");
+  await shuffleBtn.click();
+  await expect(shuffleBtn).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("media-player-next").click();
+  await expect(player).toContainText("ikinci.wav");
+  await page.getByTestId("media-player-next").click();
+  await expect(player).toContainText("demo-ses.wav");
+
+  // Kapatınca ileri geçiş doğrusal kuyruğa döner.
+  await shuffleBtn.click();
+  await expect(shuffleBtn).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("media-player-next").click();
+  await expect(player).toContainText("ikinci.wav");
+});
