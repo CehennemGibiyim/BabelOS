@@ -64,6 +64,7 @@ BabelOS web kabuğudur.
 | Hesap Makinesi | Var | Hesap Makinesi uygulaması: dört işlem öncelikli güvenli değerlendirici (eval yok), yüzde ve işaret değiştirme, canlı sonuç önizlemesi, klavye desteği, işlem geçmişi şeridi (son 20 kayıt, kalıcı; tıklayınca sonucu geri yükler) |
 | Hava Durumu | Var | Open-Meteo tabanlı Hava Durumu uygulaması: güncel koşullar, 6 günlük tahmin, 24 saatlik sıcaklık şeridi, °C/°F birim düğmesi |
 | Takvim | Var | Bağımsız Takvim uygulaması: ay/hafta/yıl görünümü ve klavye gezinmesi; saat baloncuğundaki takvimle aynı çekirdeği paylaşır (dünya saati ve sayaç yalnız baloncukta) |
+| Saat | Var | Bağımsız Saat uygulaması: canlı yerel saat (12/24 saat ayarına saygılı), seçili şehirlerin dünya saatleri, geri sayım (hazır çipler) ve kronometre; saat baloncuğundaki bileşenlerin aynısı |
 
 ## Güvenlik
 

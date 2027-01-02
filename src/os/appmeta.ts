@@ -32,6 +32,7 @@ export const APPS: AppDefinition[] = [
   { id: "media", name: "Medya", icon: "🎬", color: "from-rose-500 to-purple-600", category: "media", desc: "Resim görüntüleyici + ses/video oynatıcı.", w: 880, h: 600, dock: true },
   { id: "calculator", name: "Hesap Makinesi", icon: "🧮", color: "from-teal-400 to-cyan-600", category: "tools", desc: "Dört işlem, yüzde ve işaret — klavye destekli.", w: 340, h: 500, desktop: true },
   { id: "calendar", name: "Takvim", icon: "📅", color: "from-red-400 to-rose-600", category: "tools", desc: "Ay, hafta ve yıl görünümü; klavye gezinmeli.", w: 460, h: 540, desktop: true },
+  { id: "clock", name: "Saat", icon: "🕐", color: "from-indigo-400 to-blue-600", category: "tools", desc: "Yerel saat, dünya saatleri, geri sayım ve kronometre.", w: 420, h: 560, desktop: true },
   { id: "monitor", name: "Görev Yöneticisi", icon: "▤", color: "from-slate-500 to-zinc-700", category: "system", desc: "Süreçler, kaynaklar, çekirdek günlüğü.", w: 880, h: 580 },
   { id: "iso", name: "ISO Stüdyosu", icon: "⌸", color: "from-indigo-500 to-purple-700", category: "system", desc: "Gerçek ISO derleme kiti + CI + kurulum paketi.", w: 940, h: 620, desktop: true, dock: true },
   { id: "verify", name: "Test Merkezi", icon: "✔", color: "from-green-500 to-emerald-600", category: "system", desc: "Her bileşenin gerçekten çalıştığını kanıtla.", w: 800, h: 600, dock: true },

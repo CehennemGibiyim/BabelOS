@@ -16,6 +16,7 @@ import { WasmArcade } from "./WasmArcade";
 import { Media } from "./Media";
 import { Calculator } from "./Calculator";
 import { Calendar } from "./Calendar";
+import { Clock } from "./Clock";
 import { ImageStudio } from "./ImageStudio";
 import { IsoStudio } from "./IsoStudio";
 import { Monitor } from "./Monitor";
@@ -85,6 +86,8 @@ export function renderApp(win: WindowState) {
       return <Calculator />;
     case "calendar":
       return <Calendar />;
+    case "clock":
+      return <Clock />;
     case "weather":
       return <Weather />;
     case "monitor":
