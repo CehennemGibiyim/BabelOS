@@ -708,6 +708,15 @@ export function Files({ win }: { win: WindowState }) {
                 <button className="menu-option" role="menuitem" onClick={() => { const node = ctx.node!; setCtx(null); openNode(node as never); }}>{t("files.open")}</button>
                 <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ paths: targets, cut: false }); notify(t("files.copied", { n: targets.length }), "", "📋", "ok"); }}>{t("files.copy")}</button>
                 <button className="menu-option" role="menuitem" onClick={() => { setCtx(null); setFsClipboard({ paths: targets, cut: true }); notify(t("files.cutted", { n: targets.length }), "", "✂️", "ok"); }}>{t("files.cut")}</button>
+                <button className="menu-option" role="menuitem" data-files-copy-path onClick={() => {
+                  setCtx(null);
+                  const fail = () => notify(t("files.pathCopyFail.t"), t("files.pathCopyFail.b"), "⚠", "err");
+                  if (!navigator.clipboard?.writeText) { fail(); return; }
+                  void navigator.clipboard.writeText(targets.join("\n")).then(
+                    () => notify(t("files.pathCopied", { n: targets.length }), "", "📋", "ok"),
+                    fail,
+                  );
+                }}>{t("files.copyPath")}</button>
                 {ctx.node.type === "dir" && fsClipboard && (
                   <button className="menu-option" role="menuitem" onClick={() => { const p = normalize(`${cwd}/${ctx.node!.name}`); setCtx(null); pasteInto(p); }}>{t("files.paste")}</button>
                 )}
